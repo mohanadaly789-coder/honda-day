@@ -1,13 +1,15 @@
 {
-  "name": "MyDay — Personal Life Management",
-  "short_name": "MyDay",
-  "description": "Track your day, work shifts, prayers, Islamic habits, Quran, and sleep.",
+  "id": "./",
+  "name": "Honda's Day",
+  "short_name": "Honda's Day",
+  "description": "Personal Life Management System — track your day, work shifts, prayers, Islamic habits, Quran, and sleep.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0f172a",
   "theme_color": "#059669",
+  "lang": "en",
   "icons": [
     {
       "src": "./icon-192.png",
@@ -19,7 +21,19 @@
       "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
