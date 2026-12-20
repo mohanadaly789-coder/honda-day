@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Honda's Day" />
-  <meta name="description" content="Personal Life Management System — track your day, flexible work schedule, prayers, Islamic habits, Quran, and sleep." />
+  <meta name="description" content="Honda's Day — Personalized Day Center to track your schedule, flexible work shifts, prayers, Islamic habits, Quran, and sleep." />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
@@ -110,7 +110,6 @@
           <button onclick="shiftSelectedDate(-1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition" aria-label="Previous day">
             <i data-lucide="chevron-left" class="w-4 h-4 rtl:rotate-180"></i>
           </button>
-          <!-- Compact date display on mobile, full native picker on tablet/desktop -->
           <div class="relative flex items-center">
             <span id="header-date-label" class="sm:hidden text-[11px] font-bold px-1.5 py-1 whitespace-nowrap text-slate-800 dark:text-slate-100">--</span>
             <input type="date" id="global-date-picker" onclick="try{this.showPicker && this.showPicker()}catch(e){}" onchange="setSelectedDate(this.value)" class="absolute inset-0 opacity-0 w-full h-full cursor-pointer sm:static sm:opacity-100 sm:w-auto sm:h-auto bg-transparent text-xs font-bold sm:px-1.5 sm:py-1 focus:outline-none" aria-label="Select date" />
@@ -161,7 +160,7 @@
       <div class="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <div>
           <h3 id="mobile-more-title" class="font-extrabold text-base">All Sections</h3>
-          <p id="mobile-more-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Access every part of MyDay</p>
+          <p id="mobile-more-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Access every part of Honda's Day</p>
         </div>
         <button onclick="closeMobileMenu()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white" aria-label="Close menu">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -189,8 +188,13 @@
 
   <script>
     // =========================================================================
-    // 1. CONSTANTS, CATEGORIES, PRAYERS & TRANSLATIONS
+    // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
+    const APP_NAME = "Honda's Day";
+    const APP_VERSION = '2026.12.20-v4';
+    const SW_CACHE_NAME = 'hondas-day-v4';
+
+    // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
     const PRAYER_CACHE_KEY = 'myday_prayer_cache_v1';
 
@@ -267,10 +271,12 @@
         week: 'Week', hijriOffset: 'Hijri Date Adjustment (days)',
         driveBackup: 'Share Backup to Drive', installApp: 'Install App on Phone',
         syncSheets: 'Save to Drive & Sheets', loadDrive: 'Load from Drive',
+        testConn: 'Test Connection', copyPhoneLink: 'Copy Phone Link',
+        checkUpdate: 'Check for App Update',
         shortDashboard: 'My Day', shortHourly: 'Hourly', shortPrayers: 'Prayers',
         shortHabits: 'Habits', shortMore: 'More',
         backToToday: 'Back to Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday',
-        allSections: 'All Sections', allSectionsSub: 'Quick access to every MyDay feature'
+        allSections: 'All Sections', allSectionsSub: "Quick access to every Honda's Day feature"
       },
       ar: {
         navDashboard: 'يومي', navHourly: 'تتبع الساعات', navWork: 'جدول العمل',
@@ -291,10 +297,12 @@
         week: 'الأسبوع', hijriOffset: 'تعديل التاريخ الهجري (أيام)',
         driveBackup: 'مشاركة نسخة إلى Drive', installApp: 'تثبيت التطبيق على الهاتف',
         syncSheets: 'حفظ إلى Drive و Sheets', loadDrive: 'تحميل من Drive',
+        testConn: 'اختبار الاتصال', copyPhoneLink: 'نسخ رابط ربط الهاتف',
+        checkUpdate: 'تحديث التطبيق الآن',
         shortDashboard: 'يومي', shortHourly: 'الساعات', shortPrayers: 'الصلوات',
         shortHabits: 'العادات', shortMore: 'المزيد',
         backToToday: 'العودة لليوم', tomorrow: 'غداً', yesterday: 'أمس',
-        allSections: 'كل الأقسام', allSectionsSub: 'وصول سريع لجميع مميزات MyDay'
+        allSections: 'كل الأقسام', allSectionsSub: "وصول سريع لجميع مميزات Honda's Day"
       }
     };
 
@@ -330,6 +338,9 @@
       libraryTab: 'media',
       freeTimeFilter: 30,
       lastSyncedAt: '',
+      lastSyncError: '',
+      lastSyncCheckMsg: '',
+      updatedAt: '',
       isSyncing: false,
       settings: {
         lang: 'en',
@@ -367,6 +378,7 @@
     let deferredInstallPrompt = null;
     let prayerCache = {};
     const pendingPrayerFetches = new Set();
+    let lastResumeSyncMs = 0;
 
     function loadState() {
       try {
@@ -384,6 +396,7 @@
             };
           }
           if (parsed.lastSyncedAt) state.lastSyncedAt = parsed.lastSyncedAt;
+          if (parsed.updatedAt) state.updatedAt = parsed.updatedAt;
         }
         const pRaw = localStorage.getItem(PRAYER_CACHE_KEY);
         if (pRaw) prayerCache = JSON.parse(pRaw);
@@ -392,14 +405,18 @@
       }
     }
 
-    function saveState() {
+    function saveState(markDirty = true) {
       try {
+        if (markDirty) {
+          state.updatedAt = new Date().toISOString();
+        }
         const payload = {
           settings: state.settings,
           habits: state.habits,
           days: state.days,
           library: state.library,
-          lastSyncedAt: state.lastSyncedAt
+          lastSyncedAt: state.lastSyncedAt,
+          updatedAt: state.updatedAt
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         updateCloudPill();
@@ -452,6 +469,14 @@
     function getCatLabel(id) {
       const c = getCat(id);
       return state.settings.lang === 'ar' ? c.ar : c.en;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     function timeToMin(hhmm) {
@@ -726,9 +751,9 @@
       const safe = Math.max(0, Math.floor(totalRubs));
       const pos = safe % 240;
       return {
-        juz: Math.floor(pos / 8) + 1,       // 1..30
-        rubDoneInJuz: pos % 8,              // 0..7 already completed in this Juz
-        nextRubInJuz: (pos % 8) + 1,        // 1..8 next Rub' to read
+        juz: Math.floor(pos / 8) + 1,
+        rubDoneInJuz: pos % 8,
+        nextRubInJuz: (pos % 8) + 1,
         khatmahs: Math.floor(safe / 240)
       };
     }
@@ -811,29 +836,41 @@
     }
 
     // =========================================================================
-    // 4. UI HELPERS, NAVIGATION, THEME, LANGUAGE & PWA
+    // 4. UI HELPERS, NAVIGATION, THEME, LANGUAGE & PWA LIVE AUTO-UPDATE
     // =========================================================================
+    function getSyncBadgeInfo() {
+      const isAr = state.settings.lang === 'ar';
+      const urlCheck = validateScriptUrl(state.settings.googleScriptUrl);
+      if (state.isSyncing) {
+        return { dot: 'bg-amber-400 animate-pulse', text: isAr ? 'جاري المزامنة...' : 'Syncing Drive...' };
+      }
+      if (!navigator.onLine) {
+        return { dot: 'bg-rose-500', text: isAr ? 'أوفلاين • حفظ محلي' : 'Offline • Local' };
+      }
+      if (state.settings.googleScriptUrl && !urlCheck.ok) {
+        return { dot: 'bg-rose-500', text: isAr ? 'خطأ رابط Drive' : 'Drive URL Error' };
+      }
+      if (state.lastSyncError) {
+        return { dot: 'bg-rose-500', text: isAr ? 'خطأ مزامنة Drive' : 'Drive Sync Error' };
+      }
+      if (state.settings.googleScriptUrl) {
+        return {
+          dot: 'bg-emerald-500',
+          text: isAr
+            ? `متصل • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`
+            : `Online • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`
+        };
+      }
+      return { dot: 'bg-amber-400', text: isAr ? 'محلي • اربط Drive' : 'Local • Link Drive' };
+    }
+
     function updateCloudPill() {
       const dot = document.getElementById('cloud-status-dot');
       const txt = document.getElementById('cloud-status-text');
       if (!dot || !txt) return;
-      const isAr = state.settings.lang === 'ar';
-
-      if (state.isSyncing) {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-        txt.textContent = isAr ? 'جاري المزامنة...' : 'Syncing Drive...';
-      } else if (!navigator.onLine) {
-        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-        txt.textContent = isAr ? 'أوفلاين • حفظ محلي' : 'Offline • Local';
-      } else if (state.settings.googleScriptUrl) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-        txt.textContent = isAr
-          ? `متصل • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`
-          : `Online • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`;
-      } else {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-        txt.textContent = isAr ? 'متصل • حفظ محلي' : 'Online • Local';
-      }
+      const info = getSyncBadgeInfo();
+      dot.className = `w-2 h-2 rounded-full ${info.dot}`;
+      txt.textContent = info.text;
     }
 
     function openModal(title, html) {
@@ -868,7 +905,7 @@
         toast.style.opacity = '0';
         toast.style.transform = 'translateY(8px)';
         setTimeout(() => toast.remove(), 300);
-      }, 2800);
+      }, 3400);
     };
 
     function renderMobileMoreContent() {
@@ -882,12 +919,7 @@
       if (subEl) subEl.textContent = t('allSectionsSub');
 
       const extraItems = NAV_ITEMS.filter(i => !i.mobile);
-      const syncConnected = !!state.settings.googleScriptUrl;
-      const syncLabel = !navigator.onLine
-        ? (isAr ? 'أوفلاين • حفظ محلي' : 'Offline • Local')
-        : syncConnected
-          ? (isAr ? `متصل • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}` : `Online • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`)
-          : (isAr ? 'متصل • حفظ محلي' : 'Online • Local');
+      const info = getSyncBadgeInfo();
 
       bodyEl.innerHTML = `
         <div class="grid grid-cols-2 gap-2.5">
@@ -922,10 +954,13 @@
               <span>${isAr ? 'EN' : 'عربي'}</span>
             </button>
           </div>
-          <button onclick="openView('settings')" class="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-center gap-2">
-            <span class="w-2 h-2 rounded-full ${!navigator.onLine ? 'bg-rose-500' : 'bg-emerald-500'}"></span>
-            <span>${syncLabel}</span>
-          </button>
+          <div class="flex items-center gap-2">
+            <button onclick="openView('settings')" class="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-center gap-2">
+              <span class="w-2 h-2 rounded-full ${info.dot}"></span>
+              <span>${info.text}</span>
+            </button>
+            <span class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[10px] font-mono font-bold text-slate-400">v${APP_VERSION.split('-').pop()}</span>
+          </div>
         </div>
       `;
       if (window.lucide) lucide.createIcons();
@@ -1002,7 +1037,7 @@
       const mobLangBtn = document.getElementById('mobile-lang-btn');
       if (mobLangBtn) mobLangBtn.textContent = isAr ? 'EN' : 'ع';
       const sub = document.getElementById('sidebar-subtitle');
-      if (sub) sub.textContent = isAr ? 'مركز التحكم اليومي' : 'Personal Control Center';
+      if (sub) sub.textContent = isAr ? 'مركز يومك المخصص' : 'Personalized Day Center';
 
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
@@ -1021,6 +1056,7 @@
     window.toggleTheme = function() {
       state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
       saveState();
+      autoSyncIfEnabled();
       applyThemeAndLang();
       renderCurrentView();
     };
@@ -1028,6 +1064,7 @@
     window.toggleLang = function() {
       state.settings.lang = state.settings.lang === 'ar' ? 'en' : 'ar';
       saveState();
+      autoSyncIfEnabled();
       applyThemeAndLang();
       renderCurrentView();
     };
@@ -1064,13 +1101,46 @@
       });
     }
 
+    window.checkForAppUpdate = async function() {
+      const isAr = state.settings.lang === 'ar';
+      if (!navigator.onLine) {
+        showToast(isAr ? 'لا يوجد اتصال إنترنت للتحقق من التحديث' : 'You are offline — connect to check for updates', 'info');
+        return;
+      }
+      showToast(isAr ? 'جاري التحقق من أحدث نسخة على GitHub...' : 'Checking GitHub Pages for the latest version...', 'info');
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.update();
+            if (reg.waiting) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              return;
+            }
+          }
+        }
+        // Clear app shell caches only (NEVER touches localStorage or Google Drive sync)
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys.filter(k => k.startsWith('hondas-day-') || k.startsWith('myday-')).map(k => caches.delete(k))
+          );
+        }
+        // Warm HTTP cache with a fresh no-store fetch before reloading
+        await fetch('./index.html', { cache: 'no-store' }).catch(() => null);
+        window.location.reload();
+      } catch (e) {
+        window.location.reload();
+      }
+    };
+
     window.triggerInstallPWA = async function() {
       if (deferredInstallPrompt) {
         deferredInstallPrompt.prompt();
         try {
           const choice = await deferredInstallPrompt.userChoice;
           if (choice.outcome === 'accepted') {
-            showToast(state.settings.lang === 'ar' ? 'تم تثبيت MyDay بنجاح!' : 'MyDay installed!');
+            showToast(state.settings.lang === 'ar' ? `تم تثبيت ${APP_NAME} بنجاح!` : `${APP_NAME} installed!`);
           }
         } catch (e) {}
         deferredInstallPrompt = null;
@@ -1081,13 +1151,13 @@
       openModal(t('installApp') + ' / APK', `
         <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
           <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
-            <p class="font-bold text-emerald-800 dark:text-emerald-300">${isAr ? 'الطريقة 1 (الأسرع — تحديث تلقائي)' : 'Option 1: Install Directly (Auto-Updates)'}</p>
-            <p>${isAr ? 'افتح رابط MyDay في Chrome على Android (أو Safari على iPhone) واضغط القائمة <strong>⋮ ← تثبيت التطبيق</strong>.' : 'Open your hosted MyDay URL in Chrome (Android) or Safari (iPhone) and tap <strong>⋮ → Install app</strong> (or <em>Add to Home Screen</em>).'}</p>
+            <p class="font-bold text-emerald-800 dark:text-emerald-300">${isAr ? 'الطريقة 1 (الأسرع — تحديث تلقائي حي)' : 'Option 1: Install Directly (Live Auto-Updates)'}</p>
+            <p>${isAr ? `افتح رابط ${APP_NAME} في Chrome على Android (أو Safari على iPhone) واضغط القائمة <strong>⋮ ← تثبيت التطبيق</strong>.` : `Open your hosted ${APP_NAME} URL in Chrome (Android) or Safari (iPhone) and tap <strong>⋮ → Install app</strong> (or <em>Add to Home Screen</em>).`}</p>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
             <p class="font-bold text-slate-800 dark:text-slate-100">${isAr ? 'الطريقة 2 (ملف APK حقيقي)' : 'Option 2: Build an .APK File'}</p>
             <p>${isAr ? 'ضع رابط GitHub Pages في موقع pwabuilder.com ثم اختر Package for Stores ← Android ← Generate Package لتحميل ملف APK جاهز.' : 'Paste your GitHub Pages link at <strong>pwabuilder.com</strong> → <em>Package for Stores → Android → Generate Package</em> to download a signed <code>.apk</code>.'}</p>
-            <p class="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">${isAr ? '✓ ملفات الربط مدمجة بالفعل داخل التطبيق! حمّلها وارفعها مع index.html وأيقوناتك:' : '✓ Manifest, icon & service worker links are already added inside MyDay! Download the 2 companion files to upload next to index.html:'}</p>
+            <p class="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">${isAr ? '✓ ملفات الربط الحديثة (v4) جاهزة! حمّلها وارفعها مع index.html وأيقوناتك:' : '✓ Updated v4 companion files are ready! Download & upload them next to index.html:'}</p>
             <div class="flex flex-wrap gap-2 pt-0.5">
               <button type="button" onclick="downloadApkSupportFile('manifest')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-[11px] font-bold hover:border-emerald-500">⬇ manifest.json</button>
               <button type="button" onclick="downloadApkSupportFile('sw')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-[11px] font-bold hover:border-emerald-500">⬇ sw.js</button>
@@ -1109,49 +1179,100 @@
         filename = 'manifest.json';
         mime = 'application/json;charset=utf-8';
         content = JSON.stringify({
-          name: 'MyDay — Personal Life Management',
-          short_name: 'MyDay',
-          description: 'Track your day, work shifts, prayers, Islamic habits, Quran, and sleep.',
+          id: './',
+          name: "Honda's Day",
+          short_name: "Honda's Day",
+          description: 'Personal Life Management System — track your day, work shifts, prayers, Islamic habits, Quran, and sleep.',
           start_url: './',
           scope: './',
           display: 'standalone',
           orientation: 'portrait',
           background_color: '#0f172a',
           theme_color: '#059669',
+          lang: 'en',
           icons: [
             { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+            { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+            { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
           ]
         }, null, 2);
       } else if (kind === 'sw') {
         filename = 'sw.js';
         mime = 'application/javascript;charset=utf-8';
         content = [
-          "const CACHE_NAME = 'myday-v2';",
+          `const CACHE_NAME = '${SW_CACHE_NAME}';`,
+          "const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];",
           "",
           "self.addEventListener('install', (event) => {",
           "  self.skipWaiting();",
           "  event.waitUntil(",
-          "    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './manifest.json']))",
+          "    caches.open(CACHE_NAME).then(async (cache) => {",
+          "      await Promise.allSettled(",
+          "        APP_SHELL.map((url) =>",
+          "          fetch(new Request(url, { cache: 'no-store' }))",
+          "            .then((res) => (res && res.ok ? cache.put(url, res) : null))",
+          "            .catch(() => null)",
+          "        )",
+          "      );",
+          "    })",
           "  );",
           "});",
           "",
           "self.addEventListener('activate', (event) => {",
-          "  event.waitUntil(self.clients.claim());",
+          "  event.waitUntil(",
+          "    (async () => {",
+          "      const keys = await caches.keys();",
+          "      await Promise.all(",
+          "        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))",
+          "      );",
+          "      await self.clients.claim();",
+          "    })()",
+          "  );",
+          "});",
+          "",
+          "self.addEventListener('message', (event) => {",
+          "  if (event.data && event.data.type === 'SKIP_WAITING') {",
+          "    self.skipWaiting();",
+          "  }",
           "});",
           "",
           "self.addEventListener('fetch', (event) => {",
-          "  if (event.request.method !== 'GET') return;",
+          "  const req = event.request;",
+          "  if (req.method !== 'GET') return;",
+          "  const url = new URL(req.url);",
+          "  if (url.origin !== self.location.origin) return;",
+          "",
+          "  const isHtmlOrManifest =",
+          "    req.mode === 'navigate' ||",
+          "    url.pathname.endsWith('/') ||",
+          "    url.pathname.endsWith('/index.html') ||",
+          "    url.pathname.endsWith('/manifest.json');",
+          "  const isIcon = url.pathname.endsWith('.png');",
+          "",
+          "  const netReq = isHtmlOrManifest",
+          "    ? new Request(req.url, { cache: 'no-store', credentials: 'same-origin' })",
+          "    : isIcon",
+          "      ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })",
+          "      : req;",
+          "",
           "  event.respondWith(",
-          "    fetch(event.request)",
+          "    fetch(netReq)",
           "      .then((response) => {",
-          "        if (response && response.status === 200 && event.request.url.startsWith(self.location.origin)) {",
+          "        if (response && response.status === 200 && !url.search.includes('drive=')) {",
           "          const clone = response.clone();",
-          "          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));",
+          "          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));",
           "        }",
           "        return response;",
           "      })",
-          "      .catch(() => caches.match(event.request))",
+          "      .catch(async () => {",
+          "        const cached = await caches.match(req);",
+          "        if (cached) return cached;",
+          "        if (req.mode === 'navigate') {",
+          "          return (await caches.match('./index.html')) || (await caches.match('./'));",
+          "        }",
+          "        return Response.error();",
+          "      })",
           "  );",
           "});",
           "",
@@ -1224,7 +1345,6 @@
       if (lEnd > lStart) {
         return Math.max(sMin, lStart) < Math.min(eMin, lEnd);
       }
-      // Overnight interval (e.g., 23:00 → 06:30)
       return (Math.max(sMin, lStart) < Math.min(eMin, 1440)) || (Math.max(sMin, 0) < Math.min(eMin, lEnd));
     }
 
@@ -1349,7 +1469,7 @@
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
-            <input type="text" id="he-notes" value="${(rec.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <input type="text" id="he-notes" value="${escapeHtml(rec.notes || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
           </div>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
@@ -1412,11 +1532,11 @@
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'النشاط (اختياري — يُملأ تلقائياً)' : 'Activity Title (auto-filled, optional)'}</label>
-            <input type="text" id="lh-desc" value="${defDesc.replace(/"/g, '&quot;')}" placeholder="${state.settings.lang === 'ar' ? 'يُستخدم اسم التصنيف افتراضياً' : 'Defaults to selected category'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <input type="text" id="lh-desc" value="${escapeHtml(defDesc)}" placeholder="${state.settings.lang === 'ar' ? 'يُستخدم اسم التصنيف افتراضياً' : 'Defaults to selected category'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
-            <input type="text" id="lh-notes" value="${(existing?.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <input type="text" id="lh-notes" value="${escapeHtml(existing?.notes || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
@@ -1459,7 +1579,6 @@
           isAutoSleep: existing?.isAutoSleep || false
         };
 
-        // Bidirectional sync with Work Schedule & Sleep Tracker
         if (entry.isAutoWork) {
           day.work.isWorkingDay = true;
           day.work.startTime = startTime;
@@ -1540,7 +1659,7 @@
       } catch (err) {
         el.innerHTML = `<div class="p-6 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 text-rose-700 dark:text-rose-300 text-sm">
           <p class="font-bold">Display Error Recovered</p>
-          <p class="text-xs mt-1">${err.message}</p>
+          <p class="text-xs mt-1">${escapeHtml(err.message)}</p>
         </div>`;
       }
       if (window.lucide) lucide.createIcons();
@@ -1605,7 +1724,7 @@
             </button>
           </div>
 
-          <!-- Quick Prayer Strip with Color Legend & Edit (Placed BEFORE Quran Card) -->
+          <!-- Quick Prayer Strip with Color Legend & Edit -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div class="flex flex-wrap items-center gap-2.5">
@@ -1704,7 +1823,6 @@
                   </div>
                 </div>
 
-                <!-- 8-Part (ربع حزب) Visual Bar for Current Juz -->
                 <div>
                   <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
                     <span>${isAr ? `تقدم الجزء ${qp.currentPos.juz} (8 أرباع = جزء واحد)` : `Juz ${qp.currentPos.juz} Progress (8 Rub' = 1 Juz)`}</span>
@@ -1721,7 +1839,6 @@
                   </div>
                 </div>
 
-                <!-- Collected Sessions Today -->
                 ${sessions.length ? `
                   <div class="flex flex-wrap items-center gap-1.5 pt-1">
                     <span class="text-[11px] font-semibold text-slate-500">${isAr ? 'جلسات اليوم:' : "Today's Sittings:"}</span>
@@ -1738,7 +1855,6 @@
 
           <!-- Habits & Daily Timeline Grid -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <!-- Today's Habits Checklist -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
@@ -1773,7 +1889,6 @@
               </div>
             </div>
 
-            <!-- Daily Timeline Preview -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
@@ -1797,7 +1912,7 @@
                       <div class="flex items-center gap-2.5 min-w-0">
                         <div class="w-1.5 h-8 rounded-full shrink-0" style="background:${cat.color}"></div>
                         <div class="min-w-0">
-                          <p class="text-xs font-bold truncate">${prefixIcon}${log.description}</p>
+                          <p class="text-xs font-bold truncate">${prefixIcon}${escapeHtml(log.description)}</p>
                           <p class="text-[10px] text-slate-500 tabular-nums">${log.startTime} – ${log.endTime} (${minToHoursStr(dur)}) • ${getCatLabel(log.category)}</p>
                         </div>
                       </div>
@@ -1939,9 +2054,9 @@
                   <div class="flex items-center gap-3 min-w-0">
                     <div class="w-1.5 h-10 rounded-full shrink-0" style="background:${cat.color}"></div>
                     <div class="min-w-0">
-                      <p class="text-sm font-bold truncate">${prefixIcon}${log.description}</p>
+                      <p class="text-sm font-bold truncate">${prefixIcon}${escapeHtml(log.description)}</p>
                       <p class="text-xs text-slate-500 tabular-nums">${log.startTime} – ${log.endTime} (${minToHoursStr(dur)}) • ${getCatLabel(log.category)}</p>
-                      ${log.notes ? `<p class="text-[11px] text-slate-400 mt-0.5">${log.notes}</p>` : ''}
+                      ${log.notes ? `<p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(log.notes)}</p>` : ''}
                     </div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
@@ -2053,11 +2168,11 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'المكان (اختياري)' : 'Location (optional)'}</label>
-                <input type="text" id="wk-loc" value="${(w.location || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                <input type="text" id="wk-loc" value="${escapeHtml(w.location || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
-                <input type="text" id="wk-notes" value="${(w.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                <input type="text" id="wk-notes" value="${escapeHtml(w.notes || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
               </div>
             </div>
             <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
@@ -2209,7 +2324,7 @@
                             </div>
                             <div>
                               <p class="text-sm font-semibold ${done ? 'line-through text-slate-400' : ''}">${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}</p>
-                              ${done && rec.completedAt ? `<p class="text-[11px] text-emerald-600 tabular-nums">✓ ${rec.completedAt}${rec.notes ? ' • ' + rec.notes : ''}</p>` : ''}
+                              ${done && rec.completedAt ? `<p class="text-[11px] text-emerald-600 tabular-nums">✓ ${rec.completedAt}${rec.notes ? ' • ' + escapeHtml(rec.notes) : ''}</p>` : ''}
                             </div>
                           </button>
                           <div class="flex items-center gap-1">
@@ -2399,7 +2514,6 @@
             </div>
           </div>
 
-          <!-- Current Juz & 8-Part (ربع حزب) Progress Card -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2423,7 +2537,6 @@
               </div>
             </div>
 
-            <!-- 8 Rub' (ربع حزب) Interactive Visual Blocks -->
             <div class="grid grid-cols-4 sm:grid-cols-8 gap-2">
               ${Array.from({ length: 8 }, (_, idx) => {
                 const done = idx < qp.currentPos.rubDoneInJuz;
@@ -2444,7 +2557,6 @@
               }).join('')}
             </div>
 
-            <!-- Today's Reading Sessions List -->
             <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
               <div class="flex items-center justify-between">
                 <h4 class="font-bold text-xs text-slate-500 uppercase">${isAr ? 'جلسات القراءة اليوم (مجمّعة تلقائياً)' : "Today's Reading Sittings (Auto-Collected)"}</h4>
@@ -2459,8 +2571,8 @@
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">⏱ ${s.time}</span>
                         <span class="font-extrabold">+${s.rubs} ${rubLabel}</span>
-                        ${s.rangeLabel ? `<span class="text-slate-500">• ${s.rangeLabel}</span>` : ''}
-                        ${s.notes ? `<span class="text-slate-400">(${s.notes})</span>` : ''}
+                        ${s.rangeLabel ? `<span class="text-slate-500">• ${escapeHtml(s.rangeLabel)}</span>` : ''}
+                        ${s.notes ? `<span class="text-slate-400">(${escapeHtml(s.notes)})</span>` : ''}
                       </div>
                       <button onclick="deleteQuranSession('${s.id}')" class="p-1 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                     </div>
@@ -2470,7 +2582,6 @@
             </div>
           </div>
 
-          <!-- 30 Juz Overview Grid -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
             <h3 class="font-bold text-sm mb-3">${isAr ? 'خريطة الأجزاء (30 جزء)' : '30-Juz Overview (Tap to Toggle)'}</h3>
             <div class="grid grid-cols-5 sm:grid-cols-10 gap-2">
@@ -2491,7 +2602,7 @@
 
             <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
               <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
-              <input type="text" value="${(q.notes || '').replace(/"/g, '&quot;')}" onchange="getDayRecord(state.selectedDate).quran.notes=this.value; saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <input type="text" value="${escapeHtml(q.notes || '')}" onchange="getDayRecord(state.selectedDate).quran.notes=this.value; saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
           </div>
         </div>
@@ -2550,7 +2661,7 @@
             </div>
             <div>
               <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
-              <input type="text" id="sl-notes" value="${(sl.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <input type="text" id="sl-notes" value="${escapeHtml(sl.notes || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
             <div class="flex items-center justify-between">
               <span class="text-sm font-bold text-indigo-500">${state.settings.lang === 'ar' ? 'المدة:' : 'Duration:'} ${durMin ? minToHoursStr(durMin) : '--'}</span>
@@ -2649,7 +2760,7 @@
               </div>
             </div>
             <p class="text-xs text-slate-600 dark:text-slate-300">
-              ${recs.length ? recs.map(r => `<span class="inline-block me-2 font-semibold">• ${r.title} (${r.durationMin}m)</span>`).join('') : (state.settings.lang === 'ar' ? 'أضف حلقات بودكاست أو فيديوهات لتحصل على اقتراحات مناسبة لوقتك.' : 'Add podcasts or videos to get smart suggestions for your available time.')}
+              ${recs.length ? recs.map(r => `<span class="inline-block me-2 font-semibold">• ${escapeHtml(r.title)} (${r.durationMin}m)</span>`).join('') : (state.settings.lang === 'ar' ? 'أضف حلقات بودكاست أو فيديوهات لتحصل على اقتراحات مناسبة لوقتك.' : 'Add podcasts or videos to get smart suggestions for your available time.')}
             </p>
           </div>
 
@@ -2666,8 +2777,8 @@
                 <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
                   <div class="flex justify-between">
                     <div>
-                      <p class="font-bold text-sm">${b.title}</p>
-                      <p class="text-xs text-slate-500">${b.author}</p>
+                      <p class="font-bold text-sm">${escapeHtml(b.title)}</p>
+                      <p class="text-xs text-slate-500">${escapeHtml(b.author)}</p>
                     </div>
                     <button onclick="state.library.books=state.library.books.filter(x=>x.id!=='${b.id}'); saveState(); autoSyncIfEnabled(); renderCurrentView();" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
@@ -2681,9 +2792,9 @@
             }).join('') : state.library[tab].map(item => `
               <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="font-bold text-sm truncate ${item.done ? 'line-through text-slate-400' : ''}">${item.title}</p>
-                  <p class="text-xs text-slate-500">${item.category} • ${item.durationMin}m</p>
-                  ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener" class="text-[11px] text-emerald-600 hover:underline">Open Link ↗</a>` : ''}
+                  <p class="font-bold text-sm truncate ${item.done ? 'line-through text-slate-400' : ''}">${escapeHtml(item.title)}</p>
+                  <p class="text-xs text-slate-500">${escapeHtml(item.category)} • ${item.durationMin}m</p>
+                  ${item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener" class="text-[11px] text-emerald-600 hover:underline">Open Link ↗</a>` : ''}
                 </div>
                 <div class="flex items-center gap-1.5">
                   <button onclick="const it=state.library['${tab}'].find(x=>x.id==='${item.id}'); it.done=!it.done; saveState(); autoSyncIfEnabled(); renderCurrentView();" class="p-2 rounded-xl ${item.done ? 'bg-emerald-500 text-white' : 'bg-slate-100 dark:bg-slate-800'}"><i data-lucide="check" class="w-4 h-4"></i></button>
@@ -2748,7 +2859,7 @@
               ].map(([k, lbl]) => `
                 <div>
                   <label class="block text-xs font-semibold mb-1 text-slate-500">${lbl}</label>
-                  <input type="text" value="${(ref[k] || '').replace(/"/g, '&quot;')}" onchange="getDayRecord(state.selectedDate).reflection['${k}']=this.value; saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                  <input type="text" value="${escapeHtml(ref[k] || '')}" onchange="getDayRecord(state.selectedDate).reflection['${k}']=this.value; saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
                 </div>
               `).join('')}
             </div>
@@ -2972,10 +3083,17 @@
     function renderSettingsView(el) {
       const s = state.settings;
       const isAr = s.lang === 'ar';
+      const urlCheck = validateScriptUrl(s.googleScriptUrl);
+      const badge = getSyncBadgeInfo();
 
       el.innerHTML = `
         <div class="space-y-5">
-          <h2 class="text-xl font-bold">${t('navSettings')}</h2>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl font-bold">${t('navSettings')}</h2>
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300">
+              Build: ${APP_VERSION}
+            </span>
+          </div>
 
           <!-- Two-Way Google Drive & Google Sheets Sync -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800 space-y-4">
@@ -2984,25 +3102,36 @@
                 <i data-lucide="cloud" class="w-4 h-4"></i>
                 ${isAr ? 'مزامنة Google Drive و Google Sheets (حفظ وتحميل)' : 'Two-Way Google Drive & Sheets Sync'}
               </h3>
-              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${s.googleScriptUrl ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
-                ${s.googleScriptUrl ? (isAr ? `متصل${state.lastSyncedAt ? ' • ' + state.lastSyncedAt : ''}` : `Connected${state.lastSyncedAt ? ' • ' + state.lastSyncedAt : ''}`) : (isAr ? 'غير متصل' : 'Not Connected')}
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <span class="w-2 h-2 rounded-full ${badge.dot}"></span>
+                ${badge.text}
               </span>
+            </div>
+
+            <div class="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-800 dark:text-blue-200 leading-relaxed">
+              <strong>${isAr ? 'مهم لربط الهاتف بالموقع:' : 'Phone ↔ Website Note:'}</strong>
+              ${isAr
+                ? 'الموقع والهاتف لكل منهما ذاكرة منفصلة، لذلك يجب وضع نفس رابط Web App (الذي ينتهي بـ <code>/exec</code>) على الجهازين — أو اضغط زر <strong>نسخ رابط ربط الهاتف</strong> وأرسله لنفسك لتفتحه على الهاتف بضغطة واحدة.'
+                : 'Your phone and computer browser do not share local storage automatically. Paste the exact same <code>/exec</code> Web App URL on <strong>both</strong> devices — or tap <strong>Copy Phone Link</strong> and open it once on your phone to connect in one tap.'}
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-semibold mb-1">${isAr ? 'البريد الإلكتروني (Gmail)' : 'Connected Gmail / Email'}</label>
-                <input type="email" id="st-email" value="${(s.userEmail || '').replace(/"/g, '&quot;')}" onchange="state.settings.userEmail=this.value.trim(); saveState();" placeholder="you@gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                <input type="email" id="st-email" value="${escapeHtml(s.userEmail || '')}" onchange="state.settings.userEmail=this.value.trim(); saveState(false);" placeholder="you@gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
               </div>
               <div class="flex items-end">
                 <label class="flex items-center gap-2 p-2.5 w-full rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer">
-                  <input type="checkbox" ${s.autoSyncSheets ? 'checked' : ''} onchange="state.settings.autoSyncSheets=this.checked; saveState();" class="accent-emerald-600" />
+                  <input type="checkbox" ${s.autoSyncSheets ? 'checked' : ''} onchange="state.settings.autoSyncSheets=this.checked; saveState(false);" class="accent-emerald-600" />
                   <span>${isAr ? 'مزامنة تلقائية عند كل تعديل' : 'Auto-sync on every change'}</span>
                 </label>
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold mb-1">${isAr ? 'رابط Google Apps Script Web App' : 'Google Apps Script Web App URL'}</label>
-                <input type="url" id="st-script-url" value="${(s.googleScriptUrl || '').replace(/"/g, '&quot;')}" onchange="state.settings.googleScriptUrl=this.value.trim(); saveState(); renderCurrentView();" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'رابط Google Apps Script Web App (ينتهي بـ /exec)' : 'Google Apps Script Web App URL (must end in /exec)'}</label>
+                <input type="url" id="st-script-url" value="${escapeHtml(s.googleScriptUrl || '')}" onchange="state.settings.googleScriptUrl=this.value.trim(); state.lastSyncError=''; state.lastSyncCheckMsg=''; saveState(false); renderCurrentView();" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border ${s.googleScriptUrl && !urlCheck.ok ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
+                ${s.googleScriptUrl && !urlCheck.ok ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">⚠ ${escapeHtml(urlCheck.msg)}</p>` : ''}
+                ${state.lastSyncError ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1.5 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">✗ ${escapeHtml(state.lastSyncError)}</p>` : ''}
+                ${!state.lastSyncError && state.lastSyncCheckMsg ? `<p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mt-1.5 p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">✓ ${escapeHtml(state.lastSyncCheckMsg)}</p>` : ''}
               </div>
             </div>
 
@@ -3013,8 +3142,14 @@
               <button onclick="loadFromGoogleDrive(false)" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> ${t('loadDrive')}
               </button>
+              <button onclick="testDriveConnection()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="activity" class="w-3.5 h-3.5"></i> ${t('testConn')}
+              </button>
+              <button onclick="copyPhoneConnectLink()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="link" class="w-3.5 h-3.5"></i> ${t('copyPhoneLink')}
+              </button>
               <button onclick="openGoogleSheetsSetupGuide()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'شرح الإعداد (دقيقتان)' : '2-Min Setup Guide'}
+                ${isAr ? 'شرح الإعداد وكود السكربت' : 'Setup Guide & Script'}
               </button>
               <button onclick="exportCSV()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
                 ${isAr ? 'تصدير CSV' : 'Export CSV'}
@@ -3031,29 +3166,29 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
                 <label class="block text-xs font-semibold mb-1">${isAr ? 'المدينة' : 'City Preset'}</label>
-                <select onchange="const c=CITY_PRESETS[Number(this.value)]; if(c){ state.settings.location={...c}; saveState(); fetchOnlinePrayerTimes(state.selectedDate); renderCurrentView(); }" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
+                <select onchange="const c=CITY_PRESETS[Number(this.value)]; if(c){ state.settings.location={...c}; saveState(); autoSyncIfEnabled(); fetchOnlinePrayerTimes(state.selectedDate); renderCurrentView(); }" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
                   ${CITY_PRESETS.map((c, i) => `<option value="${i}" ${c.name === s.location.name ? 'selected' : ''}>${c.name}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">${isAr ? 'طريقة الحساب' : 'Calculation Method'}</label>
-                <select onchange="state.settings.prayerMethod=this.value; saveState(); fetchOnlinePrayerTimes(state.selectedDate); renderCurrentView();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
+                <select onchange="state.settings.prayerMethod=this.value; saveState(); autoSyncIfEnabled(); fetchOnlinePrayerTimes(state.selectedDate); renderCurrentView();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
                   ${Object.entries(PRAYER_METHODS).map(([k, v]) => `<option value="${k}" ${s.prayerMethod === k ? 'selected' : ''}>${v.name}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">${isAr ? 'مهلة "في وقتها" (دقائق)' : 'On-Time Threshold (min)'}</label>
-                <input type="number" min="1" max="120" value="${s.prayerOnTimeThreshold || 15}" onchange="state.settings.prayerOnTimeThreshold=Math.max(1, Number(this.value)||15); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                <input type="number" min="1" max="120" value="${s.prayerOnTimeThreshold || 15}" onchange="state.settings.prayerOnTimeThreshold=Math.max(1, Number(this.value)||15); saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">${t('hijriOffset')}</label>
-                <select onchange="state.settings.hijriOffset=Number(this.value); saveState(); renderCurrentView();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
+                <select onchange="state.settings.hijriOffset=Number(this.value); saveState(); autoSyncIfEnabled(); renderCurrentView();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
                   ${[-2, -1, 0, 1, 2].map(v => `<option value="${v}" ${Number(s.hijriOffset) === v ? 'selected' : ''}>${v > 0 ? '+' + v : v}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">${isAr ? 'هدف القرآن اليومي (أجزاء)' : 'Daily Quran Target (Juz)'}</label>
-                <input type="number" min="0.25" max="10" step="0.25" value="${s.quranDailyTarget || 1}" onchange="state.settings.quranDailyTarget=Math.max(0.25, Number(this.value)||1); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                <input type="number" min="0.25" max="10" step="0.25" value="${s.quranDailyTarget || 1}" onchange="state.settings.quranDailyTarget=Math.max(0.25, Number(this.value)||1); saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">${isAr ? 'المظهر واللغة' : 'Appearance & Language'}</label>
@@ -3127,12 +3262,22 @@
                 ${isAr ? 'تجربة تذكير الساعة' : 'Test Hourly Prompt'}
               </button>
             </div>
-            <p class="text-[11px] text-slate-400 leading-relaxed">${isAr ? 'ملاحظة: تعمل الإشعارات المجدولة أثناء فتح التطبيق أو عمله في الخلفية ضمن قيود المتصفح ونظام Android/iOS (لا يمكن ضمان التنبيهات الدقيقة عند إغلاق التطبيق تماماً بدون خادم Push خارجي).' : 'Note: Browser & PWA local reminders run reliably while MyDay is open or active in the background. OS battery rules prevent exact offline timers when completely force-closed without a push server.'}</p>
+            <p class="text-[11px] text-slate-400 leading-relaxed">${isAr ? `ملاحظة: تعمل الإشعارات المجدولة أثناء فتح ${APP_NAME} أو عمله في الخلفية ضمن قيود المتصفح ونظام Android/iOS.` : `Note: Browser & PWA local reminders run reliably while ${APP_NAME} is open or active in the background. OS battery rules prevent exact offline timers when completely force-closed without a push server.`}</p>
           </div>
 
-          <!-- Phone App (PWA / APK), APK Files & Backup -->
+          <!-- Phone App (PWA / APK), Live Updates & Backup -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
-            <h3 class="font-bold text-sm">${isAr ? 'تثبيت التطبيق على الهاتف (APK) والنسخ الاحتياطي' : 'Phone App (Android / APK) & Backups'}</h3>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-sm">${isAr ? 'تثبيت التطبيق والتحديث التلقائي والنسخ الاحتياطي' : 'Phone App, Live Updates & Backups'}</h3>
+              <button onclick="checkForAppUpdate()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> ${t('checkUpdate')}
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              ${isAr
+                ? 'التحديث التلقائي مفعّل عبر Service Worker v4 — عند رفع أي تعديل إلى GitHub Pages وإعادة فتح التطبيق، يتم سحب النسخة الجديدة تلقائياً دون مسح بياناتك أو ربط Google Drive.'
+                : 'Live GitHub auto-updates are enabled via Service Worker v4. Whenever you push an edit to GitHub Pages and reopen the app, it fetches the fresh build automatically without clearing your logs or Google Drive link.'}
+            </p>
             <div class="flex flex-wrap gap-2.5">
               <button onclick="triggerInstallPWA()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="smartphone" class="w-4 h-4"></i> ${t('installApp')} / APK
@@ -3141,7 +3286,7 @@
                 ⬇ manifest.json
               </button>
               <button onclick="downloadApkSupportFile('sw')" class="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                ⬇ sw.js
+                ⬇ sw.js (v4)
               </button>
               <button onclick="shareToGoogleDrive()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('driveBackup')}</button>
               <button onclick="exportJSON()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Export JSON</button>
@@ -3156,49 +3301,135 @@
     }
 
     // =========================================================================
-    // 7. TWO-WAY GOOGLE DRIVE & SHEETS SYNC (SAVE + LOAD) + REMINDERS
+    // 7. TWO-WAY GOOGLE DRIVE & SHEETS SYNC (SAVE + LOAD + DIAGNOSTICS)
     // =========================================================================
+    function validateScriptUrl(raw) {
+      const url = String(raw || '').trim();
+      if (!url) return { ok: false, reason: 'empty', msg: '' };
+      const isAr = state.settings.lang === 'ar';
+      if (url.includes('docs.google.com/spreadsheets')) {
+        return {
+          ok: false,
+          reason: 'sheet_url',
+          msg: isAr
+            ? 'هذا رابط ملف Google Sheet نفسه وليس رابط Web App! يجب نشر Apps Script ولصق الرابط الذي ينتهي بـ /exec.'
+            : 'This is your Google Sheet link, not the Apps Script Web App URL. Deploy Apps Script and paste the link ending in /exec.'
+        };
+      }
+      if (url.includes('script.google.com/home') || url.includes('/edit')) {
+        return {
+          ok: false,
+          reason: 'editor_url',
+          msg: isAr
+            ? 'هذا رابط محرر الكود وليس رابط النشر. اضغط Deploy ← New deployment وانسخ رابط /exec.'
+            : 'This is the script editor link, not the deployed Web App URL. Click Deploy → New deployment and copy the /exec link.'
+        };
+      }
+      if (url.endsWith('/dev')) {
+        return {
+          ok: false,
+          reason: 'dev_url',
+          msg: isAr
+            ? 'الرابط ينتهي بـ /dev (للاختبار فقط). استخدم الرابط المنشور الذي ينتهي بـ /exec.'
+            : 'This URL ends in /dev (test only). Use the deployed Web App URL ending in /exec.'
+        };
+      }
+      if (!/^https:\/\/script\.google\.com\/(macros\/s|a\/macros\/[^/]+\/s)\/[^/]+\/exec(\?.*)?$/.test(url)) {
+        return {
+          ok: false,
+          reason: 'format',
+          msg: isAr
+            ? 'صيغة الرابط غير صحيحة. يجب أن يبدأ بـ https://script.google.com/macros/s/... وينتهي بـ /exec.'
+            : 'Unexpected URL format. It must look like https://script.google.com/macros/s/.../exec'
+        };
+      }
+      return { ok: true, reason: 'ok', msg: '' };
+    }
+
+    function readLiveSettingsInputs() {
+      const urlInput = document.getElementById('st-script-url');
+      const emailInput = document.getElementById('st-email');
+      if (urlInput) state.settings.googleScriptUrl = urlInput.value.trim();
+      if (emailInput) state.settings.userEmail = emailInput.value.trim();
+      saveState(false);
+    }
+
     window.openGoogleSheetsSetupGuide = function() {
       const scriptCode = `function doPost(e) {
-  var body = JSON.parse(e.postData.contents);
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  try {
+    var body = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) {
+      return jsonOut({ status: 'error', message: 'Script is not attached to a Sheet. Open your Sheet -> Extensions -> Apps Script.' });
+    }
 
-  // 1. Readable daily summary in "MyDay" sheet (updates existing date row)
-  var sheet = ss.getSheetByName('MyDay') || ss.insertSheet('MyDay');
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['Date','Hijri','Email','Progress%','Prayers','Habits','QuranJuz','ProductiveMin','SleepMin','WorkDay','UpdatedAt']);
+    var sheet = ss.getSheetByName('MyDay') || ss.insertSheet('MyDay');
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['Date','Hijri','Email','Progress%','Prayers','Habits','QuranJuz','ProductiveMin','SleepMin','WorkDay','UpdatedAt']);
+    }
+    var s = body.summary;
+    var rowVals = ["'" + s.date, s.hijri, s.email, s.progressPct, "'" + s.prayers, "'" + s.habits, s.quranJuz, s.productiveMin, s.sleepMin, s.workDay, new Date().toISOString()];
+    var lastRow = sheet.getLastRow();
+    var dates = lastRow > 0 ? sheet.getRange(1, 1, lastRow, 1).getDisplayValues().flat() : [];
+    var idx = dates.indexOf(s.date);
+    if (idx > 0) sheet.getRange(idx + 1, 1, 1, rowVals.length).setValues([rowVals]);
+    else sheet.appendRow(rowVals);
+
+    var db = ss.getSheetByName('MyDay_CloudDB') || ss.insertSheet('MyDay_CloudDB');
+    var json = JSON.stringify(body.fullState);
+    var chunks = [];
+    for (var i = 0; i < json.length; i += 45000) {
+      chunks.push([json.slice(i, i + 45000)]);
+    }
+    db.clearContents();
+    var ts = body.updatedAt || new Date().toISOString();
+    db.getRange('B1').setValue(ts);
+    db.getRange('C1').setValue(chunks.length);
+    if (chunks.length > 0) {
+      db.getRange(1, 1, chunks.length, 1).setValues(chunks);
+    }
+
+    return jsonOut({ status: 'ok', updatedAt: ts });
+  } catch (err) {
+    return jsonOut({ status: 'error', message: String(err && err.message ? err.message : err) });
   }
-  var s = body.summary;
-  var rowVals = [s.date, s.hijri, s.email, s.progressPct, s.prayers, s.habits, s.quranJuz, s.productiveMin, s.sleepMin, s.workDay, new Date()];
-  var dates = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues().flat();
-  var idx = dates.indexOf(s.date);
-  if (idx > 0) sheet.getRange(idx + 1, 1, 1, rowVals.length).setValues([rowVals]);
-  else sheet.appendRow(rowVals);
-
-  // 2. Full two-way cloud database in "MyDay_CloudDB"
-  var db = ss.getSheetByName('MyDay_CloudDB') || ss.insertSheet('MyDay_CloudDB');
-  db.getRange('A1').setValue(JSON.stringify(body.fullState));
-  db.getRange('B1').setValue(new Date().toISOString());
-
-  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
 }
 
 function doGet(e) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var db = ss.getSheetByName('MyDay_CloudDB');
-  var raw = db ? db.getRange('A1').getValue() : '';
-  return ContentService.createTextOutput(raw || '{}').setMimeType(ContentService.MimeType.JSON);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) {
+      return jsonOut({ status: 'error', message: 'Script is not attached to a Sheet. Open your Sheet -> Extensions -> Apps Script.' });
+    }
+    var db = ss.getSheetByName('MyDay_CloudDB');
+    if (!db || db.getLastRow() === 0) {
+      return jsonOut({ status: 'empty', updatedAt: '' });
+    }
+    var updatedAt = String(db.getRange('B1').getValue() || '');
+    var chunkCount = Math.max(1, Number(db.getRange('C1').getValue()) || 1);
+    var vals = db.getRange(1, 1, chunkCount, 1).getValues().map(function(r) { return String(r[0] || ''); });
+    var raw = vals.join('');
+    if (!raw) return jsonOut({ status: 'empty', updatedAt: '' });
+    return jsonOut({ status: 'ok', updatedAt: updatedAt, data: JSON.parse(raw) });
+  } catch (err) {
+    return jsonOut({ status: 'error', message: String(err && err.message ? err.message : err) });
+  }
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }`;
       openModal('Two-Way Google Drive & Sheets Sync Setup', `
         <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
-          <p>This script saves both a <strong>readable Google Sheet</strong> AND a <strong>full cloud backup</strong> in your Google Drive so your phone and PC stay 100% synced:</p>
+          <p><strong>Note:</strong> Sheet tabs stay named <code>MyDay</code> &amp; <code>MyDay_CloudDB</code> so your existing Drive data continues syncing without interruption.</p>
           <ol class="list-decimal ps-5 space-y-1">
-            <li>Open <strong>sheets.google.com</strong> with your Gmail and create a Sheet named <strong>MyDay</strong>.</li>
+            <li>Open <strong>sheets.google.com</strong> and open your existing Sheet.</li>
             <li>Click <strong>Extensions → Apps Script</strong>, replace everything with the code below, and press Save.</li>
-            <li>Click <strong>Deploy → New deployment → Web app</strong> → Execute as: <em>Me</em>, Who has access: <em>Anyone</em> → Deploy and copy the URL.</li>
-            <li>Paste the Web App URL into <strong>Settings &amp; Drive</strong> in MyDay and tap <strong>Save to Drive &amp; Sheets</strong>.</li>
+            <li>Click <strong>Deploy → New deployment → Web app</strong> (if updating, create a <em>New version</em>!).</li>
+            <li>Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong> → Deploy → Authorize access.</li>
+            <li>Copy the URL ending in <strong><code>/exec</code></strong> and paste it into <strong>Settings &amp; Drive</strong> on <strong>both</strong> your website and your phone (or tap <strong>Copy Phone Link</strong>).</li>
           </ol>
-          <textarea id="gas-code-box" readonly rows="10" class="w-full p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[10px] leading-relaxed border border-slate-700">${scriptCode}</textarea>
+          <textarea id="gas-code-box" readonly rows="10" class="w-full p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[10px] leading-relaxed border border-slate-700">${escapeHtml(scriptCode)}</textarea>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="copyAppsScriptCode()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Copy Script</button>
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Close</button>
@@ -3224,11 +3455,42 @@ function doGet(e) {
       }
     };
 
+    window.copyPhoneConnectLink = function() {
+      readLiveSettingsInputs();
+      const url = state.settings.googleScriptUrl;
+      const check = validateScriptUrl(url);
+      if (!check.ok) {
+        showToast(check.msg || 'Paste a valid /exec Web App URL first', 'error');
+        return;
+      }
+      const isHosted = location.protocol === 'https:' || location.protocol === 'http:';
+      if (!isHosted) {
+        showToast('Open your hosted GitHub Pages site first to generate a phone link.', 'info');
+        return;
+      }
+      const params = new URLSearchParams();
+      params.set('drive', url);
+      if (state.settings.userEmail) params.set('email', state.settings.userEmail);
+      const connectUrl = `${location.origin}${location.pathname}?${params.toString()}`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(connectUrl).then(() => {
+          showToast(state.settings.lang === 'ar' ? 'تم نسخ رابط ربط الهاتف! افتحه على هاتفك مرة واحدة.' : 'Phone link copied! Open it once on your phone to connect.');
+        }).catch(() => {
+          openModal('Copy Phone Connect Link', `<textarea readonly rows="4" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono">${escapeHtml(connectUrl)}</textarea>`);
+        });
+      } else {
+        openModal('Copy Phone Connect Link', `<textarea readonly rows="4" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono">${escapeHtml(connectUrl)}</textarea>`);
+      }
+    };
+
     function buildSyncPayload() {
       const ds = state.selectedDate;
       const day = getDayRecord(ds);
       const m = computeDayMetrics(ds);
+      const ts = state.updatedAt || new Date().toISOString();
       return {
+        updatedAt: ts,
         summary: {
           date: ds,
           hijri: formatHijriDate(ds),
@@ -3253,49 +3515,163 @@ function doGet(e) {
     let autoSyncTimer = null;
     function autoSyncIfEnabled() {
       if (!state.settings.autoSyncSheets || !state.settings.googleScriptUrl || !navigator.onLine) return;
+      if (!validateScriptUrl(state.settings.googleScriptUrl).ok) return;
       clearTimeout(autoSyncTimer);
       autoSyncTimer = setTimeout(() => {
         syncToGoogleSheetsNow(true);
-      }, 1200);
+      }, 900);
     }
 
-    window.syncToGoogleSheetsNow = async function(silent = false) {
-      const urlInput = document.getElementById('st-script-url');
-      const emailInput = document.getElementById('st-email');
-      if (urlInput && urlInput.value.trim()) {
-        state.settings.googleScriptUrl = urlInput.value.trim();
-        saveState();
+    function applyCloudData(fullState, updatedAt, url) {
+      if (fullState.settings) {
+        state.settings = {
+          ...state.settings,
+          ...fullState.settings,
+          googleScriptUrl: url,
+          autoSyncSheets: state.settings.autoSyncSheets
+        };
       }
-      if (emailInput) {
-        state.settings.userEmail = emailInput.value.trim();
-        saveState();
+      if (Array.isArray(fullState.habits) && fullState.habits.length) state.habits = fullState.habits;
+      if (fullState.days && typeof fullState.days === 'object') state.days = fullState.days;
+      if (fullState.library && typeof fullState.library === 'object') {
+        state.library = {
+          media: fullState.library.media || [],
+          playlists: fullState.library.playlists || [],
+          books: fullState.library.books || []
+        };
       }
+      if (updatedAt) state.updatedAt = updatedAt;
+      state.lastSyncedAt = getCurrentHHMM();
+      state.lastSyncError = '';
+      saveState(false);
+      applyThemeAndLang();
+      renderCurrentView();
+    }
 
+    window.testDriveConnection = async function() {
+      readLiveSettingsInputs();
       const url = state.settings.googleScriptUrl;
-      if (!url) {
-        if (!silent) showToast(state.settings.lang === 'ar' ? 'أضف رابط Apps Script أولاً' : 'Please paste your Apps Script Web App URL first', 'info');
+      const check = validateScriptUrl(url);
+      const isAr = state.settings.lang === 'ar';
+
+      if (!check.ok) {
+        state.lastSyncError = check.msg || (isAr ? 'أضف رابط Apps Script أولاً.' : 'Paste your Apps Script Web App URL first.');
+        state.lastSyncCheckMsg = '';
+        saveState(false);
+        renderCurrentView();
         return;
       }
       if (!navigator.onLine) {
-        if (!silent) showToast(state.settings.lang === 'ar' ? 'لا يوجد اتصال إنترنت — تم الحفظ محلياً' : 'Offline — saved locally until back online', 'info');
+        showToast(isAr ? 'لا يوجد اتصال إنترنت' : 'No internet connection', 'info');
+        return;
+      }
+
+      state.isSyncing = true;
+      state.lastSyncError = '';
+      state.lastSyncCheckMsg = '';
+      updateCloudPill();
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+        const text = await res.text();
+        if (text.trim().startsWith('<')) {
+          throw new Error(isAr
+            ? 'أعاد Google صفحة تسجيل دخول أو خطأ صلاحية. تأكد في Apps Script أن Who has access مضبوطة على "Anyone" وأنك وافقت على الأذونات.'
+            : 'Google returned an HTML login/error page. Make sure deployment "Who has access" is set to "Anyone" and you authorized the script.');
+        }
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch (e) {
+          throw new Error('Unexpected response from script. Re-copy the latest script from Setup Guide and deploy a New version.');
+        }
+        if (json.status === 'error') {
+          throw new Error(json.message || 'Apps Script error');
+        }
+        if (json.status === 'empty' || (Object.keys(json).length === 0)) {
+          state.lastSyncCheckMsg = isAr
+            ? 'الاتصال ناجح ✓ — لا توجد بيانات محفوظة بعد. اضغط "حفظ إلى Drive و Sheets".'
+            : 'Connected ✓ — Cloud sheet is empty. Tap "Save to Drive & Sheets" on your primary device first.';
+        } else {
+          const daysCount = Object.keys(json.data?.days || json.days || {}).length;
+          const ts = json.updatedAt ? ` (${new Date(json.updatedAt).toLocaleString()})` : '';
+          state.lastSyncCheckMsg = isAr
+            ? `الاتصال ناجح ✓ — تم العثور على ${daysCount} أيام محفوظة${ts}.`
+            : `Connected ✓ — Found ${daysCount} saved day(s) in Google Drive${ts}.`;
+        }
+        showToast(isAr ? 'الاتصال بـ Google Drive ناجح ✓' : 'Google Drive connection OK ✓');
+      } catch (err) {
+        const msg = err.message === 'Failed to fetch'
+          ? (isAr
+            ? 'فشل الاتصال (CORS / الصلاحيات). تأكد أن رابط Deploy ينتهي بـ /exec وأن "Who has access: Anyone" ثم أنشئ New deployment جديد.'
+            : 'Connection blocked (usually permissions or wrong deployment). Set "Execute as: Me" & "Who has access: Anyone", authorize, and use the /exec URL.')
+          : err.message;
+        state.lastSyncError = msg;
+        showToast(isAr ? 'فشل اختبار الاتصال' : 'Connection test failed', 'error');
+      } finally {
+        state.isSyncing = false;
+        saveState(false);
+        if (state.currentView === 'settings') renderCurrentView();
+      }
+    };
+
+    window.syncToGoogleSheetsNow = async function(silent = false) {
+      readLiveSettingsInputs();
+      const url = state.settings.googleScriptUrl;
+      const isAr = state.settings.lang === 'ar';
+      const check = validateScriptUrl(url);
+
+      if (!check.ok) {
+        if (!silent) {
+          state.lastSyncError = check.msg || (isAr ? 'أضف رابط Apps Script أولاً' : 'Please paste your Apps Script Web App URL first');
+          showToast(state.lastSyncError, 'error');
+          if (state.currentView === 'settings') renderCurrentView();
+        }
+        return;
+      }
+      if (!navigator.onLine) {
+        if (!silent) showToast(isAr ? 'لا يوجد اتصال إنترنت — تم الحفظ محلياً' : 'Offline — saved locally until back online', 'info');
         return;
       }
 
       state.isSyncing = true;
       updateCloudPill();
       try {
-        await fetch(url, {
+        const res = await fetch(url, {
           method: 'POST',
-          mode: 'no-cors',
+          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(buildSyncPayload())
         });
+        const text = await res.text();
+        if (text.trim().startsWith('<')) {
+          throw new Error(isAr
+            ? 'أعاد Google صفحة تسجيل دخول أو صلاحيات. اضبط Who has access على Anyone.'
+            : 'Google returned a login/error page instead of JSON. Set deployment "Who has access" to "Anyone".');
+        }
+        let json = {};
+        try { json = JSON.parse(text); } catch (e) {}
+        if (json.status === 'error') {
+          throw new Error(json.message || 'Apps Script doPost error');
+        }
         state.lastSyncedAt = getCurrentHHMM();
-        saveState();
-        if (!silent) showToast(state.settings.lang === 'ar' ? 'تم الحفظ في Google Drive و Sheets ✓' : 'Saved to Google Drive & Sheets ✓');
+        state.lastSyncError = '';
+        state.lastSyncCheckMsg = isAr
+          ? `آخر حفظ ناجح إلى Google Drive: ${state.lastSyncedAt}`
+          : `Last saved to Google Drive at ${state.lastSyncedAt}`;
+        saveState(false);
+        if (!silent) showToast(isAr ? 'تم الحفظ والتحقق في Google Drive و Sheets ✓' : 'Verified & saved to Google Drive & Sheets ✓');
         if (!silent && state.currentView === 'settings') renderCurrentView();
       } catch (err) {
-        if (!silent) showToast(state.settings.lang === 'ar' ? 'تعذر الاتصال بـ Google Drive' : 'Sync failed — check your Web App URL', 'error');
+        const msg = err.message === 'Failed to fetch'
+          ? (isAr
+            ? 'تعذر الوصول إلى Apps Script — اضغط "اختبار الاتصال" لمعرفة السبب (غالباً صلاحية Anyone أو كود غير منشور كنسخة جديدة).'
+            : 'Could not reach Apps Script — check "Who has access: Anyone", authorize the script, and deploy a New version.')
+          : err.message;
+        state.lastSyncError = msg;
+        saveState(false);
+        if (!silent) showToast(isAr ? 'فشل الحفظ إلى Drive — راجع رسالة الخطأ في الإعدادات' : 'Drive save failed — check the error message in Settings', 'error');
+        if (!silent && state.currentView === 'settings') renderCurrentView();
       } finally {
         state.isSyncing = false;
         updateCloudPill();
@@ -3303,14 +3679,17 @@ function doGet(e) {
     };
 
     window.loadFromGoogleDrive = async function(silent = false) {
-      const urlInput = document.getElementById('st-script-url');
-      if (urlInput && urlInput.value.trim()) {
-        state.settings.googleScriptUrl = urlInput.value.trim();
-        saveState();
-      }
+      readLiveSettingsInputs();
       const url = state.settings.googleScriptUrl;
-      if (!url) {
-        if (!silent) showToast(state.settings.lang === 'ar' ? 'أضف رابط Apps Script أولاً' : 'Please paste your Apps Script Web App URL first', 'info');
+      const isAr = state.settings.lang === 'ar';
+      const check = validateScriptUrl(url);
+
+      if (!check.ok) {
+        if (!silent) {
+          state.lastSyncError = check.msg || (isAr ? 'أضف رابط Apps Script أولاً' : 'Please paste your Apps Script Web App URL first');
+          showToast(state.lastSyncError, 'error');
+          if (state.currentView === 'settings') renderCurrentView();
+        }
         return;
       }
       if (!navigator.onLine) {
@@ -3321,37 +3700,68 @@ function doGet(e) {
       state.isSyncing = true;
       updateCloudPill();
       try {
-        const res = await fetch(url, { method: 'GET' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        if (data && data.days && typeof data.days === 'object') {
-          if (data.settings) {
-            state.settings = { ...state.settings, ...data.settings, googleScriptUrl: url };
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+        const text = await res.text();
+        if (text.trim().startsWith('<')) {
+          throw new Error(isAr
+            ? 'أعاد Google صفحة تسجيل دخول أو خطأ. اضبط Who has access على Anyone.'
+            : 'Google returned an HTML login/error page. Set deployment "Who has access" to "Anyone".');
+        }
+        const raw = JSON.parse(text);
+        if (raw.status === 'error') {
+          throw new Error(raw.message || 'Apps Script doGet error');
+        }
+        const payload = raw.status === 'ok' && raw.data ? raw.data : raw;
+        const cloudUpdatedAt = raw.updatedAt || '';
+
+        if (payload && payload.days && typeof payload.days === 'object') {
+          if (silent && state.updatedAt && cloudUpdatedAt && state.updatedAt > cloudUpdatedAt) {
+            state.isSyncing = false;
+            updateCloudPill();
+            await syncToGoogleSheetsNow(true);
+            return;
           }
-          if (Array.isArray(data.habits) && data.habits.length) state.habits = data.habits;
-          state.days = data.days;
-          if (data.library && typeof data.library === 'object') {
-            state.library = {
-              media: data.library.media || [],
-              playlists: data.library.playlists || [],
-              books: data.library.books || []
-            };
+          if (silent && state.updatedAt && cloudUpdatedAt && state.updatedAt === cloudUpdatedAt) {
+            state.lastSyncedAt = getCurrentHHMM();
+            state.lastSyncError = '';
+            saveState(false);
+            return;
           }
-          state.lastSyncedAt = getCurrentHHMM();
-          saveState();
-          applyThemeAndLang();
-          renderCurrentView();
-          if (!silent) showToast(state.settings.lang === 'ar' ? 'تم تحميل أحدث البيانات من Google Drive ✓' : 'Loaded latest data from Google Drive ✓');
+          applyCloudData(payload, cloudUpdatedAt, url);
+          state.lastSyncCheckMsg = isAr
+            ? `آخر تحميل ناجح من Drive: ${state.lastSyncedAt}`
+            : `Loaded latest Drive data at ${state.lastSyncedAt}`;
+          saveState(false);
+          if (!silent) showToast(isAr ? 'تم تحميل أحدث البيانات من Google Drive ✓' : 'Loaded latest data from Google Drive ✓');
         } else if (!silent) {
-          showToast(state.settings.lang === 'ar' ? 'لا توجد نسخة محفوظة في Drive بعد' : 'No saved cloud backup found yet — tap Save first', 'info');
+          showToast(isAr ? 'لا توجد نسخة محفوظة في Drive بعد — اضغط حفظ أولاً' : 'No saved cloud backup found yet — tap Save first', 'info');
         }
       } catch (err) {
-        if (!silent) showToast(state.settings.lang === 'ar' ? 'تعذر التحميل من Drive (تأكد من صلاحية Anyone)' : 'Could not load from Drive — check Web App access is "Anyone"', 'error');
+        const msg = err.message === 'Failed to fetch'
+          ? (isAr
+            ? 'تعذر التحميل من Drive (تأكد من صلاحية Anyone ورابط /exec).'
+            : 'Could not load from Drive — verify "Who has access: Anyone" and your /exec URL.')
+          : err.message;
+        state.lastSyncError = msg;
+        saveState(false);
+        if (!silent) showToast(isAr ? 'فشل التحميل من Drive' : 'Could not load from Drive', 'error');
+        if (!silent && state.currentView === 'settings') renderCurrentView();
       } finally {
         state.isSyncing = false;
         updateCloudPill();
       }
     };
+
+    function smartBackgroundSync() {
+      const now = Date.now();
+      if (now - lastResumeSyncMs < 20000) return;
+      if (state.isSyncing || autoSyncTimer) return;
+      if (!state.settings.autoSyncSheets || !state.settings.googleScriptUrl || !navigator.onLine) return;
+      if (!validateScriptUrl(state.settings.googleScriptUrl).ok) return;
+      lastResumeSyncMs = now;
+      loadFromGoogleDrive(true);
+    }
 
     window.exportCSV = function() {
       const rows = [['Date', 'Hijri', 'Progress%', 'Prayers', 'Habits', 'QuranJuz', 'ProductiveMin', 'WorkMin', 'WastedMin', 'SleepMin', 'WorkDay']];
@@ -3365,7 +3775,7 @@ function doGet(e) {
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `myday_export_${getTodayStr()}.csv`;
+      a.download = `hondas_day_export_${getTodayStr()}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
       showToast('CSV exported!');
@@ -3374,6 +3784,7 @@ function doGet(e) {
     window.exportJSON = function() {
       const payload = {
         exportedAt: new Date().toISOString(),
+        appVersion: APP_VERSION,
         settings: state.settings,
         habits: state.habits,
         days: state.days,
@@ -3382,7 +3793,7 @@ function doGet(e) {
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `myday_backup_${getTodayStr()}.json`;
+      a.download = `hondas_day_backup_${getTodayStr()}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
       showToast(state.settings.lang === 'ar' ? 'تم تصدير النسخة الاحتياطية' : 'JSON backup exported!');
@@ -3420,19 +3831,20 @@ function doGet(e) {
     window.shareToGoogleDrive = async function() {
       const payload = {
         exportedAt: new Date().toISOString(),
+        appVersion: APP_VERSION,
         settings: state.settings,
         habits: state.habits,
         days: state.days,
         library: state.library
       };
-      const fileName = `myday_backup_${getTodayStr()}.json`;
+      const fileName = `hondas_day_backup_${getTodayStr()}.json`;
       const jsonStr = JSON.stringify(payload, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
       if (navigator.canShare) {
         try {
           const file = new File([blob], fileName, { type: 'application/json' });
           if (navigator.canShare({ files: [file] })) {
-            await navigator.share({ title: 'MyDay Backup', files: [file] });
+            await navigator.share({ title: `${APP_NAME} Backup`, files: [file] });
             return;
           }
         } catch (e) {}
@@ -3448,7 +3860,7 @@ function doGet(e) {
       return s < e ? (nowMin >= s && nowMin < e) : (nowMin >= s || nowMin < e);
     }
 
-    function sendAppNotification(title, body, tag = 'myday-reminder') {
+    function sendAppNotification(title, body, tag = 'hondas-day-reminder') {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       try {
         if ('serviceWorker' in navigator) {
@@ -3530,7 +3942,7 @@ function doGet(e) {
       }
       const perm = await Notification.requestPermission();
       if (perm === 'granted') {
-        sendAppNotification('MyDay Notifications Active', 'Hourly, prayer, bedtime, and review reminders are enabled.', 'myday-test');
+        sendAppNotification(`${APP_NAME} Notifications Active`, 'Hourly, prayer, bedtime, and review reminders are enabled.', 'hondas-day-test');
         showToast(state.settings.lang === 'ar' ? 'تم تفعيل الإشعارات!' : 'Notifications enabled!');
         if (state.currentView === 'settings') renderCurrentView();
       } else {
@@ -3561,13 +3973,12 @@ function doGet(e) {
         const todayRec = state.days[todayStr];
         const inWork = todayRec?.work?.isWorkingDay === true && isIntervalInSpan(nowMin, todayRec.work.startTime, todayRec.work.endTime);
 
-        // 1. Hourly activity check-in reminder at top of the hour
         if (s.hourlyReminders && now.getMinutes() === 0 && !inQuiet && !(s.skipRemindersDuringWork && inWork)) {
           if (shouldFireOnce(`hourly_${todayStr}_${now.getHours()}`)) {
             sendAppNotification(
-              isAr ? 'تذكير MyDay الساعي' : 'MyDay Hourly Check-In',
+              isAr ? `تذكير ${APP_NAME} الساعي` : `${APP_NAME} Hourly Check-In`,
               isAr ? 'ماذا فعلت خلال الساعة الماضية؟' : 'What did you do during the last hour?',
-              'myday-hourly'
+              'hondas-day-hourly'
             );
             const modalEl = document.getElementById('app-modal');
             if (modalEl && modalEl.classList.contains('hidden')) {
@@ -3576,7 +3987,6 @@ function doGet(e) {
           }
         }
 
-        // 2. Prayer-time Adhan reminders
         if (s.prayerReminders !== false) {
           const pTimes = calcPrayerTimes(todayStr, s.location, s.prayerMethod);
           PRAYERS.forEach(p => {
@@ -3585,33 +3995,31 @@ function doGet(e) {
               sendAppNotification(
                 isAr ? `حان وقت صلاة ${pName}` : `${pName} Prayer Time`,
                 isAr ? `الأذان الآن (${pTimes[p.id]}). اضغط لتسجيل الصلاة في وقتها.` : `Adhan is at ${pTimes[p.id]}. Tap to mark it on time.`,
-                'myday-prayer-' + p.id
+                'hondas-day-prayer-' + p.id
               );
               showToast(isAr ? `🕌 حان وقت صلاة ${pName} (${pTimes[p.id]})` : `🕌 ${pName} time (${pTimes[p.id]})`, 'info');
             }
           });
         }
 
-        // 3. Bedtime reminder (30 minutes before target bedtime)
         if (s.bedtimeReminders !== false && s.bedtimeTarget) {
           const bedRemindMin = (timeToMin(s.bedtimeTarget) - 30 + 1440) % 1440;
           if (nowMin === bedRemindMin && shouldFireOnce(`bedtime_${todayStr}`)) {
             sendAppNotification(
               isAr ? 'اقترب موعد النوم' : 'Bedtime in 30 Minutes',
               isAr ? `موعد نومك المفضل هو ${s.bedtimeTarget}. ابدأ أذكار النوم والاستعداد.` : `Your target bedtime is ${s.bedtimeTarget}. Start winding down.`,
-              'myday-bedtime'
+              'hondas-day-bedtime'
             );
             showToast(isAr ? `🌙 تذكير: موعد النوم بعد 30 دقيقة (${s.bedtimeTarget})` : `🌙 Bedtime reminder: ${s.bedtimeTarget}`, 'info');
           }
         }
 
-        // 4. Daily review reminder
         if (s.dailyReviewReminder !== false && nowHHMM === (s.dailyReviewTime || '22:00') && !inQuiet) {
           if (shouldFireOnce(`review_${todayStr}`)) {
             sendAppNotification(
               isAr ? 'وقت المراجعة اليومية' : 'Time for Your Daily Review',
               isAr ? 'راجع إنجازاتك وصلواتك وساعاتك اليوم.' : 'Review your progress, prayers, and time spent today.',
-              'myday-review'
+              'hondas-day-review'
             );
             showToast(isAr ? '📊 حان وقت المراجعة اليومية' : '📊 Time for your Daily Review!', 'info');
           }
@@ -3630,19 +4038,42 @@ function doGet(e) {
     }
 
     // =========================================================================
-    // 8. INITIALIZATION
+    // 8. INITIALIZATION & ONE-TAP URL AUTO-CONNECT
     // =========================================================================
     window.addEventListener('online', () => {
       updateCloudPill();
       fetchOnlinePrayerTimes(state.selectedDate);
-      if (state.settings.autoSyncSheets && state.settings.googleScriptUrl) {
-        syncToGoogleSheetsNow(true);
-      }
+      smartBackgroundSync();
     });
     window.addEventListener('offline', updateCloudPill);
+    window.addEventListener('focus', smartBackgroundSync);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') smartBackgroundSync();
+    });
 
     window.addEventListener('DOMContentLoaded', () => {
       loadState();
+
+      // Check for one-tap Phone Connect URL (?drive=...&email=...)
+      try {
+        const params = new URLSearchParams(location.search);
+        const driveParam = params.get('drive');
+        const emailParam = params.get('email');
+        if (driveParam && validateScriptUrl(driveParam).ok) {
+          state.settings.googleScriptUrl = driveParam.trim();
+          if (emailParam) state.settings.userEmail = emailParam.trim();
+          state.settings.autoSyncSheets = true;
+          saveState(false);
+          if (history && history.replaceState) {
+            history.replaceState({}, document.title, location.pathname);
+          }
+          setTimeout(() => {
+            showToast(state.settings.lang === 'ar' ? 'تم ربط Google Drive! جاري تحميل بياناتك...' : 'Drive connected! Loading your data...', 'info');
+            loadFromGoogleDrive(false);
+          }, 300);
+        }
+      } catch (e) {}
+
       registerDynamicPWA();
       const picker = document.getElementById('global-date-picker');
       if (picker) picker.value = state.selectedDate;
@@ -3665,18 +4096,74 @@ function doGet(e) {
         }
       });
 
-      // Auto-load latest cloud data from Google Drive on startup if connected
+      // Auto-sync with Google Drive on startup if connected
       if (state.settings.autoSyncSheets && state.settings.googleScriptUrl && navigator.onLine) {
         loadFromGoogleDrive(true);
       }
     });
   </script>
+
+  <!-- Live GitHub Pages Auto-Update Service Worker Registration -->
   <script>
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    (function() {
+      if (!('serviceWorker' in navigator)) return;
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+
+      let swRefreshing = false;
+      let swRegRef = null;
+      let lastSwCheckMs = 0;
+      const hadController = !!navigator.serviceWorker.controller;
+
+      function checkSwUpdateSilently() {
+        if (!swRegRef || !navigator.onLine) return;
+        const now = Date.now();
+        if (now - lastSwCheckMs < 60000) return;
+        lastSwCheckMs = now;
+        swRegRef.update().catch(() => {});
+      }
+
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            swRegRef = reg;
+            if (reg.waiting && hadController) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            }
+            reg.addEventListener('updatefound', () => {
+              const nw = reg.installing;
+              if (!nw) return;
+              nw.addEventListener('statechange', () => {
+                if (nw.state === 'installed' && hadController && navigator.serviceWorker.controller) {
+                  nw.postMessage({ type: 'SKIP_WAITING' });
+                }
+              });
+            });
+          })
+          .catch(() => {});
       });
-    }
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swRefreshing) return;
+        swRefreshing = true;
+        try {
+          if (typeof showToast === 'function') {
+            showToast(
+              state.settings.lang === 'ar'
+                ? 'تم تحديث التطبيق تلقائياً! جاري التحميل...'
+                : "Honda's Day updated! Reloading...",
+              'info'
+            );
+          }
+        } catch (e) {}
+        setTimeout(() => window.location.reload(), 550);
+      });
+
+      window.addEventListener('focus', checkSwUpdateSilently);
+      window.addEventListener('online', checkSwUpdateSilently);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkSwUpdateSilently();
+      });
+    })();
   </script>
 </body>
 </html>
