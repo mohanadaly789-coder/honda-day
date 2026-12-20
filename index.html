@@ -1,0 +1,3015 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MyDay" />
+  <title>MyDay — Personal Life Management System</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Cairo', 'system-ui', 'sans-serif'],
+            arabic: ['Cairo', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter & Cairo (for Arabic RTL) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons & Chart.js -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Cairo', system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html[dir="rtl"] body {
+      font-family: 'Cairo', 'Inter', system-ui, sans-serif;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .view-animate { animation: fadeSlide 0.2s ease-out; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col md:flex-row overflow-x-hidden">
+
+  <!-- Desktop Sidebar -->
+  <aside class="hidden md:flex flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 h-screen sticky top-0 z-30">
+    <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="sun" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-base tracking-tight leading-tight">MyDay</h1>
+          <p id="sidebar-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Personal Control Center</p>
+        </div>
+      </div>
+    </div>
+
+    <nav id="desktop-nav" class="flex-1 overflow-y-auto p-3 space-y-1 no-scrollbar"></nav>
+
+    <div class="p-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+      <button onclick="openLogHourModal()" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+        <span data-i18n="logHour">Log Hour</span>
+      </button>
+      <div class="flex items-center gap-2">
+        <button onclick="toggleTheme()" class="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+          <span data-i18n="theme">Theme</span>
+        </button>
+        <button onclick="toggleLang()" class="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+          <span id="lang-label">عربي</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="flex-1 flex flex-col min-w-0 pb-20 md:pb-6">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="md:hidden w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+          <i data-lucide="sun" class="w-4 h-4"></i>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+          <button onclick="shiftSelectedDate(-1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition" aria-label="Previous day">
+            <i data-lucide="chevron-left" class="w-4 h-4 rtl:rotate-180"></i>
+          </button>
+          <input type="date" id="global-date-picker" onchange="setSelectedDate(this.value)" class="bg-transparent text-xs font-bold px-1.5 py-1 focus:outline-none cursor-pointer" />
+          <button onclick="shiftSelectedDate(1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition" aria-label="Next day">
+            <i data-lucide="chevron-right" class="w-4 h-4 rtl:rotate-180"></i>
+          </button>
+          <button onclick="setSelectedDate(getTodayStr())" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">
+            <span data-i18n="today">Today</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Online / Drive Sync Status Pill -->
+        <button onclick="openView('settings')" id="cloud-status-pill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-500 transition">
+          <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="cloud-status-text">Online • Local</span>
+        </button>
+
+        <!-- Live Clock -->
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold tabular-nums" id="live-clock">--:--</div>
+
+        <!-- Mobile Quick Buttons -->
+        <button onclick="openLogHourModal()" class="md:hidden p-2 rounded-xl bg-emerald-600 text-white" aria-label="Log hour">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+        </button>
+        <button onclick="toggleTheme()" class="md:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800" aria-label="Toggle theme">
+          <i data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+        <button onclick="toggleLang()" class="md:hidden px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold" id="mobile-lang-btn">ع</button>
+      </div>
+    </header>
+
+    <!-- Main View Container -->
+    <main id="main-content" class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 view-animate"></main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav id="mobile-nav" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-2 py-1.5 flex items-center justify-around"></nav>
+
+  <!-- Reusable Modal -->
+  <div id="app-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-base">Modal</h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-20 md:bottom-6 end-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS, CATEGORIES, PRAYERS & TRANSLATIONS
+    // =========================================================================
+    const STORAGE_KEY = 'myday_app_state_v3';
+    const PRAYER_CACHE_KEY = 'myday_prayer_cache_v1';
+
+    const CATEGORIES = [
+      { id: 'work', en: 'Work', ar: 'العمل', color: '#2563eb', prod: 'productive' },
+      { id: 'studying', en: 'Studying', ar: 'المذاكرة', color: '#4f46e5', prod: 'productive' },
+      { id: 'learning', en: 'Learning', ar: 'التعلم', color: '#0891b2', prod: 'productive' },
+      { id: 'prayer', en: 'Prayer & Worship', ar: 'الصلاة والعبادة', color: '#059669', prod: 'productive' },
+      { id: 'quran', en: 'Quran Reading', ar: 'قراءة القرآن', color: '#10b981', prod: 'productive' },
+      { id: 'exercise', en: 'Exercise', ar: 'الرياضة', color: '#ea580c', prod: 'productive' },
+      { id: 'sleeping', en: 'Sleeping', ar: 'النوم', color: '#6366f1', prod: 'neutral' },
+      { id: 'eating', en: 'Eating', ar: 'الأكل', color: '#d97706', prod: 'neutral' },
+      { id: 'entertainment', en: 'Entertainment', ar: 'الترفيه', color: '#ec4899', prod: 'leisure' },
+      { id: 'social', en: 'Social Activities', ar: 'أنشطة اجتماعية', color: '#8b5cf6', prod: 'neutral' },
+      { id: 'transport', en: 'Transportation', ar: 'المواصلات', color: '#64748b', prod: 'neutral' },
+      { id: 'personal', en: 'Personal Tasks', ar: 'مهام شخصية', color: '#14b8a6', prod: 'productive' },
+      { id: 'wasted', en: 'Wasted Time', ar: 'وقت ضائع', color: '#e11d48', prod: 'wasted' },
+      { id: 'other', en: 'Other', ar: 'أخرى', color: '#94a3b8', prod: 'neutral' }
+    ];
+
+    const PRAYERS = [
+      { id: 'fajr', en: 'Fajr', ar: 'الفجر' },
+      { id: 'dhuhr', en: 'Dhuhr', ar: 'الظهر' },
+      { id: 'asr', en: 'Asr', ar: 'العصر' },
+      { id: 'maghrib', en: 'Maghrib', ar: 'المغرب' },
+      { id: 'isha', en: 'Isha', ar: 'العشاء' }
+    ];
+
+    const PRAYER_METHODS = {
+      egypt: { name: 'Egyptian General Authority', fajr: 19.5, isha: 17.5, aladhanId: 5 },
+      mwl: { name: 'Muslim World League', fajr: 18, isha: 17, aladhanId: 3 },
+      makkah: { name: 'Umm al-Qura (Makkah)', fajr: 18.5, ishaMin: 90, aladhanId: 4 },
+      isna: { name: 'ISNA (North America)', fajr: 15, isha: 15, aladhanId: 2 },
+      karachi: { name: 'University of Karachi', fajr: 18, isha: 18, aladhanId: 1 }
+    };
+
+    const CITY_PRESETS = [
+      { name: 'Cairo / Giza, Egypt', lat: 30.0444, lng: 31.2357, tz: 2 },
+      { name: 'Makkah, Saudi Arabia', lat: 21.3891, lng: 39.8579, tz: 3 },
+      { name: 'Riyadh, Saudi Arabia', lat: 24.7136, lng: 46.6753, tz: 3 },
+      { name: 'Dubai, UAE', lat: 25.2048, lng: 55.2708, tz: 4 },
+      { name: 'Amman, Jordan', lat: 31.9454, lng: 35.9284, tz: 3 },
+      { name: 'Istanbul, Turkey', lat: 41.0082, lng: 28.9784, tz: 3 },
+      { name: 'London, UK', lat: 51.5074, lng: -0.1278, tz: 0 },
+      { name: 'New York, USA', lat: 40.7128, lng: -74.0060, tz: -5 }
+    ];
+
+    const DEFAULT_HABITS = [
+      { id: 'h_morning_adhkar', en: 'Morning Adhkar', ar: 'أذكار الصباح', period: 'morning' },
+      { id: 'h_evening_adhkar', en: 'Evening Adhkar', ar: 'أذكار المساء', period: 'evening' },
+      { id: 'h_surah_mulk', en: 'Surah Al-Mulk', ar: 'سورة الملك', period: 'evening' },
+      { id: 'h_sleep_adhkar', en: 'Sleep Adhkar', ar: 'أذكار النوم', period: 'evening' },
+      { id: 'h_qiyam', en: 'Qiyam Al-Layl', ar: 'قيام الليل', period: 'night' },
+      { id: 'h_witr', en: 'Witr Prayer', ar: 'صلاة الوتر', period: 'night' }
+    ];
+
+    const I18N = {
+      en: {
+        navDashboard: 'My Day', navHourly: 'Hourly Tracker', navWork: 'Work Schedule',
+        navPrayers: 'Prayers', navHabits: 'Islamic Habits', navQuran: 'Quran Tracker',
+        navSleep: 'Sleep', navLibrary: 'Library', navAnalytics: 'Daily Review',
+        navStreaks: 'Streaks', navCalendar: 'Calendar', navSettings: 'Settings & Drive',
+        today: 'Today', logHour: 'Log Hour', theme: 'Theme', save: 'Save', cancel: 'Cancel',
+        edit: 'Edit', delete: 'Delete', add: 'Add', more: 'View All', notes: 'Notes',
+        productiveHours: 'Productive Hours', freeTime: 'Remaining Free Time',
+        sleepDuration: 'Sleep', quranProgress: 'Quran Progress', dailyProgress: 'Daily Progress',
+        workingDay: 'Working Day', dayOff: 'Day Off', onTime: 'On Time', delayed: 'Delayed',
+        missed: 'Missed', notCompleted: 'Not Completed', adhanTime: 'Adhan Time',
+        completedAt: 'Completed At', editTime: 'Edit Time', morning: 'Morning',
+        afternoon: 'Afternoon', evening: 'Evening', night: 'Night', anytime: 'Anytime',
+        juz: 'Juz', workCheckInQ: 'Is today a working day?', yesWork: 'Yes, Working Day',
+        noWork: 'No, Day Off', workShiftAuto: 'Work Shift', change: 'Change',
+        weeklyBreakdown: 'Weekly Breakdown', prevMonth: 'Previous Month', thisMonth: 'This Month',
+        week: 'Week', hijriOffset: 'Hijri Date Adjustment (days)',
+        driveBackup: 'Share Backup to Drive', installApp: 'Install App on Phone',
+        syncSheets: 'Save to Drive & Sheets', loadDrive: 'Load from Drive'
+      },
+      ar: {
+        navDashboard: 'يومي', navHourly: 'تتبع الساعات', navWork: 'جدول العمل',
+        navPrayers: 'الصلوات', navHabits: 'العادات الإسلامية', navQuran: 'القرآن الكريم',
+        navSleep: 'النوم', navLibrary: 'المكتبة', navAnalytics: 'المراجعة اليومية',
+        navStreaks: 'السلاسل', navCalendar: 'التقويم', navSettings: 'الإعدادات و Drive',
+        today: 'اليوم', logHour: 'تسجيل ساعة', theme: 'المظهر', save: 'حفظ', cancel: 'إلغاء',
+        edit: 'تعديل', delete: 'حذف', add: 'إضافة', more: 'عرض الكل', notes: 'ملاحظات',
+        productiveHours: 'ساعات الإنتاجية', freeTime: 'وقت الفراغ المتبقي',
+        sleepDuration: 'النوم', quranProgress: 'تقدم القرآن', dailyProgress: 'إنجاز اليوم',
+        workingDay: 'يوم عمل', dayOff: 'يوم إجازة', onTime: 'في وقتها', delayed: 'متأخرة',
+        missed: 'فائتة', notCompleted: 'لم تُسجّل', adhanTime: 'وقت الأذان',
+        completedAt: 'وقت الأداء', editTime: 'تعديل الوقت', morning: 'الصباح',
+        afternoon: 'الظهيرة', evening: 'المساء', night: 'الليل', anytime: 'أي وقت',
+        juz: 'جزء', workCheckInQ: 'هل اليوم يوم عمل؟', yesWork: 'نعم، يوم عمل',
+        noWork: 'لا، يوم إجازة', workShiftAuto: 'فترة العمل', change: 'تغيير',
+        weeklyBreakdown: 'التفصيل الأسبوعي', prevMonth: 'الشهر السابق', thisMonth: 'هذا الشهر',
+        week: 'الأسبوع', hijriOffset: 'تعديل التاريخ الهجري (أيام)',
+        driveBackup: 'مشاركة نسخة إلى Drive', installApp: 'تثبيت التطبيق على الهاتف',
+        syncSheets: 'حفظ إلى Drive و Sheets', loadDrive: 'تحميل من Drive'
+      }
+    };
+
+    const NAV_ITEMS = [
+      { id: 'dashboard', key: 'navDashboard', icon: 'layout-dashboard', mobile: true },
+      { id: 'hourly', key: 'navHourly', icon: 'clock', mobile: true },
+      { id: 'prayers', key: 'navPrayers', icon: 'moon-star', mobile: true },
+      { id: 'habits', key: 'navHabits', icon: 'check-square', mobile: true },
+      { id: 'work', key: 'navWork', icon: 'briefcase', mobile: false },
+      { id: 'quran', key: 'navQuran', icon: 'book-open', mobile: false },
+      { id: 'sleep', key: 'navSleep', icon: 'bed', mobile: false },
+      { id: 'library', key: 'navLibrary', icon: 'library', mobile: false },
+      { id: 'analytics', key: 'navAnalytics', icon: 'bar-chart-3', mobile: false },
+      { id: 'streaks', key: 'navStreaks', icon: 'flame', mobile: false },
+      { id: 'calendar', key: 'navCalendar', icon: 'calendar', mobile: false },
+      { id: 'settings', key: 'navSettings', icon: 'settings', mobile: true }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & STORAGE
+    // =========================================================================
+    function getTodayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    const state = {
+      currentView: 'dashboard',
+      selectedDate: getTodayStr(),
+      calendarCursor: getTodayStr(),
+      streakSelectedTracker: 'prayers',
+      streakMonth: getTodayStr().slice(0, 7),
+      libraryTab: 'media',
+      freeTimeFilter: 30,
+      lastSyncedAt: '',
+      isSyncing: false,
+      settings: {
+        lang: 'en',
+        theme: 'light',
+        location: { name: 'Cairo / Giza, Egypt', lat: 30.0444, lng: 31.2357, tz: 2 },
+        prayerMethod: 'egypt',
+        prayerOnTimeThreshold: 15,
+        hijriOffset: 0,
+        quranDailyTarget: 1,
+        quranStartRub: 0,
+        bedtimeTarget: '23:00',
+        wakeTarget: '06:30',
+        hourlyReminders: true,
+        quietStart: '23:00',
+        quietEnd: '07:00',
+        skipRemindersDuringWork: true,
+        userEmail: '',
+        googleScriptUrl: '',
+        autoSyncSheets: true
+      },
+      habits: JSON.parse(JSON.stringify(DEFAULT_HABITS)),
+      days: {},
+      library: {
+        media: [],
+        playlists: [],
+        books: []
+      }
+    };
+
+    let activeCharts = [];
+    let deferredInstallPrompt = null;
+    let prayerCache = {};
+    const pendingPrayerFetches = new Set();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.settings) state.settings = { ...state.settings, ...parsed.settings };
+          if (Array.isArray(parsed.habits) && parsed.habits.length) state.habits = parsed.habits;
+          if (parsed.days && typeof parsed.days === 'object') state.days = parsed.days;
+          if (parsed.library && typeof parsed.library === 'object') {
+            state.library = {
+              media: parsed.library.media || [],
+              playlists: parsed.library.playlists || [],
+              books: parsed.library.books || []
+            };
+          }
+          if (parsed.lastSyncedAt) state.lastSyncedAt = parsed.lastSyncedAt;
+        }
+        const pRaw = localStorage.getItem(PRAYER_CACHE_KEY);
+        if (pRaw) prayerCache = JSON.parse(pRaw);
+      } catch (e) {
+        console.warn('Could not load saved state:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        const payload = {
+          settings: state.settings,
+          habits: state.habits,
+          days: state.days,
+          library: state.library,
+          lastSyncedAt: state.lastSyncedAt
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        updateCloudPill();
+      } catch (e) {
+        console.warn('Could not save state:', e);
+      }
+    }
+
+    function getDayRecord(dateStr) {
+      if (!state.days[dateStr]) {
+        state.days[dateStr] = {
+          work: { isWorkingDay: null, startTime: '09:00', endTime: '17:00', breakMin: 30, location: '', notes: '' },
+          hourlyLogs: [],
+          prayers: {},
+          habits: {},
+          quran: { completedJuz: [], sessions: [], partialPages: 0, notes: '' },
+          sleep: { bedtime: '', wakeTime: '', quality: 4, notes: '' },
+          reflection: { accomplished: '', better: '', wasted: '', tomorrow: '' }
+        };
+      }
+      if (!state.days[dateStr].quran) {
+        state.days[dateStr].quran = { completedJuz: [], sessions: [], partialPages: 0, notes: '' };
+      }
+      if (!Array.isArray(state.days[dateStr].quran.sessions)) {
+        state.days[dateStr].quran.sessions = [];
+      }
+      return state.days[dateStr];
+    }
+
+    // =========================================================================
+    // 3. UTILITIES, TIME MATH, HIJRI DATE & ONLINE + OFFLINE PRAYER TIMES
+    // =========================================================================
+    function t(key) {
+      return (I18N[state.settings.lang] && I18N[state.settings.lang][key]) || I18N.en[key] || key;
+    }
+
+    function getCat(id) {
+      return CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+    }
+
+    function getCatLabel(id) {
+      const c = getCat(id);
+      return state.settings.lang === 'ar' ? c.ar : c.en;
+    }
+
+    function timeToMin(hhmm) {
+      if (!hhmm || !hhmm.includes(':')) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return (h * 60) + (m || 0);
+    }
+
+    function minToHHMM(min) {
+      const m = ((Math.round(min) % 1440) + 1440) % 1440;
+      return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    }
+
+    function calcDurationMin(start, end) {
+      if (!start || !end) return 0;
+      let diff = timeToMin(end) - timeToMin(start);
+      if (diff <= 0) diff += 1440;
+      return diff;
+    }
+
+    function minToHoursStr(min) {
+      const h = Math.floor(min / 60);
+      const m = Math.round(min % 60);
+      if (h === 0) return `${m}m`;
+      if (m === 0) return `${h}h`;
+      return `${h}h ${m}m`;
+    }
+
+    function getCurrentHHMM() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatDisplayDate(dateStr) {
+      try {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.toLocaleDateString(state.settings.lang === 'ar' ? 'ar-EG' : 'en-US', {
+          weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+        });
+      } catch (e) {
+        return dateStr;
+      }
+    }
+
+    function formatHijriDate(dateStr) {
+      try {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const offset = Number(state.settings.hijriOffset) || 0;
+        const dt = new Date(y, m - 1, d + offset);
+        const locale = state.settings.lang === 'ar'
+          ? 'ar-SA-u-ca-islamic-umalqura'
+          : 'en-US-u-ca-islamic-umalqura';
+        return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(dt);
+      } catch (e) {
+        return '';
+      }
+    }
+
+    // Offline Astronomical Fallback Calculator
+    function calcPrayerTimesOffline(dateStr, loc, methodKey) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const method = PRAYER_METHODS[methodKey] || PRAYER_METHODS.egypt;
+      const lat = loc.lat || 30.0444;
+      const lng = loc.lng || 31.2357;
+      const tz = loc.tz !== undefined ? loc.tz : 2;
+
+      const rad = x => (x * Math.PI) / 180;
+      const deg = x => (x * 180) / Math.PI;
+
+      const a = Math.floor((14 - m) / 12);
+      const yy = y + 4800 - a;
+      const mm = m + 12 * a - 3;
+      const jd = d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045 - lng / 360;
+      const D = jd - 2451545.0;
+      const g = (357.529 + 0.98560028 * D) % 360;
+      const q = (280.459 + 0.98564736 * D) % 360;
+      const L = (q + 1.915 * Math.sin(rad(g)) + 0.020 * Math.sin(rad(2 * g))) % 360;
+      const e = 23.439 - 0.00000036 * D;
+      const RA = deg(Math.atan2(Math.cos(rad(e)) * Math.sin(rad(L)), Math.cos(rad(L)))) / 15;
+      const EqT = q / 15 - ((RA % 24 + 24) % 24);
+      const decl = deg(Math.asin(Math.sin(rad(e)) * Math.sin(rad(L))));
+
+      const dhuhrH = 12 + tz - lng / 15 - EqT;
+
+      function sunAngleTime(angle, isAfter) {
+        const num = -Math.sin(rad(angle)) - Math.sin(rad(lat)) * Math.sin(rad(decl));
+        const den = Math.cos(rad(lat)) * Math.cos(rad(decl));
+        const cosH = Math.max(-1, Math.min(1, num / den));
+        const tH = deg(Math.acos(cosH)) / 15;
+        return isAfter ? dhuhrH + tH : dhuhrH - tH;
+      }
+
+      const fajrH = sunAngleTime(method.fajr, false);
+      const maghribH = sunAngleTime(0.833, true);
+      const asrAngle = -deg(Math.atan(1 / (1 + Math.tan(rad(Math.abs(lat - decl))))));
+      const asrH = sunAngleTime(asrAngle, true);
+      const ishaH = method.ishaMin ? (maghribH + method.ishaMin / 60) : sunAngleTime(method.isha, true);
+
+      const fmt = h => minToHHMM(h * 60);
+      return {
+        fajr: fmt(fajrH),
+        dhuhr: fmt(dhuhrH + 0.02),
+        asr: fmt(asrH),
+        maghrib: fmt(maghribH + 0.02),
+        isha: fmt(ishaH),
+        _source: 'offline'
+      };
+    }
+
+    // Online Official Prayer Times via Aladhan API (cached locally)
+    async function fetchOnlinePrayerTimes(dateStr) {
+      if (!navigator.onLine) return;
+      const loc = state.settings.location;
+      const methodKey = state.settings.prayerMethod;
+      const methodObj = PRAYER_METHODS[methodKey] || PRAYER_METHODS.egypt;
+      const cacheKey = `${dateStr}_${loc.lat}_${loc.lng}_${methodKey}`;
+      if (prayerCache[cacheKey] || pendingPrayerFetches.has(cacheKey)) return;
+
+      pendingPrayerFetches.add(cacheKey);
+      try {
+        const [y, m, d] = dateStr.split('-');
+        const url = `https://api.aladhan.com/v1/timings/${d}-${m}-${y}?latitude=${loc.lat}&longitude=${loc.lng}&method=${methodObj.aladhanId}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('API error');
+        const json = await res.json();
+        const timings = json?.data?.timings;
+        if (timings) {
+          const clean = s => String(s || '').split(' ')[0].slice(0, 5);
+          prayerCache[cacheKey] = {
+            fajr: clean(timings.Fajr),
+            dhuhr: clean(timings.Dhuhr),
+            asr: clean(timings.Asr),
+            maghrib: clean(timings.Maghrib),
+            isha: clean(timings.Isha),
+            _source: 'online'
+          };
+          localStorage.setItem(PRAYER_CACHE_KEY, JSON.stringify(prayerCache));
+          if (state.selectedDate === dateStr && (state.currentView === 'dashboard' || state.currentView === 'prayers')) {
+            renderCurrentView();
+          }
+        }
+      } catch (e) {
+        // Silently fall back to offline calculation
+      } finally {
+        pendingPrayerFetches.delete(cacheKey);
+      }
+    }
+
+    function calcPrayerTimes(dateStr, loc, methodKey) {
+      const cacheKey = `${dateStr}_${loc.lat}_${loc.lng}_${methodKey}`;
+      if (prayerCache[cacheKey]) return prayerCache[cacheKey];
+      fetchOnlinePrayerTimes(dateStr);
+      return calcPrayerTimesOffline(dateStr, loc, methodKey);
+    }
+
+    function computeDayMetrics(dateStr) {
+      const day = getDayRecord(dateStr);
+      const logs = day.hourlyLogs || [];
+
+      let productiveMin = 0, workMin = 0, studyMin = 0, entertainmentMin = 0, wastedMin = 0, trackedMin = 0;
+      logs.forEach(item => {
+        const dur = calcDurationMin(item.startTime, item.endTime);
+        trackedMin += dur;
+        const prod = item.productivity || getCat(item.category).prod;
+        if (prod === 'productive') productiveMin += dur;
+        if (item.category === 'work') workMin += dur;
+        if (item.category === 'studying' || item.category === 'learning') studyMin += dur;
+        if (item.category === 'entertainment') entertainmentMin += dur;
+        if (item.category === 'wasted' || prod === 'wasted') wastedMin += dur;
+      });
+
+      const workScheduledMin = day.work?.isWorkingDay === true
+        ? Math.max(0, calcDurationMin(day.work.startTime, day.work.endTime) - (Number(day.work.breakMin) || 0))
+        : 0;
+
+      const sleepMin = (day.sleep?.bedtime && day.sleep?.wakeTime)
+        ? calcDurationMin(day.sleep.bedtime, day.sleep.wakeTime)
+        : 0;
+
+      const remainingFreeMin = Math.max(0, 1440 - workScheduledMin - (sleepMin || 480));
+      const clampedTrackedMin = Math.min(1440, trackedMin);
+      const untrackedMin = Math.max(0, 1440 - clampedTrackedMin);
+
+      let prayersDone = 0, prayersOnTime = 0, prayersDelayed = 0, prayersMissed = 0;
+      PRAYERS.forEach(p => {
+        const st = day.prayers?.[p.id]?.status;
+        if (st === 'on_time') { prayersDone++; prayersOnTime++; }
+        else if (st === 'delayed') { prayersDone++; prayersDelayed++; }
+        else if (st === 'missed') { prayersMissed++; }
+      });
+
+      const habitsTotal = state.habits.length;
+      const habitsDone = state.habits.filter(h => day.habits?.[h.id]?.completed).length;
+      const quranRubsToday = (day.quran?.sessions || []).reduce((sum, s) => sum + (Number(s.rubs) || 0), 0);
+      const quranJuzFromSessions = +(quranRubsToday / 8).toFixed(2);
+      const quranJuzCount = quranRubsToday > 0
+        ? Math.max((day.quran?.completedJuz || []).length, quranJuzFromSessions)
+        : (day.quran?.completedJuz || []).length;
+
+      const pScore = (prayersDone / 5) * 40;
+      const hScore = habitsTotal ? (habitsDone / habitsTotal) * 30 : 30;
+      const qScore = Math.min(1, quranJuzCount / (state.settings.quranDailyTarget || 1)) * 15;
+      const tScore = Math.min(1, trackedMin / 480) * 15;
+      const progressPct = Math.round(pScore + hScore + qScore + tScore);
+
+      return {
+        productiveMin, workMin, studyMin, entertainmentMin, wastedMin, trackedMin: clampedTrackedMin,
+        untrackedMin, workScheduledMin, sleepMin, remainingFreeMin,
+        prayersDone, prayersOnTime, prayersDelayed, prayersMissed,
+        habitsDone, habitsTotal, quranJuzCount, quranRubsToday, progressPct
+      };
+    }
+
+    function rubIndexToJuzRub(totalRubs) {
+      const safe = Math.max(0, Math.floor(totalRubs));
+      const pos = safe % 240;
+      return {
+        juz: Math.floor(pos / 8) + 1,       // 1..30
+        rubDoneInJuz: pos % 8,              // 0..7 already completed in this Juz
+        nextRubInJuz: (pos % 8) + 1,        // 1..8 next Rub' to read
+        khatmahs: Math.floor(safe / 240)
+      };
+    }
+
+    function getDayQuranRubTotal(dayObj) {
+      if (!dayObj || !dayObj.quran) return 0;
+      const sessions = dayObj.quran.sessions || [];
+      if (sessions.length > 0) {
+        return sessions.reduce((sum, s) => sum + (Number(s.rubs) || 0), 0);
+      }
+      return (dayObj.quran.completedJuz || []).length * 8;
+    }
+
+    function getQuranPositionForDate(dateStr) {
+      let priorRubs = Number(state.settings.quranStartRub) || 0;
+      Object.keys(state.days).sort().forEach(ds => {
+        if (ds < dateStr) {
+          priorRubs += getDayQuranRubTotal(state.days[ds]);
+        }
+      });
+      const day = getDayRecord(dateStr);
+      const todayRubs = getDayQuranRubTotal(day);
+      const targetRubs = Math.max(1, Math.round((Number(state.settings.quranDailyTarget) || 1) * 8));
+      const startPos = rubIndexToJuzRub(priorRubs);
+      const currentPos = rubIndexToJuzRub(priorRubs + todayRubs);
+      const remainingForGoal = Math.max(0, targetRubs - todayRubs);
+      const extraRubs = Math.max(0, todayRubs - targetRubs);
+      const remainingInCurrentJuz = 8 - currentPos.rubDoneInJuz;
+
+      return {
+        priorRubs,
+        todayRubs,
+        endRubs: priorRubs + todayRubs,
+        targetRubs,
+        remainingForGoal,
+        extraRubs,
+        remainingInCurrentJuz,
+        startPos,
+        currentPos
+      };
+    }
+
+    function syncCompletedJuzFromSessions(dateStr) {
+      const day = getDayRecord(dateStr);
+      const sessions = day.quran.sessions || [];
+      if (sessions.length === 0) return;
+
+      let priorRubs = Number(state.settings.quranStartRub) || 0;
+      Object.keys(state.days).sort().forEach(ds => {
+        if (ds < dateStr) priorRubs += getDayQuranRubTotal(state.days[ds]);
+      });
+
+      const todayRubs = sessions.reduce((sum, s) => sum + (Number(s.rubs) || 0), 0);
+      const startJuzCompleted = Math.floor(priorRubs / 8);
+      const endJuzCompleted = Math.floor((priorRubs + todayRubs) / 8);
+
+      const completedSet = new Set(day.quran.completedJuz || []);
+      for (let j = startJuzCompleted + 1; j <= endJuzCompleted; j++) {
+        const juzNum = ((j - 1) % 30) + 1;
+        completedSet.add(juzNum);
+      }
+      day.quran.completedJuz = Array.from(completedSet).sort((a, b) => a - b);
+    }
+
+    function formatRubRange(startTotal, rubs) {
+      const isAr = state.settings.lang === 'ar';
+      const s = rubIndexToJuzRub(startTotal);
+      const e = rubIndexToJuzRub(startTotal + Math.max(1, rubs) - 1);
+      if (s.juz === e.juz) {
+        if (s.nextRubInJuz === e.nextRubInJuz) {
+          return isAr ? `الجزء ${s.juz} (ربع ${s.nextRubInJuz})` : `Juz ${s.juz} (Rub' ${s.nextRubInJuz})`;
+        }
+        return isAr ? `الجزء ${s.juz} (ربع ${s.nextRubInJuz}–${e.nextRubInJuz})` : `Juz ${s.juz} (Rub' ${s.nextRubInJuz}–${e.nextRubInJuz})`;
+      }
+      return isAr
+        ? `ج${s.juz} (ر${s.nextRubInJuz}) → ج${e.juz} (ر${e.nextRubInJuz})`
+        : `Juz ${s.juz} (R${s.nextRubInJuz}) → Juz ${e.juz} (R${e.nextRubInJuz})`;
+    }
+
+    function getNextSuggestedJuz() {
+      return getQuranPositionForDate(state.selectedDate).currentPos.juz;
+    }
+
+    function isIntervalCoveredByLog(log, sMin, eMin) {
+      const lStart = timeToMin(log.startTime);
+      const lEnd = timeToMin(log.endTime);
+      if (lStart === lEnd) return false;
+      if (lStart < lEnd) {
+        return lStart < eMin && lEnd > sMin;
+      }
+      // Overnight interval (e.g., 23:00 -> 06:30 covers [23:00, 24:00) and [00:00, 06:30))
+      return (lStart < eMin && 1440 > sMin) || (0 < eMin && lEnd > sMin);
+    }
+
+    // =========================================================================
+    // 4. UI HELPERS (MODALS, TOASTS, THEME, LANG, NAV, PWA)
+    // =========================================================================
+    window.openModal = function(title, bodyHtml) {
+      const modal = document.getElementById('app-modal');
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
+      modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    };
+
+    window.closeModal = function() {
+      const modal = document.getElementById('app-modal');
+      if (modal) modal.classList.add('hidden');
+    };
+
+    window.showToast = function(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const colorCls = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'info'
+          ? 'bg-slate-800 dark:bg-slate-700 text-white'
+          : 'bg-emerald-600 text-white';
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 transition-all duration-300 ${colorCls}`;
+      toast.textContent = msg;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    };
+
+    function updateCloudPill() {
+      const dot = document.getElementById('cloud-status-dot');
+      const txt = document.getElementById('cloud-status-text');
+      if (!dot || !txt) return;
+      const isAr = state.settings.lang === 'ar';
+      if (state.isSyncing) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+        txt.textContent = isAr ? 'جارٍ المزامنة...' : 'Syncing Drive...';
+      } else if (!navigator.onLine) {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        txt.textContent = isAr ? 'أوفلاين • حفظ محلي' : 'Offline • Local';
+      } else if (state.settings.googleScriptUrl) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        txt.textContent = isAr
+          ? `متصل • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`
+          : `Online • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`;
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        txt.textContent = isAr ? 'متصل • حفظ محلي' : 'Online • Local';
+      }
+    }
+
+    function renderNav() {
+      const desktopNav = document.getElementById('desktop-nav');
+      const mobileNav = document.getElementById('mobile-nav');
+      if (desktopNav) {
+        desktopNav.innerHTML = NAV_ITEMS.map(item => {
+          const active = state.currentView === item.id;
+          return `
+            <button onclick="openView('${item.id}')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+              active
+                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }">
+              <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
+              <span class="truncate">${t(item.key)}</span>
+            </button>
+          `;
+        }).join('');
+      }
+      if (mobileNav) {
+        mobileNav.innerHTML = NAV_ITEMS.filter(i => i.mobile).map(item => {
+          const active = state.currentView === item.id;
+          return `
+            <button onclick="openView('${item.id}')" class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition ${
+              active ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
+            }">
+              <i data-lucide="${item.icon}" class="w-4 h-4"></i>
+              <span>${t(item.key)}</span>
+            </button>
+          `;
+        }).join('');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function applyThemeAndLang() {
+      const html = document.documentElement;
+      const isDark = state.settings.theme === 'dark';
+      html.classList.toggle('dark', isDark);
+      html.classList.toggle('light', !isDark);
+
+      const isAr = state.settings.lang === 'ar';
+      html.lang = isAr ? 'ar' : 'en';
+      html.dir = isAr ? 'rtl' : 'ltr';
+
+      const langLbl = document.getElementById('lang-label');
+      if (langLbl) langLbl.textContent = isAr ? 'English' : 'عربي';
+      const mobLangBtn = document.getElementById('mobile-lang-btn');
+      if (mobLangBtn) mobLangBtn.textContent = isAr ? 'EN' : 'ع';
+      const sub = document.getElementById('sidebar-subtitle');
+      if (sub) sub.textContent = isAr ? 'مركز التحكم اليومي' : 'Personal Control Center';
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (key) el.textContent = t(key);
+      });
+
+      renderNav();
+      updateCloudPill();
+    }
+
+    window.toggleTheme = function() {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyThemeAndLang();
+    };
+
+    window.toggleLang = function() {
+      state.settings.lang = state.settings.lang === 'ar' ? 'en' : 'ar';
+      saveState();
+      applyThemeAndLang();
+      renderCurrentView();
+    };
+
+    window.openView = function(viewId) {
+      state.currentView = viewId;
+      renderNav();
+      renderCurrentView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.setSelectedDate = function(dateStr) {
+      if (!dateStr) return;
+      state.selectedDate = dateStr;
+      const picker = document.getElementById('global-date-picker');
+      if (picker) picker.value = dateStr;
+      fetchOnlinePrayerTimes(dateStr);
+      renderCurrentView();
+    };
+
+    window.shiftSelectedDate = function(delta) {
+      const [y, m, d] = state.selectedDate.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      setSelectedDate(ds);
+    };
+
+    function registerDynamicPWA() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#059669"/><circle cx="256" cy="256" r="110" fill="#ffffff"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: 'MyDay — Personal Life Management',
+          short_name: 'MyDay',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#0f172a',
+          theme_color: '#059669',
+          icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) {}
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+      });
+    }
+
+    window.triggerInstallPWA = async function() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        return;
+      }
+      const isAr = state.settings.lang === 'ar';
+      openModal(isAr ? 'تثبيت التطبيق على الهاتف (APK)' : 'Install MyDay on Your Phone / APK', `
+        <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+          <p class="font-semibold">${isAr ? '3 خطوات سهلة لتشغيل MyDay كتطبيق على هاتفك:' : '3 easy steps to install MyDay as a real phone app:'}</p>
+          <ol class="list-decimal ps-5 space-y-1.5">
+            <li>${isAr ? 'احفظ ملف <strong>myday.html</strong> وأعد تسميته إلى <strong>index.html</strong> داخل مجلد جديد.' : 'Save <strong>myday.html</strong> and rename it to <strong>index.html</strong> inside a new folder.'}</li>
+            <li>${isAr ? 'اسحب المجلد إلى <strong>app.netlify.com/drop</strong> لتحصل على رابط مجاني دائم.' : 'Drag & drop that folder onto <strong>app.netlify.com/drop</strong> to get a free permanent link.'}</li>
+            <li>${isAr ? 'افتح الرابط في Chrome على الهاتف واضغط <strong>⋮ ← تثبيت التطبيق (Install App)</strong>، أو الصق الرابط في <strong>pwabuilder.com</strong> لتحميل ملف <strong>.apk</strong>.' : 'Open the link in Android Chrome and tap <strong>⋮ → Install app</strong>, or paste your link into <strong>pwabuilder.com</strong> to generate an <strong>.apk</strong>.'}</li>
+          </ol>
+          <div class="flex justify-end pt-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">${t('save')}</button>
+          </div>
+        </div>
+      `);
+    };
+
+    // =========================================================================
+    // 5. CORE ACTIONS (WORK & SLEEP SYNC, HOURLY LOGS, PRAYERS, HABITS, QURAN)
+    // =========================================================================
+    function syncWorkBlockToTimeline(dateStr) {
+      const day = getDayRecord(dateStr);
+      day.hourlyLogs = (day.hourlyLogs || []).filter(l => !l.isAutoWork);
+      if (day.work && day.work.isWorkingDay === true && day.work.startTime && day.work.endTime) {
+        day.hourlyLogs.push({
+          id: 'auto_work_' + dateStr,
+          startTime: day.work.startTime,
+          endTime: day.work.endTime,
+          description: `${t('workShiftAuto')}${day.work.location ? ' (' + day.work.location + ')' : ''}`,
+          category: 'work',
+          productivity: 'productive',
+          notes: day.work.notes || '',
+          isAutoWork: true
+        });
+        day.hourlyLogs.sort((a, b) => timeToMin(a.startTime) - timeToMin(b.startTime));
+      }
+    }
+
+    function syncSleepBlockToTimeline(dateStr) {
+      const day = getDayRecord(dateStr);
+      day.hourlyLogs = (day.hourlyLogs || []).filter(l => !l.isAutoSleep);
+      if (day.sleep && day.sleep.bedtime && day.sleep.wakeTime) {
+        day.hourlyLogs.push({
+          id: 'auto_sleep_' + dateStr,
+          startTime: day.sleep.bedtime,
+          endTime: day.sleep.wakeTime,
+          description: getCatLabel('sleeping'),
+          category: 'sleeping',
+          productivity: 'neutral',
+          notes: day.sleep.notes || '',
+          isAutoSleep: true
+        });
+        day.hourlyLogs.sort((a, b) => timeToMin(a.startTime) - timeToMin(b.startTime));
+      }
+    }
+
+    window.quickMarkPrayer = function(prayerId) {
+      const day = getDayRecord(state.selectedDate);
+      const pTimes = calcPrayerTimes(state.selectedDate, state.settings.location, state.settings.prayerMethod);
+      const current = day.prayers?.[prayerId];
+
+      if (current && (current.status === 'on_time' || current.status === 'delayed')) {
+        openPrayerEditModal(prayerId);
+        return;
+      }
+
+      const nowStr = getCurrentHHMM();
+      const diff = timeToMin(nowStr) - timeToMin(pTimes[prayerId]);
+      const threshold = Number(state.settings.prayerOnTimeThreshold) || 15;
+      const status = (diff <= threshold) ? 'on_time' : 'delayed';
+
+      day.prayers[prayerId] = { status, completedAt: nowStr };
+      saveState();
+      autoSyncIfEnabled();
+      showToast(status === 'on_time'
+        ? (state.settings.lang === 'ar' ? `تم تسجيل الصلاة في وقتها (${nowStr})` : `Marked On Time (${nowStr})`)
+        : (state.settings.lang === 'ar' ? `تم تسجيل الصلاة متأخرة (${nowStr})` : `Marked Delayed (${nowStr})`));
+      renderCurrentView();
+    };
+
+    window.openPrayerEditModal = function(prayerId) {
+      const day = getDayRecord(state.selectedDate);
+      const p = PRAYERS.find(x => x.id === prayerId);
+      const pTimes = calcPrayerTimes(state.selectedDate, state.settings.location, state.settings.prayerMethod);
+      const adhanStr = pTimes[prayerId];
+      const rec = day.prayers?.[prayerId] || { status: 'not_completed', completedAt: '' };
+
+      const html = `
+        <form id="prayer-edit-form" class="space-y-4">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs">
+            <span class="text-slate-500">${t('adhanTime')}</span>
+            <span class="font-bold text-emerald-600 tabular-nums">${adhanStr}</span>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${t('completedAt')}</label>
+            <input type="time" id="pe-time" value="${rec.completedAt || adhanStr}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <p class="text-[11px] text-slate-400 mt-1">${state.settings.lang === 'ar' ? 'تغيير الوقت يحسب تلقائياً هل كانت في وقتها أم متأخرة.' : 'Changing the time automatically recalculates On Time vs Delayed.'}</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'الحالة' : 'Status'}</label>
+            <select id="pe-status" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="not_completed" ${rec.status === 'not_completed' ? 'selected' : ''}>${t('notCompleted')}</option>
+              <option value="on_time" ${rec.status === 'on_time' ? 'selected' : ''}>${t('onTime')}</option>
+              <option value="delayed" ${rec.status === 'delayed' ? 'selected' : ''}>${t('delayed')}</option>
+              <option value="missed" ${rec.status === 'missed' ? 'selected' : ''}>${t('missed')}</option>
+            </select>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </div>
+        </form>
+      `;
+      openModal(`${t('edit')} — ${state.settings.lang === 'ar' ? p.ar : p.en}`, html);
+
+      const timeInput = document.getElementById('pe-time');
+      const statusSelect = document.getElementById('pe-status');
+      timeInput.addEventListener('change', () => {
+        const diff = timeToMin(timeInput.value) - timeToMin(adhanStr);
+        statusSelect.value = (diff <= (Number(state.settings.prayerOnTimeThreshold) || 15)) ? 'on_time' : 'delayed';
+      });
+
+      document.getElementById('prayer-edit-form').onsubmit = (e) => {
+        e.preventDefault();
+        const st = statusSelect.value;
+        day.prayers[prayerId] = {
+          status: st,
+          completedAt: (st === 'on_time' || st === 'delayed') ? timeInput.value : ''
+        };
+        saveState();
+        autoSyncIfEnabled();
+        closeModal();
+        showToast(state.settings.lang === 'ar' ? 'تم تحديث وقت الصلاة' : 'Prayer updated!');
+        renderCurrentView();
+      };
+    };
+
+    window.toggleHabit = function(habitId) {
+      const day = getDayRecord(state.selectedDate);
+      const cur = day.habits?.[habitId];
+      if (cur && cur.completed) {
+        day.habits[habitId] = { completed: false, completedAt: '', notes: cur.notes || '' };
+      } else {
+        day.habits[habitId] = { completed: true, completedAt: getCurrentHHMM(), notes: cur?.notes || '' };
+      }
+      saveState();
+      autoSyncIfEnabled();
+      renderCurrentView();
+    };
+
+    window.openHabitEditModal = function(habitId) {
+      const day = getDayRecord(state.selectedDate);
+      const h = state.habits.find(x => x.id === habitId);
+      if (!h) return;
+      const rec = day.habits?.[habitId] || { completed: true, completedAt: getCurrentHHMM(), notes: '' };
+      openModal(`${t('edit')} — ${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}`, `
+        <form id="habit-edit-form" class="space-y-4">
+          <label class="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" id="he-done" ${rec.completed ? 'checked' : ''} class="w-4 h-4 accent-emerald-600" />
+            <span>${state.settings.lang === 'ar' ? 'مكتملة' : 'Completed'}</span>
+          </label>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${t('completedAt')}</label>
+            <input type="time" id="he-time" value="${rec.completedAt || getCurrentHHMM()}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
+            <input type="text" id="he-notes" value="${(rec.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('habit-edit-form').onsubmit = (e) => {
+        e.preventDefault();
+        const done = document.getElementById('he-done').checked;
+        day.habits[habitId] = {
+          completed: done,
+          completedAt: done ? document.getElementById('he-time').value : '',
+          notes: document.getElementById('he-notes').value.trim()
+        };
+        saveState();
+        autoSyncIfEnabled();
+        closeModal();
+        renderCurrentView();
+      };
+    };
+
+    window.openLogHourModal = function(editId = null, preStart = null, preEnd = null) {
+      const day = getDayRecord(state.selectedDate);
+      const existing = editId ? day.hourlyLogs.find(l => l.id === editId) : null;
+      const nowH = new Date().getHours();
+      const defStart = existing ? existing.startTime : (preStart || `${String((nowH + 23) % 24).padStart(2, '0')}:00`);
+      const defEnd = existing ? existing.endTime : (preEnd || `${String(nowH).padStart(2, '0')}:00`);
+      const defCat = existing?.category || 'work';
+      const defDesc = existing ? existing.description : getCatLabel(defCat);
+
+      openModal(existing ? t('edit') : t('logHour'), `
+        <form id="log-hour-form" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'من' : 'Start Time'}</label>
+              <input type="time" id="lh-start" value="${defStart}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'إلى' : 'End Time'}</label>
+              <input type="time" id="lh-end" value="${defEnd}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'التصنيف' : 'Category'}</label>
+              <select id="lh-cat" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                ${CATEGORIES.map(c => `<option value="${c.id}" ${defCat === c.id ? 'selected' : ''}>${state.settings.lang === 'ar' ? c.ar : c.en}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'الإنتاجية' : 'Productivity'}</label>
+              <select id="lh-prod" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="productive" ${(existing?.productivity || getCat(defCat).prod) === 'productive' ? 'selected' : ''}>Productive</option>
+                <option value="neutral" ${(existing?.productivity || getCat(defCat).prod) === 'neutral' ? 'selected' : ''}>Neutral</option>
+                <option value="leisure" ${(existing?.productivity || getCat(defCat).prod) === 'leisure' ? 'selected' : ''}>Leisure</option>
+                <option value="wasted" ${(existing?.productivity || getCat(defCat).prod) === 'wasted' ? 'selected' : ''}>Wasted</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'النشاط (اختياري — يُملأ تلقائياً)' : 'Activity Title (auto-filled, optional)'}</label>
+            <input type="text" id="lh-desc" value="${defDesc.replace(/"/g, '&quot;')}" placeholder="${state.settings.lang === 'ar' ? 'يُستخدم اسم التصنيف افتراضياً' : 'Defaults to selected category'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
+            <input type="text" id="lh-notes" value="${(existing?.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </div>
+        </form>
+      `);
+
+      const catEl = document.getElementById('lh-cat');
+      const prodEl = document.getElementById('lh-prod');
+      const descEl = document.getElementById('lh-desc');
+      let lastAutoDesc = defDesc;
+
+      catEl.addEventListener('change', () => {
+        const nextLabel = getCatLabel(catEl.value);
+        prodEl.value = getCat(catEl.value).prod;
+        // Auto-update description if user hasn't typed a custom one
+        if (!descEl.value.trim() || descEl.value.trim() === lastAutoDesc) {
+          descEl.value = nextLabel;
+          lastAutoDesc = nextLabel;
+        }
+      });
+
+      document.getElementById('log-hour-form').onsubmit = (e) => {
+        e.preventDefault();
+        const startTime = document.getElementById('lh-start').value;
+        const endTime = document.getElementById('lh-end').value;
+        const category = catEl.value;
+        const descVal = descEl.value.trim() || getCatLabel(category);
+        const notesVal = document.getElementById('lh-notes').value.trim();
+
+        const entry = {
+          id: existing ? existing.id : 'log_' + Date.now(),
+          startTime,
+          endTime,
+          description: descVal,
+          category,
+          productivity: prodEl.value,
+          notes: notesVal,
+          isAutoWork: existing?.isAutoWork || false,
+          isAutoSleep: existing?.isAutoSleep || false
+        };
+
+        // Bidirectional sync with Work Schedule & Sleep Tracker
+        if (entry.isAutoWork) {
+          day.work.isWorkingDay = true;
+          day.work.startTime = startTime;
+          day.work.endTime = endTime;
+          day.work.notes = notesVal;
+        }
+        if (category === 'sleeping' && (entry.isAutoSleep || !day.sleep?.bedtime)) {
+          day.sleep = {
+            ...(day.sleep || { quality: 4 }),
+            bedtime: startTime,
+            wakeTime: endTime,
+            notes: notesVal
+          };
+          entry.isAutoSleep = true;
+          day.hourlyLogs = day.hourlyLogs.filter(l => !l.isAutoSleep || l.id === entry.id);
+        }
+
+        if (existing) {
+          const idx = day.hourlyLogs.findIndex(l => l.id === existing.id);
+          if (idx >= 0) day.hourlyLogs[idx] = entry;
+          else day.hourlyLogs.push(entry);
+        } else {
+          day.hourlyLogs.push(entry);
+        }
+        day.hourlyLogs.sort((a, b) => timeToMin(a.startTime) - timeToMin(b.startTime));
+        saveState();
+        autoSyncIfEnabled();
+        closeModal();
+        showToast(state.settings.lang === 'ar' ? 'تم حفظ النشاط ومزامنته' : 'Activity saved & synced!');
+        renderCurrentView();
+      };
+    };
+
+    window.deleteHourlyLog = function(id) {
+      const day = getDayRecord(state.selectedDate);
+      const target = day.hourlyLogs.find(l => l.id === id);
+      day.hourlyLogs = day.hourlyLogs.filter(l => l.id !== id);
+      // Keep Work Schedule & Sleep Tracker synchronized when their blocks are removed
+      if (target?.isAutoWork) {
+        day.work.isWorkingDay = false;
+      }
+      if (target?.isAutoSleep) {
+        day.sleep.bedtime = '';
+        day.sleep.wakeTime = '';
+      }
+      saveState();
+      autoSyncIfEnabled();
+      renderCurrentView();
+    };
+
+    // =========================================================================
+    // 6. VIEW RENDERERS
+    // =========================================================================
+    function destroyCharts() {
+      activeCharts.forEach(c => { try { c.destroy(); } catch (e) {} });
+      activeCharts = [];
+    }
+
+    function renderCurrentView() {
+      destroyCharts();
+      const el = document.getElementById('main-content');
+      try {
+        switch (state.currentView) {
+          case 'dashboard': renderDashboard(el); break;
+          case 'hourly': renderHourlyView(el); break;
+          case 'work': renderWorkView(el); break;
+          case 'prayers': renderPrayersView(el); break;
+          case 'habits': renderHabitsView(el); break;
+          case 'quran': renderQuranView(el); break;
+          case 'sleep': renderSleepView(el); break;
+          case 'library': renderLibraryView(el); break;
+          case 'analytics': renderAnalyticsView(el); break;
+          case 'streaks': renderStreaksView(el); break;
+          case 'calendar': renderCalendarView(el); break;
+          case 'settings': renderSettingsView(el); break;
+          default: renderDashboard(el);
+        }
+      } catch (err) {
+        el.innerHTML = `<div class="p-6 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 text-rose-700 dark:text-rose-300 text-sm">
+          <p class="font-bold">Display Error Recovered</p>
+          <p class="text-xs mt-1">${err.message}</p>
+        </div>`;
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // --- VIEW 1: MY DAY DASHBOARD ---
+    function renderDashboard(el) {
+      const day = getDayRecord(state.selectedDate);
+      const m = computeDayMetrics(state.selectedDate);
+      const pTimes = calcPrayerTimes(state.selectedDate, state.settings.location, state.settings.prayerMethod);
+      const nowMin = timeToMin(getCurrentHHMM());
+      const nextPrayer = PRAYERS.find(p => timeToMin(pTimes[p.id]) > nowMin) || PRAYERS[0];
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <!-- Hero Card -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">${state.selectedDate === getTodayStr() ? t('today') : state.selectedDate}</span>
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">🌙 ${formatHijriDate(state.selectedDate)}</span>
+              </div>
+              <h2 class="text-xl sm:text-2xl font-extrabold mt-1">${formatDisplayDate(state.selectedDate)}</h2>
+              <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <span class="inline-flex items-center gap-1"><i data-lucide="briefcase" class="w-3.5 h-3.5 text-blue-500"></i> ${day.work.isWorkingDay === true ? `${t('workingDay')} (${day.work.startTime}–${day.work.endTime})` : day.work.isWorkingDay === false ? t('dayOff') : (state.settings.lang === 'ar' ? 'لم يُحدد جدول العمل' : 'Work not set')}</span>
+                <span class="inline-flex items-center gap-1"><i data-lucide="bell" class="w-3.5 h-3.5 text-emerald-500"></i> ${state.settings.lang === 'ar' ? 'الصلاة القادمة:' : 'Next Prayer:'} <strong>${state.settings.lang === 'ar' ? nextPrayer.ar : nextPrayer.en} (${pTimes[nextPrayer.id]})</strong></span>
+              </div>
+            </div>
+            <!-- Progress Ring -->
+            <div class="flex items-center gap-3 self-start sm:self-center">
+              <div class="relative w-16 h-16 flex items-center justify-center">
+                <svg class="w-16 h-16 -rotate-90" viewBox="0 0 36 36">
+                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="3.5" />
+                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#059669" stroke-width="3.5" stroke-dasharray="${m.progressPct}, 100" stroke-linecap="round" />
+                </svg>
+                <span class="absolute text-sm font-extrabold">${m.progressPct}%</span>
+              </div>
+              <div>
+                <p class="text-xs font-bold">${t('dailyProgress')}</p>
+                <button onclick="openLogHourModal()" class="mt-1 px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">+ ${t('logHour')}</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Key Metric Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <button onclick="openView('hourly')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-400 transition">
+              <p class="text-[11px] text-slate-500 font-semibold">${t('productiveHours')}</p>
+              <p class="text-xl font-extrabold mt-1 text-emerald-600">${minToHoursStr(m.productiveMin)}</p>
+            </button>
+            <button onclick="openView('work')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 transition">
+              <p class="text-[11px] text-slate-500 font-semibold">${t('freeTime')}</p>
+              <p class="text-xl font-extrabold mt-1 text-blue-600">${minToHoursStr(m.remainingFreeMin)}</p>
+            </button>
+            <button onclick="openView('sleep')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 transition">
+              <p class="text-[11px] text-slate-500 font-semibold">${t('sleepDuration')}</p>
+              <p class="text-xl font-extrabold mt-1 text-indigo-500">${m.sleepMin ? minToHoursStr(m.sleepMin) : '--'}</p>
+            </button>
+            <button onclick="openView('quran')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-amber-400 transition">
+              <p class="text-[11px] text-slate-500 font-semibold">${t('quranProgress')}</p>
+              <p class="text-xl font-extrabold mt-1 text-amber-500">${m.quranJuzCount} / ${state.settings.quranDailyTarget} ${t('juz')}</p>
+            </button>
+          </div>
+
+          <!-- Quick Prayer Strip with Color Legend & Edit (Placed BEFORE Quran Card) -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h3 class="font-bold text-sm flex items-center gap-1.5">
+                  <i data-lucide="moon-star" class="w-4 h-4 text-emerald-500"></i>
+                  ${t('navPrayers')} (${m.prayersDone}/5)
+                </h3>
+                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
+                  ${pTimes._source === 'online' ? (state.settings.lang === 'ar' ? 'مواقيت أونلاين ✓' : 'Live Online Times ✓') : (state.settings.lang === 'ar' ? 'حساب أوفلاين' : 'Offline Calc')}
+                </span>
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> ${t('onTime')}
+                  </span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span> ${t('delayed')}
+                  </span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                    <span class="w-2 h-2 rounded-full bg-rose-500"></span> ${t('missed')}
+                  </span>
+                </div>
+              </div>
+              <button onclick="openView('prayers')" class="text-xs font-semibold text-emerald-600 hover:underline">${t('more')} →</button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              ${PRAYERS.map(p => {
+                const rec = day.prayers?.[p.id] || { status: 'not_completed', completedAt: '' };
+                const isDone = rec.status === 'on_time' || rec.status === 'delayed';
+                const cardStyle = rec.status === 'on_time' ? 'bg-emerald-500 text-white border-emerald-500'
+                  : rec.status === 'delayed' ? 'bg-amber-500 text-white border-amber-500'
+                  : rec.status === 'missed' ? 'bg-rose-500 text-white border-rose-500'
+                  : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400';
+                return `
+                  <div onclick="quickMarkPrayer('${p.id}')" class="cursor-pointer p-3 rounded-xl border transition active:scale-[0.98] ${cardStyle}">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="font-bold text-sm">${state.settings.lang === 'ar' ? p.ar : p.en}</span>
+                      <div class="flex items-center gap-1">
+                        <button type="button" onclick="event.stopPropagation(); openPrayerEditModal('${p.id}')" title="${t('editTime')}" class="p-1 rounded-lg ${isDone || rec.status === 'missed' ? 'hover:bg-white/20 text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'}">
+                          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <i data-lucide="${isDone ? 'check-circle-2' : 'circle'}" class="w-4 h-4"></i>
+                      </div>
+                    </div>
+                    <div class="flex items-center justify-between mt-1.5 text-xs opacity-90 tabular-nums">
+                      <span>${pTimes[p.id]}</span>
+                      ${rec.completedAt ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/15">✓ ${rec.completedAt}</span>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Today's Quran Goal (Wird) Card with Juz & 8-Part (ربع حزب) Continuous Tracker -->
+          ${(() => {
+            const qp = getQuranPositionForDate(state.selectedDate);
+            const qPct = Math.min(100, Math.round((qp.todayRubs / qp.targetRubs) * 100));
+            const sessions = day.quran?.sessions || [];
+            const isAr = state.settings.lang === 'ar';
+            const rubLabel = isAr ? 'ربع' : "Rub'";
+            return `
+              <div class="bg-gradient-to-r from-amber-50 to-emerald-50 dark:from-amber-950/25 dark:to-emerald-950/25 rounded-2xl p-4 sm:p-5 border border-amber-200/80 dark:border-amber-800/60 space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <i data-lucide="book-open" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
+                      <h3 class="font-bold text-sm">${isAr ? `ورد القرآن اليوم — الجزء ${qp.startPos.juz}` : `Today's Quran — Juz ${qp.startPos.juz}`}</h3>
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${qp.remainingForGoal === 0 ? 'bg-emerald-600 text-white' : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'}">
+                        ${qp.remainingForGoal === 0
+                          ? (qp.extraRubs > 0
+                            ? (isAr ? `✓ اكتمل الورد (+${qp.extraRubs} ${rubLabel} إضافي للغد)` : `✓ Goal Done (+${qp.extraRubs} Extra ${rubLabel} carried over)`)
+                            : (isAr ? '✓ تم إنجاز ورد اليوم' : '✓ Daily Goal Completed'))
+                          : (isAr ? `متبقي ${qp.remainingForGoal} ${rubLabel} اليوم` : `${qp.remainingForGoal} ${rubLabel} left today`)}
+                      </span>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300">
+                      ${isAr
+                        ? `موضعك الآن: <strong>الجزء ${qp.currentPos.juz} — الربع ${qp.currentPos.nextRubInJuz} من 8</strong> • قرأت اليوم: <strong>${qp.todayRubs}/${qp.targetRubs} أرباع</strong> (${+(qp.todayRubs / 8).toFixed(2)} جزء)`
+                        : `Current Position: <strong>Juz ${qp.currentPos.juz} — Rub' ${qp.currentPos.nextRubInJuz} of 8</strong> • Read Today: <strong>${qp.todayRubs}/${qp.targetRubs} Rub'</strong> (${+(qp.todayRubs / 8).toFixed(2)} Juz)`}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button onclick="quickAddQuranRub(1)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                      +1 ${rubLabel}
+                    </button>
+                    <button onclick="quickAddQuranRub(2)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                      +2 ${rubLabel}
+                    </button>
+                    <button onclick="openLogQuranModal()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-emerald-500 transition">
+                      + ${isAr ? 'تسجيل بوقت / إضافي' : 'Log Time / Extra'}
+                    </button>
+                    <button onclick="openSetQuranPositionModal()" class="p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-600" title="${isAr ? 'تحديد الجزء والربع الحالي' : 'Set Current Juz & Rub'}">
+                      <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="openView('quran')" class="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline px-1">${t('more')} →</button>
+                  </div>
+                </div>
+
+                <!-- 8-Part (ربع حزب) Visual Bar for Current Juz -->
+                <div>
+                  <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                    <span>${isAr ? `تقدم الجزء ${qp.currentPos.juz} (8 أرباع = جزء واحد)` : `Juz ${qp.currentPos.juz} Progress (8 Rub' = 1 Juz)`}</span>
+                    <span>${qp.currentPos.rubDoneInJuz}/8 ${rubLabel}</span>
+                  </div>
+                  <div class="grid grid-cols-8 gap-1">
+                    ${Array.from({ length: 8 }, (_, idx) => {
+                      const done = idx < qp.currentPos.rubDoneInJuz;
+                      const isNext = idx === qp.currentPos.rubDoneInJuz;
+                      return `<div title="${isAr ? 'ربع ' + (idx + 1) : "Rub' " + (idx + 1)}" class="h-2.5 rounded-full transition ${
+                        done ? 'bg-emerald-500' : isNext ? 'bg-amber-400 animate-pulse' : 'bg-white/80 dark:bg-slate-800'
+                      }"></div>`;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- Collected Sessions Today -->
+                ${sessions.length ? `
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span class="text-[11px] font-semibold text-slate-500">${isAr ? 'جلسات اليوم:' : "Today's Sittings:"}</span>
+                    ${sessions.map(s => `
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        ⏱ ${s.time} • +${s.rubs} ${rubLabel}
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })()}
+
+          <!-- Habits & Daily Timeline Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Today's Habits Checklist -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm flex items-center gap-1.5">
+                  <i data-lucide="check-square" class="w-4 h-4 text-emerald-500"></i>
+                  ${t('navHabits')} (${m.habitsDone}/${m.habitsTotal})
+                </h3>
+                <button onclick="openView('habits')" class="text-xs font-semibold text-emerald-600 hover:underline">${t('more')} →</button>
+              </div>
+              <div class="space-y-2">
+                ${state.habits.length === 0 ? `
+                  <p class="text-xs text-slate-400 py-4 text-center">${state.settings.lang === 'ar' ? 'لا توجد عادات مضافة.' : 'No habits added yet.'}</p>
+                ` : state.habits.map(h => {
+                  const rec = day.habits?.[h.id];
+                  const done = !!rec?.completed;
+                  return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${done ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
+                      <button onclick="toggleHabit('${h.id}')" class="flex items-center gap-2.5 flex-1 text-start min-w-0">
+                        <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${done ? 'bg-emerald-500 text-white' : 'border-2 border-slate-300 dark:border-slate-600'}">
+                          ${done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                        </div>
+                        <div class="min-w-0">
+                          <p class="text-xs font-semibold truncate ${done ? 'line-through text-slate-400' : ''}">${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}</p>
+                          ${done && rec.completedAt ? `<p class="text-[10px] text-emerald-600 tabular-nums">✓ ${rec.completedAt}</p>` : ''}
+                        </div>
+                      </button>
+                      <button onclick="openHabitEditModal('${h.id}')" class="p-1 text-slate-400 hover:text-emerald-600 shrink-0" title="${t('editTime')}">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Daily Timeline Preview -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm flex items-center gap-1.5">
+                  <i data-lucide="clock" class="w-4 h-4 text-blue-500"></i>
+                  ${state.settings.lang === 'ar' ? 'الجدول الزمني اليومي' : 'Daily Timeline'}
+                </h3>
+                <button onclick="openView('hourly')" class="text-xs font-semibold text-emerald-600 hover:underline">${t('more')} →</button>
+              </div>
+              <div class="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
+                ${day.hourlyLogs.length === 0 ? `
+                  <div class="py-6 text-center space-y-2">
+                    <p class="text-xs text-slate-400">${state.settings.lang === 'ar' ? 'لم تُسجّل أنشطة اليوم بعد.' : 'No activities logged for this day yet.'}</p>
+                    <button onclick="openLogHourModal()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ ${t('logHour')}</button>
+                  </div>
+                ` : day.hourlyLogs.map(log => {
+                  const cat = getCat(log.category);
+                  const dur = calcDurationMin(log.startTime, log.endTime);
+                  const prefixIcon = log.isAutoWork ? '💼 ' : log.isAutoSleep ? '🌙 ' : '';
+                  return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-1.5 h-8 rounded-full shrink-0" style="background:${cat.color}"></div>
+                        <div class="min-w-0">
+                          <p class="text-xs font-bold truncate">${prefixIcon}${log.description}</p>
+                          <p class="text-[10px] text-slate-500 tabular-nums">${log.startTime} – ${log.endTime} (${minToHoursStr(dur)}) • ${getCatLabel(log.category)}</p>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-0.5 shrink-0">
+                        <button onclick="openLogHourModal('${log.id}')" class="p-1 text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button onclick="deleteHourlyLog('${log.id}')" class="p-1 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
+                <span>${state.settings.lang === 'ar' ? 'المسجّل' : 'Tracked'}: <strong>${minToHoursStr(m.trackedMin)}</strong></span>
+                <span>${state.settings.lang === 'ar' ? 'غير مسجّل' : 'Untracked'}: <strong>${minToHoursStr(m.untrackedMin)}</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- VIEW 2: HOURLY TIME TRACKER ---
+    window.setQuickWorkDay = function(isWork) {
+      const day = getDayRecord(state.selectedDate);
+      day.work.isWorkingDay = isWork;
+      if (!isWork) {
+        syncWorkBlockToTimeline(state.selectedDate);
+        saveState();
+        autoSyncIfEnabled();
+        showToast(state.settings.lang === 'ar' ? 'تم تسجيل اليوم كيوم إجازة' : 'Marked as Day Off — full 24h free!');
+        renderCurrentView();
+      } else {
+        day._editingWorkCheckIn = true;
+        renderCurrentView();
+      }
+    };
+
+    window.saveQuickWorkCheckIn = function(e) {
+      e.preventDefault();
+      const day = getDayRecord(state.selectedDate);
+      day.work.isWorkingDay = true;
+      day.work.startTime = document.getElementById('qw-start').value;
+      day.work.endTime = document.getElementById('qw-end').value;
+      day.work.breakMin = Number(document.getElementById('qw-break').value) || 0;
+      day._editingWorkCheckIn = false;
+      state.settings.skipRemindersDuringWork = document.getElementById('qw-skip').checked;
+      syncWorkBlockToTimeline(state.selectedDate);
+      saveState();
+      autoSyncIfEnabled();
+      showToast(state.settings.lang === 'ar' ? 'تمت إضافة فترة العمل إلى جدول الساعات' : 'Work shift synced to 24h timeline!');
+      renderCurrentView();
+    };
+
+    function renderHourlyView(el) {
+      const day = getDayRecord(state.selectedDate);
+      const m = computeDayMetrics(state.selectedDate);
+
+      const gaps = [];
+      for (let h = 6; h < 23; h++) {
+        const s = `${String(h).padStart(2, '0')}:00`;
+        const e = `${String(h + 1).padStart(2, '0')}:00`;
+        const sMin = h * 60, eMin = (h + 1) * 60;
+        const covered = day.hourlyLogs.some(l => isIntervalCoveredByLog(l, sMin, eMin));
+        if (!covered) gaps.push({ s, e });
+      }
+
+      const workCheckInCard = (day.work.isWorkingDay === null || day._editingWorkCheckIn) ? `
+        <div class="bg-gradient-to-r from-emerald-50 to-blue-50 dark:from-emerald-950/30 dark:to-blue-950/30 rounded-2xl p-4 sm:p-5 border border-emerald-200 dark:border-emerald-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-bold text-sm flex items-center gap-2">
+              <i data-lucide="briefcase" class="w-4 h-4 text-emerald-600"></i>
+              ${t('workCheckInQ')}
+            </h3>
+            <div class="flex gap-2">
+              <button onclick="setQuickWorkDay(true)" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${day.work.isWorkingDay === true ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700'}">${t('yesWork')}</button>
+              <button onclick="setQuickWorkDay(false)" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${day.work.isWorkingDay === false ? 'bg-slate-800 text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700'}">${t('noWork')}</button>
+            </div>
+          </div>
+          ${day.work.isWorkingDay === true ? `
+            <form onsubmit="saveQuickWorkCheckIn(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60 items-end">
+              <div>
+                <label class="block text-[11px] font-semibold mb-1">${state.settings.lang === 'ar' ? 'بداية العمل' : 'Start Time'}</label>
+                <input type="time" id="qw-start" value="${day.work.startTime}" required class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold mb-1">${state.settings.lang === 'ar' ? 'نهاية العمل' : 'End Time'}</label>
+                <input type="time" id="qw-end" value="${day.work.endTime}" required class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold mb-1">${state.settings.lang === 'ar' ? 'الاستراحة (دقائق)' : 'Break (min)'}</label>
+                <input type="number" id="qw-break" value="${day.work.breakMin}" min="0" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+              </div>
+              <button type="submit" class="py-2 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+              <label class="sm:col-span-4 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <input type="checkbox" id="qw-skip" ${state.settings.skipRemindersDuringWork ? 'checked' : ''} class="accent-emerald-600" />
+                <span>${state.settings.lang === 'ar' ? 'إيقاف تذكير كل ساعة أثناء فترة العمل' : 'Skip hourly reminders during work shift'}</span>
+              </label>
+            </form>
+          ` : ''}
+        </div>
+      ` : `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+          <span class="font-semibold flex items-center gap-2">
+            <i data-lucide="briefcase" class="w-4 h-4 text-emerald-600"></i>
+            ${day.work.isWorkingDay ? `${t('workingDay')}: ${day.work.startTime} – ${day.work.endTime}` : `${t('dayOff')} (24h Free)`}
+          </span>
+          <button onclick="getDayRecord(state.selectedDate)._editingWorkCheckIn=true; renderCurrentView();" class="text-emerald-600 font-bold hover:underline">${t('change')}</button>
+        </div>
+      `;
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold">${t('navHourly')}</h2>
+              <p class="text-xs text-slate-500">${state.settings.lang === 'ar' ? 'المسجّل' : 'Tracked'}: ${minToHoursStr(m.trackedMin)} • ${state.settings.lang === 'ar' ? 'غير مسجّل' : 'Untracked'}: ${minToHoursStr(m.untrackedMin)}</p>
+            </div>
+            <button onclick="openLogHourModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="plus" class="w-4 h-4"></i> ${t('logHour')}
+            </button>
+          </div>
+
+          ${workCheckInCard}
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <h3 class="font-bold text-sm mb-2">${state.settings.lang === 'ar' ? 'الجدول الزمني اليومي' : 'Daily Activity Timeline'}</h3>
+            ${day.hourlyLogs.length === 0 ? `<p class="text-xs text-slate-400 py-4 text-center">${state.settings.lang === 'ar' ? 'لا توجد أنشطة مسجلة بعد.' : 'No activities logged yet.'}</p>` : day.hourlyLogs.map(log => {
+              const cat = getCat(log.category);
+              const dur = calcDurationMin(log.startTime, log.endTime);
+              const blockClass = log.isAutoWork
+                ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800'
+                : log.isAutoSleep
+                  ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800'
+                  : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700';
+              const prefixIcon = log.isAutoWork ? '💼 ' : log.isAutoSleep ? '🌙 ' : '';
+              return `
+                <div class="flex items-center justify-between gap-3 p-3 rounded-xl border ${blockClass}">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-1.5 h-10 rounded-full shrink-0" style="background:${cat.color}"></div>
+                    <div class="min-w-0">
+                      <p class="text-sm font-bold truncate">${prefixIcon}${log.description}</p>
+                      <p class="text-xs text-slate-500 tabular-nums">${log.startTime} – ${log.endTime} (${minToHoursStr(dur)}) • ${getCatLabel(log.category)}</p>
+                      ${log.notes ? `<p class="text-[11px] text-slate-400 mt-0.5">${log.notes}</p>` : ''}
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="openLogHourModal('${log.id}')" class="p-1.5 text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                    <button onclick="deleteHourlyLog('${log.id}')" class="p-1.5 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          ${gaps.length ? `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
+              <h3 class="font-bold text-sm mb-3 text-slate-500">${state.settings.lang === 'ar' ? 'ساعات غير مسجلة (اضغط للإضافة السريعة)' : 'Untracked Hours (Tap to Fill)'}</h3>
+              <div class="flex flex-wrap gap-2">
+                ${gaps.map(g => `
+                  <button onclick="openLogHourModal(null, '${g.s}', '${g.e}')" class="px-3 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 transition">
+                    + ${g.s} – ${g.e}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // --- VIEW 3: FLEXIBLE WORK SCHEDULE ---
+    window.saveWorkForm = function(e) {
+      e.preventDefault();
+      const day = getDayRecord(state.selectedDate);
+      day.work = {
+        isWorkingDay: document.getElementById('wk-is').value === 'yes',
+        startTime: document.getElementById('wk-start').value,
+        endTime: document.getElementById('wk-end').value,
+        breakMin: Number(document.getElementById('wk-break').value) || 0,
+        location: document.getElementById('wk-loc').value.trim(),
+        notes: document.getElementById('wk-notes').value.trim()
+      };
+      syncWorkBlockToTimeline(state.selectedDate);
+      saveState();
+      autoSyncIfEnabled();
+      showToast(state.settings.lang === 'ar' ? 'تم حفظ جدول العمل' : 'Work schedule saved!');
+      renderCurrentView();
+    };
+
+    window.copyWorkToNextDays = function() {
+      const src = getDayRecord(state.selectedDate).work;
+      const [y, m, d] = state.selectedDate.split('-').map(Number);
+      for (let i = 1; i <= 4; i++) {
+        const dt = new Date(y, m - 1, d + i);
+        const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        getDayRecord(ds).work = { ...src };
+        syncWorkBlockToTimeline(ds);
+      }
+      saveState();
+      autoSyncIfEnabled();
+      showToast(state.settings.lang === 'ar' ? 'تم النسخ للأيام الأربعة القادمة' : 'Copied to next 4 days!');
+    };
+
+    function renderWorkView(el) {
+      const day = getDayRecord(state.selectedDate);
+      const w = day.work;
+      const m = computeDayMetrics(state.selectedDate);
+      const grossMin = w.isWorkingDay ? calcDurationMin(w.startTime, w.endTime) : 0;
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xl font-bold">${t('navWork')}</h2>
+            <button onclick="copyWorkToNextDays()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${state.settings.lang === 'ar' ? 'نسخ لـ 4 أيام قادمة' : 'Copy to Next 4 Days'}</button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">${state.settings.lang === 'ar' ? 'إجمالي ساعات العمل' : 'Scheduled Work'}</p>
+              <p class="text-lg font-extrabold mt-1">${minToHoursStr(grossMin)}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">${state.settings.lang === 'ar' ? 'العمل الفعلي' : 'Actual Work'}</p>
+              <p class="text-lg font-extrabold mt-1 text-emerald-600">${minToHoursStr(m.workScheduledMin)}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">${t('freeTime')}</p>
+              <p class="text-lg font-extrabold mt-1 text-blue-600">${minToHoursStr(m.remainingFreeMin)}</p>
+            </div>
+          </div>
+
+          <form onsubmit="saveWorkForm(event)" class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'حالة اليوم' : 'Day Type'}</label>
+                <select id="wk-is" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                  <option value="yes" ${w.isWorkingDay === true ? 'selected' : ''}>${t('workingDay')}</option>
+                  <option value="no" ${w.isWorkingDay !== true ? 'selected' : ''}>${t('dayOff')}</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'الاستراحة (دقائق)' : 'Break Duration (min)'}</label>
+                <input type="number" id="wk-break" value="${w.breakMin || 0}" min="0" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'بداية العمل' : 'Work Start'}</label>
+                <input type="time" id="wk-start" value="${w.startTime || '09:00'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'نهاية العمل' : 'Work End'}</label>
+                <input type="time" id="wk-end" value="${w.endTime || '17:00'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'المكان (اختياري)' : 'Location (optional)'}</label>
+                <input type="text" id="wk-loc" value="${(w.location || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
+                <input type="text" id="wk-notes" value="${(w.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+            </div>
+            <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </form>
+        </div>
+      `;
+    }
+
+    // --- VIEW 4: PRAYER TRACKER ---
+    function renderPrayersView(el) {
+      const day = getDayRecord(state.selectedDate);
+      const pTimes = calcPrayerTimes(state.selectedDate, state.settings.location, state.settings.prayerMethod);
+      const m = computeDayMetrics(state.selectedDate);
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-xl font-bold">${t('navPrayers')}</h2>
+                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
+                  ${pTimes._source === 'online' ? (state.settings.lang === 'ar' ? 'مواقيت أونلاين رسمية ✓' : 'Live Online Official Times ✓') : (state.settings.lang === 'ar' ? 'حساب فلكي أوفلاين' : 'Offline Astronomical Calc')}
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">🌙 ${formatHijriDate(state.selectedDate)} • ${state.settings.location.name} • ${PRAYER_METHODS[state.settings.prayerMethod].name}</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-bold">
+              <span class="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">${t('onTime')}: ${m.prayersOnTime}</span>
+              <span class="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">${t('delayed')}: ${m.prayersDelayed}</span>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${PRAYERS.map(p => {
+              const rec = day.prayers?.[p.id] || { status: 'not_completed', completedAt: '' };
+              const statusBadge = rec.status === 'on_time' ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold">${t('onTime')}</span>`
+                : rec.status === 'delayed' ? `<span class="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold">${t('delayed')}</span>`
+                : rec.status === 'missed' ? `<span class="px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold">${t('missed')}</span>`
+                : `<span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-semibold">${t('notCompleted')}</span>`;
+
+              return `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-bold text-base">${state.settings.lang === 'ar' ? p.ar : p.en}</h3>
+                    <p class="text-xs text-slate-500 tabular-nums">${t('adhanTime')}: <strong>${pTimes[p.id]}</strong> ${rec.completedAt ? ` • ${t('completedAt')}: <strong class="text-emerald-600">${rec.completedAt}</strong>` : ''}</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    ${statusBadge}
+                    <button onclick="quickMarkPrayer('${p.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">✓ ${state.settings.lang === 'ar' ? 'تسجيل الآن' : 'Mark Now'}</button>
+                    <button onclick="openPrayerEditModal('${p.id}')" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700" title="${t('editTime')}">
+                      <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
+            <h3 class="font-bold text-sm mb-3">${state.settings.lang === 'ar' ? 'تقويم الصلوات الشهري' : 'Monthly Prayer History'}</h3>
+            ${renderMiniMonthGrid(state.selectedDate, ds => {
+              const dm = computeDayMetrics(ds);
+              if (!state.days[ds] || (dm.prayersDone === 0 && dm.prayersMissed === 0)) return 'none';
+              return dm.prayersDone === 5 ? 'complete' : dm.prayersDone > 0 ? 'partial' : 'missed';
+            })}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- VIEW 5: ISLAMIC HABITS ---
+    window.openAddHabitModal = function() {
+      openModal(state.settings.lang === 'ar' ? 'إضافة عادة جديدة' : 'Add Custom Habit', `
+        <form id="add-habit-form" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Habit Name (English)</label>
+            <input type="text" id="nh-en" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">الاسم بالعربية (اختياري)</label>
+            <input type="text" id="nh-ar" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'الفترة المفضلة' : 'Preferred Time'}</label>
+            <select id="nh-period" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="morning">${t('morning')}</option>
+              <option value="afternoon">${t('afternoon')}</option>
+              <option value="evening">${t('evening')}</option>
+              <option value="night">${t('night')}</option>
+              <option value="anytime">${t('anytime')}</option>
+            </select>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('add-habit-form').onsubmit = (e) => {
+        e.preventDefault();
+        const en = document.getElementById('nh-en').value.trim();
+        const ar = document.getElementById('nh-ar').value.trim() || en;
+        state.habits.push({ id: 'h_' + Date.now(), en, ar, period: document.getElementById('nh-period').value });
+        saveState();
+        autoSyncIfEnabled();
+        closeModal();
+        renderCurrentView();
+      };
+    };
+
+    window.deleteHabit = function(id) {
+      state.habits = state.habits.filter(h => h.id !== id);
+      saveState();
+      autoSyncIfEnabled();
+      renderCurrentView();
+    };
+
+    function renderHabitsView(el) {
+      const day = getDayRecord(state.selectedDate);
+      const m = computeDayMetrics(state.selectedDate);
+      const periods = ['morning', 'afternoon', 'evening', 'night', 'anytime'];
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-xl font-bold">${t('navHabits')}</h2>
+              <p class="text-xs text-slate-500">🌙 ${formatHijriDate(state.selectedDate)} • ${m.habitsDone}/${m.habitsTotal}</p>
+            </div>
+            <button onclick="openAddHabitModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ ${t('add')}</button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${periods.map(period => {
+              const list = state.habits.filter(h => h.period === period);
+              if (!list.length) return '';
+              return `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
+                  <h3 class="font-bold text-xs uppercase tracking-wider text-emerald-600 mb-3">${t(period)}</h3>
+                  <div class="space-y-2">
+                    ${list.map(h => {
+                      const rec = day.habits?.[h.id];
+                      const done = !!rec?.completed;
+                      return `
+                        <div class="flex items-center justify-between p-3 rounded-xl border ${done ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
+                          <button onclick="toggleHabit('${h.id}')" class="flex items-center gap-3 flex-1 text-start">
+                            <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${done ? 'bg-emerald-500 text-white' : 'border-2 border-slate-300 dark:border-slate-600'}">
+                              ${done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                            </div>
+                            <div>
+                              <p class="text-sm font-semibold ${done ? 'line-through text-slate-400' : ''}">${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}</p>
+                              ${done && rec.completedAt ? `<p class="text-[11px] text-emerald-600 tabular-nums">✓ ${rec.completedAt}${rec.notes ? ' • ' + rec.notes : ''}</p>` : ''}
+                            </div>
+                          </button>
+                          <div class="flex items-center gap-1">
+                            <button onclick="openHabitEditModal('${h.id}')" class="p-1.5 text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                            <button onclick="deleteHabit('${h.id}')" class="p-1.5 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- VIEW 6: QURAN TRACKER ---
+    // --- VIEW 6: QURAN TRACKER (JUZ & 8-RUB' CONTINUOUS SYSTEM) ---
+    window.quickAddQuranRub = function(rubsCount, customTime = null, notes = '') {
+      const day = getDayRecord(state.selectedDate);
+      const qp = getQuranPositionForDate(state.selectedDate);
+      const timeStr = customTime || getCurrentHHMM();
+      const rubs = Math.max(1, Number(rubsCount) || 1);
+
+      day.quran.sessions.push({
+        id: 'qs_' + Date.now(),
+        time: timeStr,
+        rubs,
+        rangeLabel: formatRubRange(qp.endRubs, rubs),
+        notes: notes.trim()
+      });
+      day.quran.sessions.sort((a, b) => timeToMin(a.time) - timeToMin(b.time));
+      syncCompletedJuzFromSessions(state.selectedDate);
+      saveState();
+      autoSyncIfEnabled();
+
+      const nextPos = getQuranPositionForDate(state.selectedDate).currentPos;
+      const isAr = state.settings.lang === 'ar';
+      showToast(isAr
+        ? `تم تسجيل +${rubs} ربع (${timeStr}) • موضعك الآن: الجزء ${nextPos.juz} ربع ${nextPos.nextRubInJuz}`
+        : `Logged +${rubs} Rub' (${timeStr}) • Next: Juz ${nextPos.juz}, Rub' ${nextPos.nextRubInJuz}`);
+      renderCurrentView();
+    };
+
+    window.deleteQuranSession = function(sessionId) {
+      const day = getDayRecord(state.selectedDate);
+      day.quran.sessions = (day.quran.sessions || []).filter(s => s.id !== sessionId);
+      day.quran.completedJuz = [];
+      syncCompletedJuzFromSessions(state.selectedDate);
+      saveState();
+      autoSyncIfEnabled();
+      renderCurrentView();
+    };
+
+    window.openLogQuranModal = function() {
+      const qp = getQuranPositionForDate(state.selectedDate);
+      const isAr = state.settings.lang === 'ar';
+      openModal(isAr ? 'تسجيل قراءة قرآن (ربع حزب / قراءة إضافية)' : "Log Quran Reading (Rub' Hizb / Extra)", `
+        <form id="quran-session-form" class="space-y-4">
+          <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs">
+            <p class="font-bold text-emerald-800 dark:text-emerald-300">
+              ${isAr
+                ? `موضعك الحالي: الجزء ${qp.currentPos.juz} — الربع ${qp.currentPos.nextRubInJuz} من 8`
+                : `Current Position: Juz ${qp.currentPos.juz} — Rub' ${qp.currentPos.nextRubInJuz} of 8`}
+            </p>
+            <p class="text-slate-600 dark:text-slate-300 mt-0.5">
+              ${isAr
+                ? `متبقي لإتمام الجزء ${qp.currentPos.juz}: <strong>${qp.remainingInCurrentJuz} أرباع</strong> • أي زيادة تُرحَّل تلقائياً لليوم التالي.`
+                : `Left to finish Juz ${qp.currentPos.juz}: <strong>${qp.remainingInCurrentJuz} Rub'</strong> • Any extra automatically carries over to next time.`}
+            </p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1.5">${isAr ? 'كم ربع حزب قرأت في هذه الجلسة؟ (8 أرباع = جزء)' : "How many Rub' Hizb did you read? (8 Rub' = 1 Juz)"}</label>
+            <div class="flex flex-wrap gap-1.5 mb-2">
+              ${[
+                [1, isAr ? '1 ربع' : "1 Rub'"],
+                [2, isAr ? '2 ربع (نصف حزب)' : "2 Rub'"],
+                [4, isAr ? '4 أرباع (نصف جزء)' : "4 Rub' (½ Juz)"],
+                [qp.remainingInCurrentJuz, isAr ? `إتمام الجزء ${qp.currentPos.juz} (${qp.remainingInCurrentJuz})` : `Finish Juz ${qp.currentPos.juz} (${qp.remainingInCurrentJuz})`],
+                [8, isAr ? '8 أرباع (جزء كامل)' : "8 Rub' (1 Juz)"],
+                [10, isAr ? '10 أرباع (جزء + ربعين إضافي)' : "10 Rub' (1 Juz + 2 Extra)"]
+              ].map(([val, lbl]) => `
+                <button type="button" onclick="document.getElementById('qs-rubs').value=${val}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-[11px] font-bold">${lbl}</button>
+              `).join('')}
+            </div>
+            <input type="number" id="qs-rubs" min="1" max="32" value="2" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1">${isAr ? 'وقت القراءة' : 'Reading Time'}</label>
+            <input type="time" id="qs-time" value="${getCurrentHHMM()}" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1">${t('notes')} (${isAr ? 'مثل: بعد الفجر، في المواصلات، ورد إضافي' : 'e.g., After Fajr, Extra reading'})</label>
+            <input type="text" id="qs-notes" placeholder="${isAr ? 'ملاحظة اختيارية...' : 'Optional note...'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('quran-session-form').onsubmit = (e) => {
+        e.preventDefault();
+        const rubs = Number(document.getElementById('qs-rubs').value) || 1;
+        const timeStr = document.getElementById('qs-time').value || getCurrentHHMM();
+        const notes = document.getElementById('qs-notes').value || '';
+        closeModal();
+        quickAddQuranRub(rubs, timeStr, notes);
+      };
+    };
+
+    window.openSetQuranPositionModal = function() {
+      const qp = getQuranPositionForDate(state.selectedDate);
+      const isAr = state.settings.lang === 'ar';
+      openModal(isAr ? 'تحديد الجزء والربع الحالي' : "Set Current Juz & Rub' Position", `
+        <form id="qpos-form" class="space-y-4">
+          <p class="text-xs text-slate-500">${isAr ? 'حدد الجزء والربع الذي وصلت إليه حالياً ليبدأ التطبيق الحساب منه بدقة:' : "Set which Juz and Rub' you are starting from today:"}</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">${isAr ? 'الجزء (1–30)' : 'Juz (1–30)'}</label>
+              <input type="number" id="qp-juz" min="1" max="30" value="${qp.currentPos.juz}" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">${isAr ? 'الربع التالي (1–8)' : "Next Rub' (1–8)"}</label>
+              <input type="number" id="qp-rub" min="1" max="8" value="${qp.currentPos.nextRubInJuz}" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('qpos-form').onsubmit = (e) => {
+        e.preventDefault();
+        const targetJuz = Math.max(1, Math.min(30, Number(document.getElementById('qp-juz').value) || 1));
+        const targetRub = Math.max(1, Math.min(8, Number(document.getElementById('qp-rub').value) || 1));
+        const desiredEndRubs = (targetJuz - 1) * 8 + (targetRub - 1);
+        const loggedAllRubs = qp.endRubs - (Number(state.settings.quranStartRub) || 0);
+        state.settings.quranStartRub = Math.max(0, desiredEndRubs - loggedAllRubs);
+        saveState();
+        autoSyncIfEnabled();
+        closeModal();
+        showToast(isAr ? `تم ضبط موضعك عند الجزء ${targetJuz} — الربع ${targetRub}` : `Position set to Juz ${targetJuz}, Rub' ${targetRub}`);
+        renderCurrentView();
+      };
+    };
+
+    window.toggleJuz = function(num) {
+      const day = getDayRecord(state.selectedDate);
+      if (!day.quran) day.quran = { completedJuz: [], sessions: [], partialPages: 0, notes: '' };
+      const idx = day.quran.completedJuz.indexOf(num);
+      if (idx >= 0) day.quran.completedJuz.splice(idx, 1);
+      else day.quran.completedJuz.push(num);
+      saveState();
+      autoSyncIfEnabled();
+      renderCurrentView();
+    };
+
+    function renderQuranView(el) {
+      const day = getDayRecord(state.selectedDate);
+      const q = day.quran || { completedJuz: [], sessions: [], partialPages: 0, notes: '' };
+      const qp = getQuranPositionForDate(state.selectedDate);
+      const isAr = state.settings.lang === 'ar';
+      const rubLabel = isAr ? 'ربع' : "Rub'";
+      const totalRubsAllTime = Object.values(state.days).reduce((sum, d) => sum + getDayQuranRubTotal(d), 0);
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold">${t('navQuran')}</h2>
+              <p class="text-xs text-slate-500">🌙 ${formatHijriDate(state.selectedDate)} • ${isAr ? 'الهدف اليومي' : 'Daily Target'}: ${state.settings.quranDailyTarget} ${t('juz')} (${qp.targetRubs} ${rubLabel})</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openSetQuranPositionModal()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${isAr ? 'تحديد موضعي' : 'Set Position'}
+              </button>
+              <button onclick="openLogQuranModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+                + ${isAr ? 'تسجيل قراءة (أرباع)' : "Log Reading (Rub')"}
+              </button>
+            </div>
+          </div>
+
+          <!-- Current Juz & 8-Part (ربع حزب) Progress Card -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">${isAr ? 'ورد اليوم المحدد' : "Today's Assigned Juz"}</span>
+                <h3 class="text-lg font-extrabold mt-0.5">
+                  ${isAr
+                    ? `الجزء ${qp.currentPos.juz} — الربع ${qp.currentPos.nextRubInJuz} من 8`
+                    : `Juz ${qp.currentPos.juz} — Rub' ${qp.currentPos.nextRubInJuz} of 8`}
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  ${isAr
+                    ? `مجموع اليوم: <strong>${qp.todayRubs}/${qp.targetRubs} أرباع</strong> (${+(qp.todayRubs / 8).toFixed(2)} جزء)${qp.extraRubs > 0 ? ` • <span class="text-emerald-600 font-bold">+${qp.extraRubs} أرباع إضافية مُرحَّلة لليوم التالي</span>` : ''}`
+                    : `Today's Total: <strong>${qp.todayRubs}/${qp.targetRubs} Rub'</strong> (${+(qp.todayRubs / 8).toFixed(2)} Juz)${qp.extraRubs > 0 ? ` • <span class="text-emerald-600 font-bold">+${qp.extraRubs} Extra Rub' carried over</span>` : ''}`}
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="quickAddQuranRub(1)" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+1 ${rubLabel}</button>
+                <button onclick="quickAddQuranRub(2)" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+2 ${rubLabel}</button>
+                <button onclick="quickAddQuranRub(4)" class="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">+4 ${rubLabel}</button>
+                <button onclick="quickAddQuranRub(${qp.remainingInCurrentJuz})" class="px-3 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">${isAr ? `إتمام ج${qp.currentPos.juz}` : `Finish Juz ${qp.currentPos.juz}`}</button>
+              </div>
+            </div>
+
+            <!-- 8 Rub' (ربع حزب) Interactive Visual Blocks -->
+            <div class="grid grid-cols-4 sm:grid-cols-8 gap-2">
+              ${Array.from({ length: 8 }, (_, idx) => {
+                const done = idx < qp.currentPos.rubDoneInJuz;
+                const isNext = idx === qp.currentPos.rubDoneInJuz;
+                const hizbHalf = idx < 4 ? (isAr ? 'حزب ١' : 'Hizb 1') : (isAr ? 'حزب ٢' : 'Hizb 2');
+                return `
+                  <div class="p-2.5 rounded-xl border text-center ${
+                    done
+                      ? 'bg-emerald-500 text-white border-emerald-500'
+                      : isNext
+                        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-400 text-amber-700 dark:text-amber-300'
+                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-400'
+                  }">
+                    <p class="text-[10px] opacity-80">${hizbHalf}</p>
+                    <p class="text-xs font-extrabold mt-0.5">${isAr ? `ربع ${idx + 1}` : `Rub' ${idx + 1}`}</p>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Today's Reading Sessions List -->
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div class="flex items-center justify-between">
+                <h4 class="font-bold text-xs text-slate-500 uppercase">${isAr ? 'جلسات القراءة اليوم (مجمّعة تلقائياً)' : "Today's Reading Sittings (Auto-Collected)"}</h4>
+                <span class="text-xs font-bold text-emerald-600">${isAr ? 'الإجمالي الكلي:' : 'All-Time:'} ${+(totalRubsAllTime / 8).toFixed(2)} ${t('juz')}</span>
+              </div>
+              ${(q.sessions || []).length === 0 ? `
+                <p class="text-xs text-slate-400 py-2">${isAr ? 'لم تسجّل أي جلسة قراءة اليوم بعد. اضغط +1 ربع أو +2 ربع في أي وقت خلال اليوم.' : "No reading sittings logged today yet. Tap +1 Rub' or +2 Rub' whenever you read."}</p>
+              ` : `
+                <div class="space-y-1.5">
+                  ${q.sessions.map(s => `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">⏱ ${s.time}</span>
+                        <span class="font-extrabold">+${s.rubs} ${rubLabel}</span>
+                        ${s.rangeLabel ? `<span class="text-slate-500">• ${s.rangeLabel}</span>` : ''}
+                        ${s.notes ? `<span class="text-slate-400">(${s.notes})</span>` : ''}
+                      </div>
+                      <button onclick="deleteQuranSession('${s.id}')" class="p-1 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+
+          <!-- 30 Juz Overview Grid -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
+            <h3 class="font-bold text-sm mb-3">${isAr ? 'خريطة الأجزاء (30 جزء)' : '30-Juz Overview (Tap to Toggle)'}</h3>
+            <div class="grid grid-cols-5 sm:grid-cols-10 gap-2">
+              ${Array.from({ length: 30 }, (_, i) => i + 1).map(n => {
+                const done = (q.completedJuz || []).includes(n);
+                const isCurrent = n === qp.currentPos.juz;
+                return `
+                  <button onclick="toggleJuz(${n})" class="py-2.5 rounded-xl font-bold text-xs border transition ${
+                    done
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                      : isCurrent
+                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-400 ring-2 ring-amber-400/30'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                  }">${n}</button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
+              <input type="text" value="${(q.notes || '').replace(/"/g, '&quot;')}" onchange="getDayRecord(state.selectedDate).quran.notes=this.value; saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- VIEW 7: SLEEP TRACKER ---
+    window.saveSleepForm = function(e) {
+      e.preventDefault();
+      const day = getDayRecord(state.selectedDate);
+      day.sleep = {
+        bedtime: document.getElementById('sl-bed').value,
+        wakeTime: document.getElementById('sl-wake').value,
+        quality: Number(document.getElementById('sl-qual').value) || 4,
+        notes: document.getElementById('sl-notes').value.trim()
+      };
+      syncSleepBlockToTimeline(state.selectedDate);
+      saveState();
+      autoSyncIfEnabled();
+      showToast(state.settings.lang === 'ar' ? 'تم حفظ النوم ومزامنته مع جدول الساعات' : 'Sleep saved & synced to Hourly Tracker!');
+      renderCurrentView();
+    };
+
+    function renderSleepView(el) {
+      const day = getDayRecord(state.selectedDate);
+      const sl = day.sleep || { bedtime: '', wakeTime: '', quality: 4, notes: '' };
+      const durMin = (sl.bedtime && sl.wakeTime) ? calcDurationMin(sl.bedtime, sl.wakeTime) : 0;
+
+      const labels = [], data = [];
+      const [y, m, d] = state.selectedDate.split('-').map(Number);
+      for (let i = 6; i >= 0; i--) {
+        const dt = new Date(y, m - 1, d - i);
+        const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        labels.push(ds.slice(5));
+        const r = state.days[ds]?.sleep;
+        data.push(r?.bedtime && r?.wakeTime ? +(calcDurationMin(r.bedtime, r.wakeTime) / 60).toFixed(1) : 0);
+      }
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <h2 class="text-xl font-bold">${t('navSleep')}</h2>
+          <form onsubmit="saveSleepForm(event)" class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'وقت النوم' : 'Bedtime'}</label>
+                <input type="time" id="sl-bed" value="${sl.bedtime || '23:00'}" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'وقت الاستيقاظ' : 'Wake-up Time'}</label>
+                <input type="time" id="sl-wake" value="${sl.wakeTime || '06:30'}" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'جودة النوم (1-5)' : 'Quality (1–5)'}</label>
+                <input type="number" id="sl-qual" min="1" max="5" value="${sl.quality || 4}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
+              <input type="text" id="sl-notes" value="${(sl.notes || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-indigo-500">${state.settings.lang === 'ar' ? 'المدة:' : 'Duration:'} ${durMin ? minToHoursStr(durMin) : '--'}</span>
+              <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            </div>
+          </form>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
+            <h3 class="font-bold text-sm mb-3">${state.settings.lang === 'ar' ? 'ساعات النوم (آخر 7 أيام)' : 'Last 7 Days Sleep (Hours)'}</h3>
+            <div class="h-52"><canvas id="sleep-chart"></canvas></div>
+          </div>
+        </div>
+      `;
+
+      if (window.Chart) {
+        const ctx = document.getElementById('sleep-chart');
+        activeCharts.push(new Chart(ctx, {
+          type: 'bar',
+          data: { labels, datasets: [{ label: 'Hours', data, backgroundColor: '#6366f1', borderRadius: 8 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        }));
+      }
+    }
+
+    // --- VIEW 8: PERSONAL LIBRARY ---
+    window.openAddLibraryModal = function() {
+      const tab = state.libraryTab;
+      if (tab === 'books') {
+        openModal('Add Book', `
+          <form id="lib-form" class="space-y-3">
+            <input type="text" id="lb-title" required placeholder="Book Title" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <input type="text" id="lb-author" placeholder="Author" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <div class="grid grid-cols-2 gap-2">
+              <input type="number" id="lb-cur" value="0" min="0" placeholder="Current Page" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <input type="number" id="lb-tot" value="250" min="1" placeholder="Total Pages" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </form>
+        `);
+        document.getElementById('lib-form').onsubmit = (e) => {
+          e.preventDefault();
+          state.library.books.push({
+            id: 'b_' + Date.now(),
+            title: document.getElementById('lb-title').value.trim(),
+            author: document.getElementById('lb-author').value.trim(),
+            currentPage: Number(document.getElementById('lb-cur').value) || 0,
+            totalPages: Number(document.getElementById('lb-tot').value) || 100,
+            status: 'reading'
+          });
+          saveState(); autoSyncIfEnabled(); closeModal(); renderCurrentView();
+        };
+      } else {
+        openModal(tab === 'media' ? 'Add Podcast / Video' : 'Add Playlist', `
+          <form id="lib-form" class="space-y-3">
+            <input type="text" id="lm-title" required placeholder="Title" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <input type="url" id="lm-url" placeholder="https://..." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="lm-cat" placeholder="Category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <input type="number" id="lm-dur" value="30" min="5" placeholder="Minutes" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+          </form>
+        `);
+        document.getElementById('lib-form').onsubmit = (e) => {
+          e.preventDefault();
+          const item = {
+            id: 'm_' + Date.now(),
+            title: document.getElementById('lm-title').value.trim(),
+            url: document.getElementById('lm-url').value.trim(),
+            category: document.getElementById('lm-cat').value.trim() || 'General',
+            durationMin: Number(document.getElementById('lm-dur').value) || 30,
+            done: false
+          };
+          state.library[tab].push(item);
+          saveState(); autoSyncIfEnabled(); closeModal(); renderCurrentView();
+        };
+      }
+    };
+
+    function renderLibraryView(el) {
+      const tab = state.libraryTab;
+      const recs = state.library.media.filter(i => !i.done && i.durationMin <= state.freeTimeFilter + 10);
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl font-bold">${t('navLibrary')}</h2>
+            <button onclick="openAddLibraryModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ ${t('add')}</button>
+          </div>
+
+          <div class="bg-emerald-50 dark:bg-emerald-950/30 rounded-2xl p-4 border border-emerald-200 dark:border-emerald-800 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-emerald-800 dark:text-emerald-300">✨ ${state.settings.lang === 'ar' ? 'اقتراحات لوقت الفراغ' : 'Free Time Recommendations'}</span>
+              <div class="flex gap-1.5">
+                ${[15, 30, 60, 120].map(m => `<button onclick="state.freeTimeFilter=${m}; renderCurrentView();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${state.freeTimeFilter === m ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800'}">${m}m</button>`).join('')}
+              </div>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300">
+              ${recs.length ? recs.map(r => `<span class="inline-block me-2 font-semibold">• ${r.title} (${r.durationMin}m)</span>`).join('') : (state.settings.lang === 'ar' ? 'أضف حلقات بودكاست أو فيديوهات لتحصل على اقتراحات مناسبة لوقتك.' : 'Add podcasts or videos to get smart suggestions for your available time.')}
+            </p>
+          </div>
+
+          <div class="flex gap-2">
+            ${[['media', 'Podcasts & Videos'], ['playlists', 'Playlists'], ['books', 'Books']].map(([id, lbl]) => `
+              <button onclick="state.libraryTab='${id}'; renderCurrentView();" class="px-4 py-2 rounded-xl text-xs font-bold ${tab === id ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'}">${lbl}</button>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${tab === 'books' ? state.library.books.map(b => {
+              const pct = Math.min(100, Math.round((b.currentPage / Math.max(1, b.totalPages)) * 100));
+              return `
+                <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div class="flex justify-between">
+                    <div>
+                      <p class="font-bold text-sm">${b.title}</p>
+                      <p class="text-xs text-slate-500">${b.author}</p>
+                    </div>
+                    <button onclick="state.library.books=state.library.books.filter(x=>x.id!=='${b.id}'); saveState(); autoSyncIfEnabled(); renderCurrentView();" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                  <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${pct}%"></div></div>
+                  <div class="flex items-center justify-between text-xs">
+                    <span>${b.currentPage} / ${b.totalPages} (${pct}%)</span>
+                    <button onclick="const bObj=state.library.books.find(x=>x.id==='${b.id}'); bObj.currentPage=Math.min(bObj.totalPages, bObj.currentPage+10); saveState(); autoSyncIfEnabled(); renderCurrentView();" class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold">+10 Pages</button>
+                  </div>
+                </div>
+              `;
+            }).join('') : state.library[tab].map(item => `
+              <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="font-bold text-sm truncate ${item.done ? 'line-through text-slate-400' : ''}">${item.title}</p>
+                  <p class="text-xs text-slate-500">${item.category} • ${item.durationMin}m</p>
+                  ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener" class="text-[11px] text-emerald-600 hover:underline">Open Link ↗</a>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="const it=state.library['${tab}'].find(x=>x.id==='${item.id}'); it.done=!it.done; saveState(); autoSyncIfEnabled(); renderCurrentView();" class="p-2 rounded-xl ${item.done ? 'bg-emerald-500 text-white' : 'bg-slate-100 dark:bg-slate-800'}"><i data-lucide="check" class="w-4 h-4"></i></button>
+                  <button onclick="state.library['${tab}']=state.library['${tab}'].filter(x=>x.id!=='${item.id}'); saveState(); autoSyncIfEnabled(); renderCurrentView();" class="p-2 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- VIEW 9: DAILY REVIEW & ANALYTICS ---
+    function renderAnalyticsView(el) {
+      const day = getDayRecord(state.selectedDate);
+      const m = computeDayMetrics(state.selectedDate);
+      const ref = day.reflection || { accomplished: '', better: '', wasted: '', tomorrow: '' };
+
+      const catTotals = {};
+      day.hourlyLogs.forEach(l => {
+        catTotals[l.category] = (catTotals[l.category] || 0) + calcDurationMin(l.startTime, l.endTime);
+      });
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <h2 class="text-xl font-bold">${t('navAnalytics')}</h2>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">${t('productiveHours')}</p>
+              <p class="text-lg font-extrabold text-emerald-600">${minToHoursStr(m.productiveMin)}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">${state.settings.lang === 'ar' ? 'ساعات العمل' : 'Work Hours'}</p>
+              <p class="text-lg font-extrabold text-blue-600">${minToHoursStr(m.workMin)}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">${state.settings.lang === 'ar' ? 'الوقت الضائع' : 'Wasted Time'}</p>
+              <p class="text-lg font-extrabold text-rose-500">${minToHoursStr(m.wastedMin)}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">${t('navPrayers')}</p>
+              <p class="text-lg font-extrabold">${m.prayersDone}/5</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <h3 class="font-bold text-sm mb-3">${state.settings.lang === 'ar' ? 'توزيع الوقت حسب التصنيف' : 'Time Distribution'}</h3>
+              <div class="h-56"><canvas id="cat-chart"></canvas></div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <h3 class="font-bold text-sm">${state.settings.lang === 'ar' ? 'التأمل اليومي' : 'Daily Reflection'}</h3>
+              ${[
+                ['accomplished', '1. What did I accomplish today?'],
+                ['better', '2. What could I have done better?'],
+                ['wasted', '3. What wasted my time?'],
+                ['tomorrow', '4. Priorities for tomorrow?']
+              ].map(([k, lbl]) => `
+                <div>
+                  <label class="block text-xs font-semibold mb-1 text-slate-500">${lbl}</label>
+                  <input type="text" value="${(ref[k] || '').replace(/"/g, '&quot;')}" onchange="getDayRecord(state.selectedDate).reflection['${k}']=this.value; saveState(); autoSyncIfEnabled();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      if (window.Chart && Object.keys(catTotals).length) {
+        const keys = Object.keys(catTotals);
+        activeCharts.push(new Chart(document.getElementById('cat-chart'), {
+          type: 'doughnut',
+          data: {
+            labels: keys.map(getCatLabel),
+            datasets: [{ data: keys.map(k => +(catTotals[k] / 60).toFixed(2)), backgroundColor: keys.map(k => getCat(k).color) }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        }));
+      }
+    }
+
+    // --- VIEW 10: STREAKS & ACHIEVEMENTS ---
+    function shiftMonthStr(ym, delta) {
+      const [y, m] = ym.split('-').map(Number);
+      const dt = new Date(y, m - 1 + delta, 1);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function formatMonthLabel(ym) {
+      const [y, m] = ym.split('-').map(Number);
+      return new Date(y, m - 1, 1).toLocaleDateString(state.settings.lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', year: 'numeric' });
+    }
+
+    function computeMonthlyStreakFor(ym, checkFn) {
+      const [y, m] = ym.split('-').map(Number);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const todayStr = getTodayStr();
+      const isCurrentMonth = ym === todayStr.slice(0, 7);
+      const limitDay = isCurrentMonth ? Math.min(daysInMonth, Number(todayStr.slice(8, 10))) : daysInMonth;
+
+      let completed = 0, longest = 0, run = 0, current = 0;
+      const weeks = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const st = checkFn(ds);
+        const wIdx = Math.floor((d - 1) / 7);
+        if (!weeks[wIdx]) weeks[wIdx] = { weekNum: wIdx + 1, startDay: d, endDay: d, completed: 0, total: 0 };
+        weeks[wIdx].endDay = d;
+        weeks[wIdx].total++;
+        if (st === 'complete') {
+          completed++; weeks[wIdx].completed++; run++;
+          if (run > longest) longest = run;
+        } else run = 0;
+      }
+      for (let d = limitDay; d >= 1; d--) {
+        const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const st = checkFn(ds);
+        if (st === 'complete') current++;
+        else if (isCurrentMonth && d === limitDay && st === 'none') continue;
+        else break;
+      }
+      const rate = limitDay > 0 ? Math.round((completed / limitDay) * 100) : 0;
+      return { current, longest, completed, daysInMonth, rate, weeks };
+    }
+
+    function renderMiniMonthGrid(dateStr, statusFn) {
+      const [y, m] = dateStr.split('-').map(Number);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      return `
+        <div class="grid grid-cols-7 gap-1.5">
+          ${Array.from({ length: daysInMonth }, (_, i) => {
+            const d = i + 1;
+            const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const st = statusFn(ds);
+            const cls = st === 'complete' ? 'bg-emerald-500 text-white'
+              : st === 'partial' ? 'bg-amber-400 text-white'
+              : st === 'missed' ? 'bg-rose-500 text-white'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-500';
+            return `<button onclick="setSelectedDate('${ds}')" class="h-9 rounded-lg text-xs font-bold ${cls}">${d}</button>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderStreaksView(el) {
+      const ym = state.streakMonth || getTodayStr().slice(0, 7);
+      const prevYm = shiftMonthStr(ym, -1);
+
+      const trackers = [
+        { id: 'prayers', name: t('navPrayers'), fn: ds => { const dm = computeDayMetrics(ds); return (!state.days[ds] || (dm.prayersDone === 0 && dm.prayersMissed === 0)) ? 'none' : dm.prayersDone === 5 ? 'complete' : dm.prayersDone > 0 ? 'partial' : 'missed'; } },
+        { id: 'quran', name: t('navQuran'), fn: ds => { const dm = computeDayMetrics(ds); return !state.days[ds] || dm.quranJuzCount === 0 ? 'none' : dm.quranJuzCount >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } },
+        ...state.habits.map(h => ({
+          id: h.id,
+          name: state.settings.lang === 'ar' ? (h.ar || h.en) : h.en,
+          fn: ds => !state.days[ds]?.habits?.[h.id] ? 'none' : state.days[ds].habits[h.id].completed ? 'complete' : 'missed'
+        }))
+      ];
+      const selected = trackers.find(tr => tr.id === state.streakSelectedTracker) || trackers[0];
+      const selStats = computeMonthlyStreakFor(ym, selected.fn);
+      const prevStats = computeMonthlyStreakFor(prevYm, selected.fn);
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold">${t('navStreaks')}</h2>
+              <p class="text-xs text-slate-500">${state.settings.lang === 'ar' ? 'سجل شهري وأسبوعي متجدد مع حفظ الأشهر السابقة' : 'Monthly & weekly streaks — fresh each month while preserving past months'}</p>
+            </div>
+            <div class="flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
+              <button onclick="state.streakMonth=shiftMonthStr(state.streakMonth,-1); renderCurrentView();" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="chevron-left" class="w-4 h-4 rtl:rotate-180"></i></button>
+              <span class="px-2 text-xs font-bold">${formatMonthLabel(ym)}</span>
+              <button onclick="state.streakMonth=shiftMonthStr(state.streakMonth,1); renderCurrentView();" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="chevron-right" class="w-4 h-4 rtl:rotate-180"></i></button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${trackers.map(tr => {
+              const s = computeMonthlyStreakFor(ym, tr.fn);
+              const p = computeMonthlyStreakFor(prevYm, tr.fn);
+              return `
+                <button onclick="state.streakSelectedTracker='${tr.id}'; renderCurrentView();" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border ${tr.id === selected.id ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800'}">
+                  <div class="flex justify-between items-center">
+                    <span class="font-bold text-sm">${tr.name}</span>
+                    <span class="text-xs font-extrabold text-amber-500">🔥 ${s.current}d</span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-2">Best: <strong>${s.longest}d</strong> • Done: <strong>${s.completed}/${s.daysInMonth} (${s.rate}%)</strong></p>
+                  <p class="text-[10px] text-slate-400 mt-1">${t('prevMonth')}: ${p.completed}d (${p.rate}%)</p>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <h3 class="font-bold text-sm">${t('weeklyBreakdown')} — ${selected.name}</h3>
+              ${selStats.weeks.map(w => {
+                const pct = w.total ? Math.round((w.completed / w.total) * 100) : 0;
+                return `
+                  <div>
+                    <div class="flex justify-between text-xs mb-1">
+                      <span>${t('week')} ${w.weekNum} (${w.startDay}–${w.endDay})</span>
+                      <strong>${w.completed}/${w.total} (${pct}%)</strong>
+                    </div>
+                    <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${pct}%"></div></div>
+                  </div>
+                `;
+              }).join('')}
+              <p class="text-xs text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">${t('prevMonth')}: <strong>${prevStats.completed}/${prevStats.daysInMonth} (${prevStats.rate}%)</strong></p>
+            </div>
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <h3 class="font-bold text-sm mb-3">${selected.name} — ${formatMonthLabel(ym)}</h3>
+              ${renderMiniMonthGrid(`${ym}-01`, selected.fn)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- VIEW 11: CALENDAR & HISTORY ---
+    function renderCalendarView(el) {
+      const m = computeDayMetrics(state.selectedDate);
+      el.innerHTML = `
+        <div class="space-y-5">
+          <h2 class="text-xl font-bold">${t('navCalendar')}</h2>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <h3 class="font-bold text-sm mb-3">${formatMonthLabel(state.selectedDate.slice(0, 7))}</h3>
+              ${renderMiniMonthGrid(state.selectedDate, ds => {
+                if (!state.days[ds]) return 'none';
+                const dm = computeDayMetrics(ds);
+                return dm.progressPct >= 75 ? 'complete' : dm.progressPct > 0 ? 'partial' : 'none';
+              })}
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+              <h3 class="font-bold text-sm">${formatDisplayDate(state.selectedDate)}</h3>
+              <p class="text-emerald-600 font-semibold">🌙 ${formatHijriDate(state.selectedDate)}</p>
+              <p>${t('dailyProgress')}: <strong>${m.progressPct}%</strong></p>
+              <p>${t('navPrayers')}: <strong>${m.prayersDone}/5</strong></p>
+              <p>${t('navHabits')}: <strong>${m.habitsDone}/${m.habitsTotal}</strong></p>
+              <p>${t('navQuran')}: <strong>${m.quranJuzCount} ${t('juz')}</strong></p>
+              <p>${t('productiveHours')}: <strong>${minToHoursStr(m.productiveMin)}</strong></p>
+              <button onclick="openView('dashboard')" class="w-full mt-2 py-2 rounded-xl bg-emerald-600 text-white font-bold">${state.settings.lang === 'ar' ? 'فتح وتعديل هذا اليوم' : 'Open & Edit This Day'}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- VIEW 12: SETTINGS, TWO-WAY GOOGLE DRIVE SYNC & PHONE APP ---
+    function renderSettingsView(el) {
+      const s = state.settings;
+      const isAr = s.lang === 'ar';
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <h2 class="text-xl font-bold">${t('navSettings')}</h2>
+
+          <!-- Two-Way Google Drive & Google Sheets Sync -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-sm flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+                <i data-lucide="cloud" class="w-4 h-4"></i>
+                ${isAr ? 'المزامنة الثنائية مع Google Drive و Google Sheets (حفظ وتحميل)' : 'Two-Way Google Drive & Google Sheets Sync (Save & Load)'}
+              </h3>
+              ${state.lastSyncedAt ? `<span class="text-[11px] text-slate-400">${isAr ? 'آخر مزامنة:' : 'Last synced:'} ${state.lastSyncedAt}</span>` : ''}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'بريدك الإلكتروني (Gmail)' : 'Your Email (Gmail)'}</label>
+                <input type="email" id="set-email" value="${(s.userEmail || '').replace(/"/g, '&quot;')}" placeholder="name@gmail.com" onchange="state.settings.userEmail=this.value.trim(); saveState(); showToast('Email saved!');" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'رابط Google Apps Script (لمزامنة Drive)' : 'Google Apps Script Web App URL'}</label>
+                <input type="url" id="set-gs-url" value="${(s.googleScriptUrl || '').replace(/"/g, '&quot;')}" placeholder="https://script.google.com/macros/s/.../exec" onchange="state.settings.googleScriptUrl=this.value.trim(); saveState(); showToast('Drive URL connected!');" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs font-semibold">
+              <input type="checkbox" ${s.autoSyncSheets ? 'checked' : ''} onchange="state.settings.autoSyncSheets=this.checked; saveState();" class="accent-emerald-600" />
+              <span>${isAr ? 'مزامنة تلقائية (حفظ وتحميل) مع Google Drive عند كل تغيير وفتح للتطبيق' : 'Auto-sync (save & load) with Google Drive on every update and app startup'}</span>
+            </label>
+
+            <div class="flex flex-wrap gap-2">
+              <button onclick="syncToGoogleSheetsNow()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="upload-cloud" class="w-4 h-4"></i> ${t('syncSheets')}
+              </button>
+              <button onclick="loadFromGoogleDrive()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="download-cloud" class="w-4 h-4"></i> ${t('loadDrive')}
+              </button>
+              <button onclick="openGoogleSheetsSetupGuide()" class="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                ${isAr ? 'خطوات الربط (نسخ كود المزامنة)' : 'Setup Guide (Copy Sync Script)'}
+              </button>
+              <button onclick="exportSheetsCSV()" class="px-4 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 text-white text-xs font-bold">
+                ${isAr ? 'تحميل ملف CSV' : 'Download CSV'}
+              </button>
+            </div>
+          </div>
+
+          <!-- Prayer, Hijri & Quran Preferences -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 class="font-bold text-sm">${isAr ? 'إعدادات الصلاة والتاريخ الهجري والقرآن' : 'Prayer, Hijri Date & Quran Settings'}</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'المدينة' : 'City'}</label>
+                <select onchange="const c=CITY_PRESETS[this.value]; if(c){state.settings.location={...c}; saveState(); fetchOnlinePrayerTimes(state.selectedDate); renderCurrentView();}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                  ${CITY_PRESETS.map((c, idx) => `<option value="${idx}" ${c.name === s.location.name ? 'selected' : ''}>${c.name}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'طريقة الحساب' : 'Calculation Method'}</label>
+                <select onchange="state.settings.prayerMethod=this.value; saveState(); fetchOnlinePrayerTimes(state.selectedDate); renderCurrentView();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                  ${Object.entries(PRAYER_METHODS).map(([k, v]) => `<option value="${k}" ${s.prayerMethod === k ? 'selected' : ''}>${v.name}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'حد «في وقتها» (دقائق)' : 'On-Time Threshold (min)'}</label>
+                <input type="number" min="1" max="120" value="${s.prayerOnTimeThreshold}" onchange="state.settings.prayerOnTimeThreshold=Number(this.value)||15; saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${t('hijriOffset')}</label>
+                <input type="number" min="-2" max="2" value="${s.hijriOffset || 0}" onchange="state.settings.hijriOffset=Number(this.value)||0; saveState(); renderCurrentView();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'الهدف اليومي للقرآن (جزء)' : 'Daily Quran Target (Juz)'}</label>
+                <input type="number" step="0.5" min="0.5" max="10" value="${s.quranDailyTarget}" onchange="state.settings.quranDailyTarget=Number(this.value)||1; saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Phone App (PWA / APK), Notifications & Backup -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 class="font-bold text-sm">${isAr ? 'تثبيت التطبيق على الهاتف (APK) والنسخ الاحتياطي' : 'Phone App (Android / APK) & Backups'}</h3>
+            <div class="flex flex-wrap gap-2.5">
+              <button onclick="triggerInstallPWA()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="smartphone" class="w-4 h-4"></i> ${t('installApp')} / APK
+              </button>
+              <button onclick="requestNotificationPermission()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">
+                ${isAr ? 'تفعيل الإشعارات' : 'Enable Notifications'}
+              </button>
+              <button onclick="shareToGoogleDrive()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('driveBackup')}</button>
+              <button onclick="exportJSON()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Export JSON</button>
+              <label class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer">
+                Import JSON
+                <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 7. TWO-WAY GOOGLE DRIVE & SHEETS SYNC (SAVE + LOAD)
+    // =========================================================================
+    window.openGoogleSheetsSetupGuide = function() {
+      const scriptCode = `function doPost(e) {
+  var body = JSON.parse(e.postData.contents);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  // 1. Readable daily summary in "MyDay" sheet (updates existing date row)
+  var sheet = ss.getSheetByName('MyDay') || ss.insertSheet('MyDay');
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(['Date','Hijri','Email','Progress%','Prayers','Habits','QuranJuz','ProductiveMin','SleepMin','WorkDay','UpdatedAt']);
+  }
+  var s = body.summary;
+  var rowVals = [s.date, s.hijri, s.email, s.progressPct, s.prayers, s.habits, s.quranJuz, s.productiveMin, s.sleepMin, s.workDay, new Date()];
+  var dates = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues().flat();
+  var idx = dates.indexOf(s.date);
+  if (idx > 0) sheet.getRange(idx + 1, 1, 1, rowVals.length).setValues([rowVals]);
+  else sheet.appendRow(rowVals);
+
+  // 2. Full two-way cloud database in "MyDay_CloudDB"
+  var db = ss.getSheetByName('MyDay_CloudDB') || ss.insertSheet('MyDay_CloudDB');
+  db.getRange('A1').setValue(JSON.stringify(body.fullState));
+  db.getRange('B1').setValue(new Date().toISOString());
+
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var db = ss.getSheetByName('MyDay_CloudDB');
+  var raw = db ? db.getRange('A1').getValue() : '';
+  return ContentService.createTextOutput(raw || '{}').setMimeType(ContentService.MimeType.JSON);
+}`;
+      openModal('Two-Way Google Drive & Sheets Sync Setup', `
+        <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+          <p>This script saves both a <strong>readable Google Sheet</strong> AND a <strong>full cloud backup</strong> in your Google Drive so your phone and PC stay 100% synced:</p>
+          <ol class="list-decimal ps-5 space-y-1">
+            <li>Open <strong>sheets.google.com</strong> with your Gmail and create a Sheet named <strong>MyDay</strong>.</li>
+            <li>Click <strong>Extensions → Apps Script</strong>, replace everything with the code below, and press Save.</li>
+            <li>Click <strong>Deploy → New deployment → Web app</strong> → Execute as: <em>Me</em>, Who has access: <em>Anyone</em> → Deploy and copy the URL.</li>
+            <li>Paste that URL into <strong>Google Apps Script Web App URL</strong> in MyDay Settings!</li>
+          </ol>
+          <textarea id="gs-code-box" readonly rows="9" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-mono text-[11px]">${scriptCode}</textarea>
+          <div class="flex justify-end gap-2">
+            <button onclick="const b=document.getElementById('gs-code-box'); b.select(); document.execCommand('copy'); showToast('Sync script copied!');" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Copy Script</button>
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Close</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.syncToGoogleSheetsNow = async function(silent = false) {
+      const url = state.settings.googleScriptUrl;
+      if (!url) {
+        if (!silent) openGoogleSheetsSetupGuide();
+        return;
+      }
+      if (!navigator.onLine) {
+        if (!silent) showToast('Offline — saved locally, will sync when online', 'info');
+        return;
+      }
+      state.isSyncing = true;
+      updateCloudPill();
+
+      const ds = state.selectedDate;
+      const day = getDayRecord(ds);
+      const m = computeDayMetrics(ds);
+      const payload = {
+        summary: {
+          date: ds,
+          hijri: formatHijriDate(ds),
+          email: state.settings.userEmail || '',
+          progressPct: m.progressPct,
+          prayers: `${m.prayersDone}/5 (OnTime:${m.prayersOnTime}, Delayed:${m.prayersDelayed})`,
+          habits: `${m.habitsDone}/${m.habitsTotal}`,
+          quranJuz: m.quranJuzCount,
+          productiveMin: m.productiveMin,
+          sleepMin: m.sleepMin,
+          workDay: day.work.isWorkingDay ? `${day.work.startTime}-${day.work.endTime}` : 'Day Off'
+        },
+        fullState: {
+          settings: state.settings,
+          habits: state.habits,
+          days: state.days,
+          library: state.library
+        }
+      };
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        state.lastSyncedAt = getCurrentHHMM();
+        saveState();
+        if (!silent) showToast(state.settings.lang === 'ar' ? 'تم الحفظ في Google Drive و Sheets!' : 'Saved to Google Drive & Sheets!');
+      } catch (err) {
+        if (!silent) showToast('Sync failed — check your Web App URL', 'error');
+      } finally {
+        state.isSyncing = false;
+        updateCloudPill();
+      }
+    };
+
+    window.loadFromGoogleDrive = async function(silent = false) {
+      const url = state.settings.googleScriptUrl;
+      if (!url) {
+        if (!silent) openGoogleSheetsSetupGuide();
+        return;
+      }
+      if (!navigator.onLine) return;
+      state.isSyncing = true;
+      updateCloudPill();
+      try {
+        const res = await fetch(url);
+        const remote = await res.json();
+        if (remote && (remote.days || remote.habits)) {
+          if (remote.settings) state.settings = { ...state.settings, ...remote.settings, googleScriptUrl: url };
+          if (Array.isArray(remote.habits) && remote.habits.length) state.habits = remote.habits;
+          if (remote.days) state.days = { ...state.days, ...remote.days };
+          if (remote.library) state.library = remote.library;
+          state.lastSyncedAt = getCurrentHHMM();
+          saveState();
+          applyThemeAndLang();
+          renderCurrentView();
+          if (!silent) showToast(state.settings.lang === 'ar' ? 'تم تحميل بياناتك من Google Drive!' : 'Loaded latest data from Google Drive!');
+        } else if (!silent) {
+          showToast('No Drive backup found yet — tap Save to Drive first', 'info');
+        }
+      } catch (err) {
+        if (!silent) showToast('Could not load from Drive — re-deploy script as Anyone', 'error');
+      } finally {
+        state.isSyncing = false;
+        updateCloudPill();
+      }
+    };
+
+    function autoSyncIfEnabled() {
+      if (state.settings.autoSyncSheets && state.settings.googleScriptUrl) {
+        syncToGoogleSheetsNow(true);
+      }
+    }
+
+    window.exportJSON = function() {
+      const blob = new Blob([JSON.stringify({ settings: state.settings, habits: state.habits, days: state.days, library: state.library }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `myday-backup-${getTodayStr()}.json`;
+      a.click();
+    };
+
+    window.importJSON = function(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed.settings) state.settings = { ...state.settings, ...parsed.settings };
+          if (parsed.habits) state.habits = parsed.habits;
+          if (parsed.days) state.days = parsed.days;
+          if (parsed.library) state.library = parsed.library;
+          saveState();
+          applyThemeAndLang();
+          renderCurrentView();
+          showToast('Backup restored!');
+        } catch (err) {
+          showToast('Invalid JSON file', 'error');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    window.exportSheetsCSV = function() {
+      const rows = [['Date', 'Hijri', 'Progress%', 'PrayersDone', 'OnTime', 'Delayed', 'HabitsDone', 'QuranJuz', 'ProductiveMin', 'SleepMin', 'WorkDay']];
+      Object.keys(state.days).sort().forEach(ds => {
+        const m = computeDayMetrics(ds);
+        const w = state.days[ds].work;
+        rows.push([
+          ds, `"${formatHijriDate(ds)}"`, m.progressPct, m.prayersDone, m.prayersOnTime, m.prayersDelayed,
+          m.habitsDone, m.quranJuzCount, m.productiveMin, m.sleepMin, w?.isWorkingDay ? 'Yes' : 'No'
+        ]);
+      });
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `myday-google-sheet-${getTodayStr()}.csv`;
+      a.click();
+      showToast('CSV ready for Google Sheets!');
+    };
+
+    window.shareToGoogleDrive = async function() {
+      const jsonStr = JSON.stringify({ settings: state.settings, habits: state.habits, days: state.days, library: state.library }, null, 2);
+      const file = new File([jsonStr], `myday-backup-${getTodayStr()}.json`, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ title: 'MyDay Backup', text: 'Save MyDay backup to Google Drive', files: [file] });
+          showToast('Shared to Google Drive!');
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+        }
+      }
+      exportJSON();
+      showToast('Backup downloaded — upload to Google Drive', 'info');
+    };
+
+    window.requestNotificationPermission = async function() {
+      if (!('Notification' in window)) {
+        showToast('Browser notifications not supported here', 'info');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        new Notification('MyDay Notifications Active', { body: 'Hourly & prayer reminders are enabled.' });
+        showToast('Notifications enabled!');
+      }
+    };
+
+    function startClock() {
+      const tick = () => {
+        const el = document.getElementById('live-clock');
+        if (el) el.textContent = getCurrentHHMM();
+      };
+      tick();
+      setInterval(tick, 15000);
+    }
+
+    // =========================================================================
+    // 8. INITIALIZATION
+    // =========================================================================
+    window.addEventListener('online', () => {
+      updateCloudPill();
+      fetchOnlinePrayerTimes(state.selectedDate);
+      if (state.settings.autoSyncSheets && state.settings.googleScriptUrl) {
+        syncToGoogleSheetsNow(true);
+      }
+    });
+    window.addEventListener('offline', updateCloudPill);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      registerDynamicPWA();
+      document.getElementById('global-date-picker').value = state.selectedDate;
+      applyThemeAndLang();
+      renderCurrentView();
+      startClock();
+      fetchOnlinePrayerTimes(state.selectedDate);
+      // Auto-load latest cloud data from Google Drive on startup if connected
+      if (state.settings.autoSyncSheets && state.settings.googleScriptUrl && navigator.onLine) {
+        loadFromGoogleDrive(true);
+      }
+    });
+  </script>
+</body>
+</html>
