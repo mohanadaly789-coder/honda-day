@@ -209,8 +209,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = "Honda's Day";
-    const APP_VERSION = '2026.12.21-v6';
-    const SW_CACHE_NAME = 'hondas-day-v7';
+    const APP_VERSION = '2026.12.21-v6.1';
+    const SW_CACHE_NAME = 'hondas-day-v8';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -455,7 +455,12 @@
         fastingIftarReminderMinBefore: 15,
         userEmail: '',
         googleScriptUrl: '',
-        autoSyncSheets: true
+        autoSyncSheets: true,
+        // Web Push server (push/worker.js on Cloudflare). Device-local:
+        // each device has its own subscription, so these never sync.
+        pushServerUrl: 'https://honda-day-push.mohanad-personal-17.workers.dev',
+        pushVapidPublicKey: '',
+        pushTestSecret: ''
       },
       habits: JSON.parse(JSON.stringify(DEFAULT_HABITS)),
       days: {},
@@ -474,7 +479,7 @@
 
     // Theme and language are per-device preferences: data syncs between
     // phone and laptop, but each device keeps its own theme/language.
-    const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets'];
+    const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret'];
     function preserveDeviceSettings(incoming) {
       const out = { ...state.settings, ...(incoming || {}) };
       DEVICE_LOCAL_SETTINGS.forEach(k => { out[k] = state.settings[k]; });
@@ -580,6 +585,7 @@
         // forgot autoSyncIfEnabled() (settings toggles, inline handlers...).
         if (markDirty) {
           try { autoSyncIfEnabled(); } catch (e) {}
+          try { syncPushPrefsDebounced(); } catch (e) {}
         }
       } catch (e) {
         console.warn('Could not save state:', e);
@@ -4141,6 +4147,52 @@
             <p class="text-[11px] text-slate-400 leading-relaxed">${isAr ? `ملاحظة: تعمل الإشعارات المجدولة أثناء فتح ${APP_NAME} أو عمله في الخلفية ضمن قيود المتصفح ونظام Android/iOS.` : `Note: Browser & PWA local reminders run reliably while ${APP_NAME} is open or active in the background. OS battery rules prevent exact offline timers when completely force-closed without a push server.`}</p>
           </div>
 
+          <!-- Web Push (server push, works with the app fully closed) -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-sm flex items-center gap-2">
+                <i data-lucide="bell-ring" class="w-4 h-4 text-violet-500"></i>
+                ${isAr ? 'إشعارات Push (حتى لو التطبيق مقفول)' : 'Push Notifications (even with the app closed)'}
+              </h3>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${getPushStatus().subscribed ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
+                ${getPushStatus().subscribed ? (isAr ? 'مفعّلة على الجهاز ده ✓' : 'Enabled on this device ✓') : (isAr ? 'غير مفعّلة' : 'Not enabled')}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              ${isAr
+                ? 'دي الإشعارات الحقيقية: سيرفر صغير مجاني على Cloudflare بيبعتلك تذكير الأذان والإفطار والسحور في وقته حتى لو التطبيق مقفول تماماً. الإعداد مرة واحدة — الخطوات في ملف push/README.md في الريبو. كل جهاز له اشتراكه وإعداداته لوحده.'
+                : 'Real server push: a small free Cloudflare worker sends adhan/iftar/suhoor reminders on time even with the app fully closed. One-time setup — steps are in push/README.md in the repo. Each device subscribes separately.'}
+              ${getPushStatus().lastSync ? `<br>${isAr ? 'آخر مزامنة للإعدادات مع السيرفر' : 'Last prefs sync'}: ${new Date(getPushStatus().lastSync).toLocaleString(isAr ? 'ar-EG' : 'en-US')}` : ''}
+            </p>
+            <div class="space-y-2.5">
+              <div>
+                <label class="block text-[11px] font-semibold mb-1">${isAr ? 'رابط سيرفر الـ Push (Cloudflare Worker)' : 'Push server URL (Cloudflare Worker)'}</label>
+                <input type="url" dir="ltr" value="${escapeHtml(s.pushServerUrl || '')}" placeholder="https://honda-day-push.mohanad-personal-17.workers.dev" onchange="state.settings.pushServerUrl=this.value.trim(); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-semibold mb-1">${isAr ? 'VAPID Public Key (اختياري — بييجي من السيرفر لوحده)' : 'VAPID Public Key (optional — fetched from server)'}</label>
+                  <input type="text" dir="ltr" value="${escapeHtml(s.pushVapidPublicKey || '')}" placeholder="B..." onchange="state.settings.pushVapidPublicKey=this.value.trim(); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold mb-1">${isAr ? 'كلمة سر التجربة TEST_SECRET (لزر التجربة)' : 'Test secret TEST_SECRET (for the test button)'}</label>
+                  <input type="password" dir="ltr" value="${escapeHtml(s.pushTestSecret || '')}" placeholder="••••••••" onchange="state.settings.pushTestSecret=this.value; saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="enablePushNotifications()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">
+                ${isAr ? 'تفعيل إشعارات Push' : 'Enable Push Notifications'}
+              </button>
+              <button onclick="testPushNotification()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${isAr ? 'إشعار تجريبي' : 'Send Test Push'}
+              </button>
+              <button onclick="disablePushNotifications()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${isAr ? 'إيقاف على الجهاز ده' : 'Disable on This Device'}
+              </button>
+            </div>
+          </div>
+
           <!-- Phone App (PWA / APK), Live Updates & Backup -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4151,8 +4203,8 @@
             </div>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               ${isAr
-                ? 'التحديث التلقائي مفعّل عبر Service Worker v5 — عند رفع أي تعديل إلى GitHub Pages وإعادة فتح التطبيق، يتم سحب النسخة الجديدة تلقائياً دون مسح بياناتك أو ربط Google Drive.'
-                : 'Live GitHub auto-updates are enabled via Service Worker v5. Whenever you push an edit to GitHub Pages and reopen the app, it fetches the fresh build automatically without clearing your logs or Google Drive link.'}
+                ? 'التحديث التلقائي مفعّل عبر Service Worker — عند رفع أي تعديل إلى GitHub Pages وإعادة فتح التطبيق، يتم سحب النسخة الجديدة تلقائياً دون مسح بياناتك أو ربط Google Drive.'
+                : 'Live GitHub auto-updates are enabled via Service Worker. Whenever you push an edit to GitHub Pages and reopen the app, it fetches the fresh build automatically without clearing your logs or Google Drive link.'}
             </p>
             <div class="flex flex-wrap gap-2.5">
               <button onclick="triggerInstallPWA()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
@@ -4550,6 +4602,9 @@ function jsonOut(obj) {
         theme: state.settings.theme,
         googleScriptUrl: state.settings.googleScriptUrl,
         autoSyncSheets: state.settings.autoSyncSheets,
+        pushServerUrl: state.settings.pushServerUrl || '',
+        pushVapidPublicKey: state.settings.pushVapidPublicKey || '',
+        pushTestSecret: state.settings.pushTestSecret || '',
         userEmail: state.settings.userEmail || cloudState.settings?.userEmail || ''
       };
       if (!preferCloud && cloudState.settings) {
@@ -5033,6 +5088,196 @@ function jsonOut(obj) {
         showToast(state.settings.lang === 'ar' ? 'تم رفض إذن الإشعارات' : 'Notification permission was denied', 'info');
       }
     };
+
+    // -----------------------------------------------------------------
+    // Web Push (real server push, works with the app fully closed).
+    // The server is push/worker.js on Cloudflare (free); setup steps are
+    // in push/README.md. Server URL / keys are device-local settings:
+    // each device subscribes separately with its own prefs + language.
+    // -----------------------------------------------------------------
+    const PUSH_STATUS_KEY = 'myday_push_status_v1';
+    function getPushStatus() {
+      try { return JSON.parse(localStorage.getItem(PUSH_STATUS_KEY) || '{}'); } catch (e) { return {}; }
+    }
+    function setPushStatus(patch) {
+      try {
+        localStorage.setItem(PUSH_STATUS_KEY, JSON.stringify({ ...getPushStatus(), ...patch }));
+      } catch (e) {}
+    }
+    const DEFAULT_PUSH_SERVER_URL = 'https://honda-day-push.mohanad-personal-17.workers.dev';
+    function pushServerBase() {
+      return String(state.settings.pushServerUrl || DEFAULT_PUSH_SERVER_URL).trim().replace(/\/+$/, '');
+    }
+    function pushPrefs() {
+      const s = state.settings;
+      let tz = s.location?.tzName || '';
+      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) {}
+      return {
+        lang: s.lang === 'ar' ? 'ar' : 'en',
+        timezone: tz || 'Africa/Cairo',
+        location: {
+          name: s.location?.name || '',
+          lat: Number(s.location?.lat) || 30.0444,
+          lng: Number(s.location?.lng) || 31.2357
+        },
+        prayerMethod: s.prayerMethod || 'egypt',
+        prayerReminders: s.prayerReminders !== false,
+        fastingReminders: s.fastingReminders !== false,
+        fastingReminderTime: s.fastingReminderTime || '20:00',
+        fastingSuhoorReminder: !!s.fastingSuhoorReminder,
+        fastingIftarReminder: s.fastingIftarReminder !== false,
+        fastingIftarReminderMinBefore: Number(s.fastingIftarReminderMinBefore ?? 15)
+      };
+    }
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(base64);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+    async function pushFetch(path, options) {
+      const base = pushServerBase();
+      if (!base) throw new Error(state.settings.lang === 'ar' ? 'حط رابط سيرفر الـ Push الأول' : 'Enter the Push server URL first');
+      const res = await fetch(base + path, options);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data;
+    }
+    async function getPushSubscription() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+      const reg = await navigator.serviceWorker.ready;
+      return reg.pushManager.getSubscription();
+    }
+    async function postPushSubscription(subscription) {
+      await pushFetch('/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: subscription.toJSON(), prefs: pushPrefs() })
+      });
+      setPushStatus({
+        subscribed: true,
+        endpoint: subscription.endpoint,
+        lastSync: new Date().toISOString(),
+        prefsHash: JSON.stringify(pushPrefs())
+      });
+      // Hand the config to the service worker so it can resubscribe on
+      // pushsubscriptionchange without the app being open.
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const target = reg.active || navigator.serviceWorker.controller;
+        if (target) target.postMessage({
+          type: 'PUSH_CONFIG',
+          config: {
+            serverUrl: pushServerBase(),
+            publicKey: String(state.settings.pushVapidPublicKey || '').trim(),
+            prefs: pushPrefs()
+          }
+        });
+      } catch (e) {}
+    }
+
+    window.enablePushNotifications = async function() {
+      const isAr = state.settings.lang === 'ar';
+      try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+          showToast(isAr ? 'المتصفح ده مش بيدعم Push — جرّب Chrome على أندرويد' : 'This browser does not support Push — try Chrome on Android', 'error');
+          return;
+        }
+        if (!pushServerBase()) {
+          showToast(isAr ? 'حط رابط سيرفر الـ Push الأول (شوف push/README.md)' : 'Enter the Push server URL first (see push/README.md)', 'error');
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          showToast(isAr ? 'تم رفض إذن الإشعارات' : 'Notification permission was denied', 'error');
+          return;
+        }
+        let publicKey = String(state.settings.pushVapidPublicKey || '').trim();
+        if (!publicKey) {
+          const data = await pushFetch('/vapid-public-key');
+          publicKey = data.publicKey;
+          state.settings.pushVapidPublicKey = publicKey;
+          saveState(false);
+        }
+        const reg = await navigator.serviceWorker.ready;
+        let subscription = await reg.pushManager.getSubscription();
+        if (!subscription) {
+          subscription = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey)
+          });
+        }
+        await postPushSubscription(subscription);
+        showToast(isAr ? '🔔 تم تفعيل إشعارات Push — هتوصلك حتى لو التطبيق مقفول' : '🔔 Push enabled — reminders will arrive even with the app closed');
+      } catch (e) {
+        showToast((isAr ? 'فشل تفعيل الـ Push: ' : 'Push setup failed: ') + (e.message || e), 'error');
+      }
+      if (state.currentView === 'settings') renderCurrentView();
+    };
+
+    window.disablePushNotifications = async function() {
+      const isAr = state.settings.lang === 'ar';
+      try {
+        const subscription = await getPushSubscription();
+        if (subscription) {
+          try {
+            await pushFetch('/unsubscribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ endpoint: subscription.endpoint })
+            });
+          } catch (e) { /* still unsubscribe locally */ }
+          await subscription.unsubscribe();
+        }
+        setPushStatus({ subscribed: false, endpoint: '', lastSync: '' });
+        showToast(isAr ? 'تم إيقاف إشعارات Push على الجهاز ده' : 'Push disabled on this device');
+      } catch (e) {
+        showToast((isAr ? 'فشل الإيقاف: ' : 'Disable failed: ') + (e.message || e), 'error');
+      }
+      if (state.currentView === 'settings') renderCurrentView();
+    };
+
+    window.testPushNotification = async function() {
+      const isAr = state.settings.lang === 'ar';
+      try {
+        const subscription = await getPushSubscription();
+        if (!subscription) {
+          showToast(isAr ? 'فعّل إشعارات Push الأول' : 'Enable Push first', 'error');
+          return;
+        }
+        if (!state.settings.pushTestSecret) {
+          showToast(isAr ? 'حط كلمة سر التجربة (TEST_SECRET) الأول' : 'Enter the test secret (TEST_SECRET) first', 'error');
+          return;
+        }
+        await postPushSubscription(subscription); // make sure prefs are fresh
+        await pushFetch('/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-test-secret': state.settings.pushTestSecret },
+          body: JSON.stringify({ endpoint: subscription.endpoint })
+        });
+        showToast(isAr ? 'اتبعت إشعار تجريبي — اقفل التطبيق وشوفه بيوصلك' : 'Test push sent — close the app and watch it arrive');
+      } catch (e) {
+        showToast((isAr ? 'فشل الإشعار التجريبي: ' : 'Test push failed: ') + (e.message || e), 'error');
+      }
+      if (state.currentView === 'settings') renderCurrentView();
+    };
+
+    // Keep the server's copy of this device's prefs fresh when settings,
+    // location or language change (debounced, only when actually changed).
+    let pushSyncTimer = null;
+    function syncPushPrefsDebounced() {
+      if (!pushServerBase() || !getPushStatus().subscribed) return;
+      if (JSON.stringify(pushPrefs()) === getPushStatus().prefsHash) return;
+      clearTimeout(pushSyncTimer);
+      pushSyncTimer = setTimeout(async () => {
+        try {
+          const subscription = await getPushSubscription();
+          if (subscription) await postPushSubscription(subscription);
+        } catch (e) { /* offline etc. — next change/open retries */ }
+      }, 1500);
+    }
 
     // Catch-up reminders: browsers throttle/sleep timers in background,
     // so exact-minute matching silently drops reminders (e.g. an adhan

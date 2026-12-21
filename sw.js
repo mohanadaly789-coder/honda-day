@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hondas-day-v7';
-const RUNTIME_CACHE = 'hondas-day-runtime-v7';
+const CACHE_NAME = 'hondas-day-v8';
+const RUNTIME_CACHE = 'hondas-day-runtime-v8';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 // Pinned CDN assets the app needs to render offline after the first
@@ -44,6 +44,18 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  }
+  // The page hands us the push server config so pushsubscriptionchange
+  // can resubscribe without the app being open. Cached, not localStorage
+  // (service workers cannot read localStorage).
+  if (event.data && event.data.type === 'PUSH_CONFIG') {
+    event.waitUntil(
+      caches.open('hondas-day-push-config').then((cache) =>
+        cache.put('/push-config.json', new Response(JSON.stringify(event.data.config || {}), {
+          headers: { 'Content-Type': 'application/json' }
+        }))
+      ).catch(() => {})
+    );
   }
 });
 
@@ -144,8 +156,9 @@ self.addEventListener('periodicsync', (event) => {
   }
 });
 
-// Web Push handler, ready for an optional push server (see README). Without
-// a server + VAPID subscription nothing is delivered while the app is closed.
+// Web Push handler: real server push from push/worker.js (Cloudflare),
+// delivered by the browser vendor's push service even when the app is
+// fully closed. Setup steps: push/README.md.
 self.addEventListener('push', (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch (e) {
@@ -158,7 +171,48 @@ self.addEventListener('push', (event) => {
       tag: payload.tag || 'hondas-day-push',
       icon: './icon-192.png',
       badge: './icon-192.png',
+      vibrate: [120, 60, 120],
       data: { url: payload.url || './', action: payload.action || '' }
     })
   );
+});
+
+// If the push service rotates/expires the subscription, resubscribe with
+// the same VAPID key and re-register with the server (config cached by
+// the page via the PUSH_CONFIG message above).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open('hondas-day-push-config');
+      const res = await cache.match('/push-config.json');
+      const config = res ? await res.json().catch(() => null) : null;
+      if (!config || !config.serverUrl) return;
+      const keyB64 = config.publicKey ||
+        (event.oldSubscription && event.oldSubscription.options &&
+         event.oldSubscription.options.applicationServerKey
+          ? btoa(String.fromCharCode(...new Uint8Array(event.oldSubscription.options.applicationServerKey)))
+              .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+          : '');
+      if (!keyB64) return;
+      const padding = '='.repeat((4 - keyB64.length % 4) % 4);
+      const raw = atob((keyB64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
+      const applicationServerKey = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) applicationServerKey[i] = raw.charCodeAt(i);
+      const subscription = event.newSubscription ||
+        await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      const base = String(config.serverUrl).replace(/\/+$/, '');
+      await fetch(base + '/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: subscription.toJSON(), prefs: config.prefs || {} })
+      });
+      if (event.oldSubscription && event.oldSubscription.endpoint !== subscription.endpoint) {
+        await fetch(base + '/unsubscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: event.oldSubscription.endpoint })
+        }).catch(() => {});
+      }
+    } catch (e) { /* page re-syncs on next open */ }
+  })());
 });
