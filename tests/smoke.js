@@ -58,7 +58,7 @@ const logic = [
   extract('const HIJRI_MONTHS_EN', '// Offline Astronomical Fallback'),
   extract('function tsMs(v)', 'function getDayRecord'),
   extract('function mergeDayRecords', 'async function fetchCloudPayload'),
-  extract('const BACKUP_INTERVAL_MS', 'window.testDriveConnection')
+  extract('const BACKUP_FOLDER_NAME', 'window.testDriveConnection')
 ].join('\n');
 const sandbox = {
   console,
@@ -67,17 +67,18 @@ const sandbox = {
       lang: 'en', hijriOffset: 0, prayerMethod: 'egypt',
       location: { name: 'Cairo / Giza, Egypt', tzName: 'Africa/Cairo', lat: 30.0444, lng: 31.2357, tz: 2 },
       theme: 'light', googleScriptUrl: 'https://script.google.com/macros/s/LOCAL/exec',
-      autoSyncSheets: true, userEmail: 'local@example.com'
+      autoSyncSheets: true, userEmail: 'local@example.com', deviceName: 'Laptop'
     },
     habits: [{ id: 'h1', en: 'Local habit' }],
     days: {},
     library: { media: [], playlists: [], books: [] },
     updatedAt: '', settingsUpdatedAt: '', lastBackupAt: '', syncDirty: false
   },
-  DEVICE_LOCAL_SETTINGS: ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret'],
+  DEVICE_LOCAL_SETTINGS: ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret', 'deviceName'],
   preserveDeviceSettings: (incoming) => ({ ...sandbox.state.settings, ...(incoming || {}),
     theme: sandbox.state.settings.theme, lang: sandbox.state.settings.lang,
-    googleScriptUrl: sandbox.state.settings.googleScriptUrl, autoSyncSheets: sandbox.state.settings.autoSyncSheets }),
+    googleScriptUrl: sandbox.state.settings.googleScriptUrl, autoSyncSheets: sandbox.state.settings.autoSyncSheets,
+    deviceName: sandbox.state.settings.deviceName }),
   normalizeHabits: (h) => h,
   getDayRecord: (ds) => sandbox.state.days[ds],
   syncWorkBlockToTimeline: () => {}, syncSleepBlockToTimeline: () => {},
@@ -88,6 +89,7 @@ const sandbox = {
   schedulePushBackCalls: 0,
   STORAGE_KEY: 'myday_app_state_v3', BACKUP_ROTATION_KEY: 'myday_backup_snapshots_v1',
   window: {}, navigator: { onLine: true }, document: { getElementById: () => null },
+  crypto, TextEncoder,
   showToast: () => {}, readLiveSettingsInputs: () => {},
   validateScriptUrl: () => ({ ok: true }), escapeHtml: (x) => String(x || ''),
   localStorage: {
@@ -169,7 +171,7 @@ sandbox.state.days = {
 };
 sandbox.state.library.books = [{ id: 'b1', title: 'Local book' }];
 const cloud = {
-  settings: { lang: 'ar', theme: 'dark', googleScriptUrl: 'https://script.google.com/macros/s/CLOUD/exec', prayerOnTimeThreshold: 20 },
+  settings: { lang: 'ar', theme: 'dark', deviceName: 'Phone', googleScriptUrl: 'https://script.google.com/macros/s/CLOUD/exec', prayerOnTimeThreshold: 20 },
   habits: [{ id: 'h2', en: 'Cloud habit' }],
   days: {
     '2026-12-21': {
@@ -197,6 +199,7 @@ check('merge keeps cloud-only day', !!merged.days['2026-12-20']);
 check('merge unions habits + library', merged.habits.length === 2 && merged.library.books.length === 2 && merged.library.media.length === 1);
 check('merge preserves device-local settings',
   merged.settings.lang === 'en' && merged.settings.theme === 'light' &&
+  merged.settings.deviceName === 'Laptop' &&
   merged.settings.googleScriptUrl.includes('LOCAL'));
 check('merge adopts newer cloud settings', merged.settings.prayerOnTimeThreshold === 20);
 
@@ -346,6 +349,26 @@ sandbox.localStorage._m = {};
 sandbox.createLocalDatedBackup('test');
 const localList = sandbox.readLocalBackups();
 check('local dated backup stored + selectable', localList.length === 1 && localList[0].reason === 'test' && !!localList[0].payload.days);
+check('local backup tagged with device', localList[0].device === 'Laptop');
+
+// Device name: guess, sanitize, slug, filename, meta, unwrap.
+check('device guess phone', sandbox.guessDeviceName('Mozilla/5.0 (Linux; Android 14; Pixel) Mobile') === 'Phone');
+check('device guess laptop', sandbox.guessDeviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') === 'Laptop');
+check('device name sanitized for folder', sandbox.sanitizeDeviceName('  My/Phone: "x"  ') === 'My Phone x');
+check('device name empty falls back to guess', ['Phone', 'Laptop'].includes(sandbox.sanitizeDeviceName('///')));
+check('device slug keeps arabic', sandbox.deviceSlug('فون محمد') === 'فون-محمد');
+check('backup filename format', sandbox.backupFileName('Phone', new Date(2026, 11, 21, 16, 44), 'auto-6h') ===
+  'hondas-day-backup-2026-12-21-1644-Phone.json');
+check('backup filename pre-overwrite', sandbox.backupFileName('Laptop', new Date(2026, 11, 21, 9, 5), 'pre-overwrite') ===
+  'hondas-day-backup-2026-12-21-0905-Laptop-pre-overwrite.json');
+const meta1 = sandbox.backupMeta({ days: { '2026-12-21': {}, '2026-12-20': {} } }, 'Phone', 'manual', T_NEW);
+check('backup meta day count + range', meta1.dayCount === 2 && meta1.firstDate === '2026-12-20' && meta1.lastDate === '2026-12-21' && meta1.device === 'Phone');
+const wrapped = { meta: meta1, state: { days: { '2026-12-21': {} } } };
+check('unwrap Drive backup file', sandbox.unwrapBackupPayload(wrapped).data.days['2026-12-21'] !== undefined &&
+  sandbox.unwrapBackupPayload(wrapped).meta === meta1);
+check('unwrap legacy plain state', sandbox.unwrapBackupPayload({ days: {} }).meta === null);
+check('formatBytes', sandbox.formatBytes(512) === '512 B' && sandbox.formatBytes(2048) === '2.0 KB' &&
+  sandbox.formatBytes(3 * 1024 * 1024) === '3.00 MB');
 
 // Stale-save guard (client mirror).
 check('guard rejects empty over stored', sandbox.staleSaveReason({ days: {}, dataUpdatedAt: T_NEWER }, phoneCloud) === 'empty');
@@ -365,13 +388,147 @@ check('script v6.2 with backups tab + guard',
 const gasSandbox = { console };
 vm.createContext(gasSandbox);
 vm.runInContext(scriptTpl.replace('const scriptCode = `', '').replace(/`;$/, '') +
-  '\nthis.staleSaveReason_=staleSaveReason_;', gasSandbox);
+  '\nthis.staleSaveReason_=staleSaveReason_;this.isoWeekKey_=isoWeekKey_;' +
+  'this.backupTierFor_=backupTierFor_;this.selectBackupsToPrune_=selectBackupsToPrune_;' +
+  'this.backupFileName_=backupFileName_;this.parseBackupFileName_=parseBackupFileName_;' +
+  'this.sanitizeDeviceName_=sanitizeDeviceName_;this.deviceSlug_=deviceSlug_;', gasSandbox);
 check('server guard rejects stale save', gasSandbox.staleSaveReason_(
   { days: { '2026-12-21': { updatedAt: T_OLD } }, dataUpdatedAt: T_OLD },
   { days: { '2026-12-21': { updatedAt: T_NEW }, '2026-12-20': { updatedAt: T_OLD } }, dataUpdatedAt: T_NEW }) === 'older-days');
 check('server guard allows newer save', gasSandbox.staleSaveReason_(
   { days: { '2026-12-21': { updatedAt: T_NEWER }, '2026-12-20': { updatedAt: T_OLD } }, dataUpdatedAt: T_NEWER },
   { days: { '2026-12-21': { updatedAt: T_NEW }, '2026-12-20': { updatedAt: T_OLD } }, dataUpdatedAt: T_NEW }) === '');
+check('script has Drive folders per device', scriptTpl.includes("Honda's Day Backups") &&
+  scriptTpl.includes('DriveApp') && scriptTpl.includes('setTrashed(true)') &&
+  scriptTpl.includes('computeDigest') && scriptTpl.includes('checksum'));
+check('gas device sanitize + slug', gasSandbox.sanitizeDeviceName_('a/b:c') === 'a b c' &&
+  gasSandbox.deviceSlug_('My Phone') === 'My-Phone');
+check('gas filename weekly tag', gasSandbox.backupFileName_('Phone', new Date(2026, 11, 21, 16, 44), 'weekly') ===
+  'hondas-day-backup-2026-12-21-1644-Phone-weekly.json');
+check('gas parse filename tiers',
+  gasSandbox.parseBackupFileName_('hondas-day-backup-2026-12-21-1644-Phone.json').tier === '6hourly' &&
+  gasSandbox.parseBackupFileName_('hondas-day-backup-2026-12-21-1644-Phone-monthly.json').tier === 'monthly' &&
+  gasSandbox.parseBackupFileName_('random.txt') === null);
+check('iso week key', gasSandbox.isoWeekKey_(new Date(2026, 11, 21)) === '2026-W52' &&
+  gasSandbox.isoWeekKey_(new Date(2027, 0, 1)) === '2026-W53');
+// Retention tier selection: first of month -> monthly, then weekly, then 6hourly.
+const tierFiles = (names) => names.map(name => ({ name }));
+check('tier: first backup ever is monthly',
+  gasSandbox.backupTierFor_([], new Date(2026, 11, 21, 16, 0), 'auto-6h') === 'monthly');
+check('tier: monthly exists, first of week is weekly',
+  gasSandbox.backupTierFor_(tierFiles(['hondas-day-backup-2026-12-01-0600-Phone-monthly.json']),
+    new Date(2026, 11, 21, 16, 0), 'auto-6h') === 'weekly');
+check('tier: monthly+weekly exist -> 6hourly',
+  gasSandbox.backupTierFor_(tierFiles([
+    'hondas-day-backup-2026-12-01-0600-Phone-monthly.json',
+    'hondas-day-backup-2026-12-21-0600-Phone-weekly.json']),
+    new Date(2026, 11, 21, 16, 0), 'auto-6h') === '6hourly');
+check('tier: monthly satisfies its week',
+  gasSandbox.backupTierFor_(tierFiles(['hondas-day-backup-2026-12-21-0600-Phone-monthly.json']),
+    new Date(2026, 11, 22, 16, 0), 'auto-6h') === '6hourly');
+check('tier: new month -> monthly again',
+  gasSandbox.backupTierFor_(tierFiles(['hondas-day-backup-2026-12-01-0600-Phone-monthly.json']),
+    new Date(2027, 0, 1, 6, 0), 'auto-6h') === 'monthly');
+check('tier: pre-overwrite never tagged',
+  gasSandbox.backupTierFor_([], new Date(2026, 11, 21, 16, 0), 'pre-overwrite') === 'pre-overwrite');
+// Prune: pools independent; weekly/monthly survive 6hourly churn.
+const mkFiles = (tier, count, startDay) => Array.from({ length: count }, (_, i) => {
+  const d = new Date(2026, 0, startDay + i, 6, 0);
+  const name = gasSandbox.backupFileName_('Phone', d, tier);
+  return { name, createdMs: d.getTime() };
+});
+const pruneSet = [...mkFiles('6hourly', 35, 1), ...mkFiles('weekly', 15, 1),
+  ...mkFiles('monthly', 3, 1), ...mkFiles('pre-overwrite', 30, 1),
+  { name: 'keep-me.txt', createdMs: 0 }];
+const toTrash = gasSandbox.selectBackupsToPrune_(pruneSet);
+const trashByTier = {};
+toTrash.forEach(f => { const t = gasSandbox.parseBackupFileName_(f.name).tier; trashByTier[t] = (trashByTier[t] || 0) + 1; });
+check('prune pools: 28/12/60/28', trashByTier['6hourly'] === 7 && trashByTier.weekly === 3 &&
+  !trashByTier.monthly && trashByTier['pre-overwrite'] === 2 && toTrash.length === 12);
+check('prune keeps newest, spares foreign files',
+  !toTrash.some(f => f.name === 'keep-me.txt') &&
+  toTrash.every(f => f.createdMs < new Date(2026, 0, 29).getTime() || f.name.includes('weekly') || f.name.includes('pre-overwrite')));
+// Checksum verification (client): match passes, tamper fails, legacy passes.
+(async () => {
+  const data = { days: { '2026-12-21': { prayers: { fajr: { status: 'on_time' } } } }, habits: [] };
+  const digest = await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(JSON.stringify(data)));
+  const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  check('checksum match verifies', await sandbox.verifyBackupChecksum(data, { checksum: hex }) === true);
+  const tampered = JSON.parse(JSON.stringify(data));
+  tampered.days['2026-12-21'].prayers.fajr.status = 'missed';
+  check('checksum mismatch refused', await sandbox.verifyBackupChecksum(tampered, { checksum: hex }) === false);
+  check('legacy backup without checksum allowed', await sandbox.verifyBackupChecksum(data, null) === true);
+})().catch((e) => { failures++; console.error('  FAIL - checksum tests: ' + e.message); });
+// Drive backup write/list/read with mocked DriveApp + Utilities.
+{
+  const nodeCrypto = require('crypto');
+  gasSandbox.Utilities = {
+    DigestAlgorithm: { SHA_256: 'SHA_256' }, Charset: { UTF_8: 'UTF_8' },
+    computeDigest: (algo, text) => [...nodeCrypto.createHash('sha256').update(text, 'utf8').digest()]
+      .map(b => b > 127 ? b - 256 : b),
+    newBlob: (text) => ({ getBytes: () => Buffer.from(text, 'utf8') })
+  };
+  let fileSeq = 0;
+  const mkFile = (name, content) => ({
+    _name: name, _content: content, _id: 'file' + (++fileSeq),
+    _created: new Date(Date.now() + fileSeq * 1000), _trashed: false,
+    getName() { return this._name; }, getId() { return this._id; },
+    getDateCreated() { return this._created; },
+    getSize() { return Buffer.byteLength(this._content, 'utf8'); },
+    setTrashed(v) { this._trashed = v; },
+    getBlob() { return { getDataAsString: () => this._content }; }
+  });
+  const mkFolder = (name) => ({
+    _name: name, _folders: [], _files: [],
+    getName() { return this._name; },
+    getFoldersByName(n) { const f = this._folders.filter(x => x._name === n); let i = 0;
+      return { hasNext: () => i < f.length, next: () => f[i++] }; },
+    createFolder(n) { const f = mkFolder(n); this._folders.push(f); return f; },
+    getFolders() { let i = 0; const f = this._folders;
+      return { hasNext: () => i < f.length, next: () => f[i++] }; },
+    getFiles() { let i = 0; const f = this._files.filter(x => !x._trashed);
+      return { hasNext: () => i < f.length, next: () => f[i++] }; },
+    createFile(name, content) { const f = mkFile(name, content); this._files.push(f); return f; }
+  });
+  const driveRoot = mkFolder('root');
+  const allFiles = () => {
+    const out = [];
+    const walk = (folder) => { folder._files.forEach(f => out.push(f)); folder._folders.forEach(walk); };
+    walk(driveRoot); return out;
+  };
+  gasSandbox.DriveApp = {
+    getFoldersByName: (n) => driveRoot.getFoldersByName(n),
+    createFolder: (n) => driveRoot.createFolder(n),
+    getFileById: (id) => allFiles().find(f => f._id === id) || (() => { throw new Error('not found'); })()
+  };
+  vm.runInContext('this.writeDriveBackup_=writeDriveBackup_;this.listBackups_=listBackups_;' +
+    'this.readDriveBackup_=readDriveBackup_;this.appendBackup_=appendBackup_;', gasSandbox);
+  const payload = { settings: {}, habits: [], library: { media: [], playlists: [], books: [] },
+    days: { '2026-12-21': { prayers: {} }, '2026-12-20': { prayers: {} } } };
+  const w1 = gasSandbox.writeDriveBackup_(payload, 'Phone', 'auto-6h', 'v6.2');
+  check('drive backup written to device folder', !!w1.fileId &&
+    driveRoot._folders[0]._name === "Honda's Day Backups" &&
+    driveRoot._folders[0]._folders[0]._name === 'Phone' &&
+    /^hondas-day-backup-\d{4}-\d{2}-\d{2}-\d{4}-Phone-monthly\.json$/.test(w1.fileName));
+  const w2 = gasSandbox.writeDriveBackup_(payload, 'Laptop', 'manual', 'v6.2');
+  check('second device gets its own folder',
+    driveRoot._folders[0]._folders.map(f => f._name).join() === 'Phone,Laptop' && !!w2.fileId);
+  const listed = gasSandbox.listBackups_({ getSheetByName: () => null });
+  check('drive list + storage summary', listed.backups.length === 2 &&
+    listed.summary.length === 2 && listed.summary.every(x => x.count === 1 && x.totalBytes > 0) &&
+    listed.backups.every(b => b.device && b.fileId && b.fileName));
+  const read = gasSandbox.readDriveBackup_(w1.fileId);
+  check('drive restore read + meta + checksum ok', read.checksumError === false &&
+    read.meta.device === 'Phone' && read.meta.dayCount === 2 &&
+    read.meta.firstDate === '2026-12-20' && read.meta.payloadBytes > 0 &&
+    !!read.meta.checksum && read.data.days['2026-12-21'] !== undefined);
+  const phoneFile = allFiles().find(f => f._id === w1.fileId);
+  phoneFile._content = phoneFile._content.replace('"2026-12-21": {', '"2026-12-22": {');
+  check('tampered drive backup flagged', gasSandbox.readDriveBackup_(w1.fileId).checksumError === true);
+}
+check('device name UI + folder hint present', html.includes('st-device-name') &&
+  html.includes('اسم هذا الجهاز') && html.includes("Honda's Day Backups"));
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
@@ -406,7 +563,7 @@ check('current-period filter (day includes afternoon)', habitSandbox.habitsForCu
   new Date(2026, 11, 21, 13, 0)).map(h => h.id).join() === 'a,b');
 
 console.log('Per-device theme/language');
-check('device-local settings list', html.includes("const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret']"));
+check('device-local settings list', html.includes("const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret', 'deviceName']"));
 check('import/restore preserve device settings', (html.match(/preserveDeviceSettings\(/g) || []).length >= 3);
 check('cloud merge preserves theme+lang', /lang: state\.settings\.lang,\s*\n\s*theme: state\.settings\.theme/.test(html));
 

@@ -457,6 +457,10 @@
         fastingIftarReminder: true,
         fastingIftarReminderMinBefore: 15,
         userEmail: '',
+        // Device name labels this device's Drive backup folder
+        // (Honda's Day Backups/<deviceName>/). Device-local, never synced:
+        // phone says "Phone", laptop says "Laptop".
+        deviceName: '',
         googleScriptUrl: '',
         autoSyncSheets: true,
         // Web Push server (push/worker.js on Cloudflare). Device-local:
@@ -482,7 +486,7 @@
 
     // Theme and language are per-device preferences: data syncs between
     // phone and laptop, but each device keeps its own theme/language.
-    const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret'];
+    const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret', 'deviceName'];
     function preserveDeviceSettings(incoming) {
       const out = { ...state.settings, ...(incoming || {}) };
       DEVICE_LOCAL_SETTINGS.forEach(k => { out[k] = state.settings[k]; });
@@ -4175,19 +4179,31 @@
                 <button onclick="loadCloudBackupList()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض النسخ السحابية' : 'Show cloud backups'}</button>
                 ${state.lastBackupAt ? `<span class="text-[11px] text-slate-400">${isAr ? 'آخر نسخة' : 'Last backup'}: ${new Date(state.lastBackupAt).toLocaleString()}</span>` : ''}
               </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">${isAr ? 'اسم هذا الجهاز (لفولدر النسخ على Drive)' : 'This device name (for its Drive backup folder)'}</label>
+                  <input type="text" id="st-device-name" value="${escapeHtml(getDeviceName())}" maxlength="40"
+                    onchange="state.settings.deviceName=sanitizeDeviceName(this.value); saveState(false); renderCurrentView();"
+                    placeholder="Phone / Laptop"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                  <p class="text-[11px] text-slate-400 mt-1">${isAr
+                    ? `النسخ بتتحفظ كملفات على Drive في: ${BACKUP_FOLDER_NAME}/${escapeHtml(getDeviceName())}/ — كل جهاز له فولدره، والاسم ده خاص بالجهاز ده بس ومبيتزامنش. سمّي الفون Phone واللاب Laptop.`
+                    : `Backups are saved as files on Drive in ${BACKUP_FOLDER_NAME}/${escapeHtml(getDeviceName())}/ — one folder per device. This name is device-local and never syncs; call the phone "Phone" and the laptop "Laptop".`}</p>
+                </div>
+              </div>
               <p class="text-[11px] text-slate-400 leading-relaxed">${isAr
-                ? 'تُنشأ نسخة تلقائياً كل 6 ساعات أثناء فتح التطبيق (محلية: آخر 8، سحابية: آخر 28). لو لم يُفتح التطبيق لأكثر من 6 ساعات، تُنشأ النسخة عند أول فتح بعدها — لا تعمل في الخلفية والتطبيق مقفول.'
-                : 'A backup is created automatically every 6 hours while the app is open (local: last 8, cloud: last 28). If the app stays closed longer than 6 hours, the backup happens at the next open — it cannot run while fully closed.'}</p>
+                ? 'تُنشأ نسخة تلقائياً كل 6 ساعات أثناء فتح التطبيق (محلية: آخر 8، وعلى Drive: آخر 28 ملفاً لكل جهاز). لو لم يُفتح التطبيق لأكثر من 6 ساعات، تُنشأ النسخة عند أول فتح بعدها — لا تعمل في الخلفية والتطبيق مقفول. تقدر تستعيد نسخة من أي جهاز، أو تنزّل الملف من Drive وتستورده يدوياً.'
+                : 'A backup is created automatically every 6 hours while the app is open (local: last 8; on Drive: last 28 files per device). If the app stays closed longer than 6 hours, the backup happens at the next open — it cannot run while fully closed. You can restore a backup from either device, or download the file from Drive and import it manually.'}</p>
               <div>
                 <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? 'على هذا الجهاز' : 'On this device'}</p>
                 ${readLocalBackups().length ? readLocalBackups().map((b, i) => `
                   <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
-                    <span class="text-[11px] font-semibold">${new Date(b.savedAt).toLocaleString()} <span class="text-slate-400">(${escapeHtml(b.reason || '')})</span></span>
+                    <span class="text-[11px] font-semibold">${b.device ? `<span class="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">${escapeHtml(b.device)}</span> ` : ''}${new Date(b.savedAt).toLocaleString()} <span class="text-slate-400">(${escapeHtml(b.reason || '')})</span></span>
                     <button onclick="restoreLocalDatedBackup(${i})" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
                   </div>`).join('') : `<p class="text-[11px] text-slate-400">${isAr ? 'لا توجد نسخ محلية بعد' : 'No local backups yet'}</p>`}
               </div>
               <div>
-                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? 'على السحابة' : 'In the cloud'}</p>
+                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? `على Drive — ${BACKUP_FOLDER_NAME} (كل الأجهزة)` : `On Drive — ${BACKUP_FOLDER_NAME} (all devices)`}</p>
                 <div id="cloud-backup-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض النسخ السحابية" للتحميل' : 'Tap "Show cloud backups" to load'}</p></div>
               </div>
             </div>
@@ -4462,11 +4478,22 @@
 
     window.openGoogleSheetsSetupGuide = function() {
       const scriptCode = `// Honda's Day sync script v6.2 — same MyDay / MyDay_CloudDB tabs,
-// plus MyDay_Backups (dated backups, last 28 kept). Adds a stale-save
+// plus real backup FILES on Google Drive, one folder per device:
+//   Honda's Day Backups/<device>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json
+// Retention per device folder: 6-hourly keep last 28 (~7 days), the
+// first backup of each ISO week is tagged -weekly (keep 12), the first
+// of each month -monthly (keep 60), pre-overwrite snapshots keep 28.
+// Pruned files go to Drive trash (recoverable), never hard-deleted.
+// Each file is { meta, state }; meta carries device, timestamp, reason,
+// retention tier, app version, day count, first/last date, payload
+// bytes and a SHA-256 checksum verified on restore. The MyDay_Backups
+// sheet tab stays as a redundant index/fallback. Adds a stale-save
 // guard: a device whose data looks older/emptier than the stored copy
 // cannot overwrite it unless it explicitly sends force:true (manual
 // save after the in-app warning). Before every overwrite the previous
-// payload is kept as a dated backup. Old app versions keep working.
+// payload is filed under the saving device's folder. Old app versions
+// keep working. NOTE: this script now uses DriveApp, so Google will
+// ask you to authorize Drive access when you redeploy it.
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -4477,8 +4504,11 @@ function doPost(e) {
       return jsonOut({ status: 'error', message: 'Script is not attached to a Sheet. Open your Sheet -> Extensions -> Apps Script.' });
     }
     if (body.action === 'backup') {
-      var bts = appendBackup_(ss, body.fullState || {}, body.reason || 'auto');
-      return jsonOut({ status: 'ok', backupTimestamp: bts });
+      var bk = appendBackup_(ss, body.fullState || {}, body.reason || 'auto',
+        body.deviceName || 'Unknown device', body.appVersion || '');
+      return jsonOut({ status: 'ok', backupTimestamp: bk.timestamp,
+        fileId: bk.fileId, fileName: bk.fileName, device: bk.device,
+        retention: bk.retention, driveError: bk.driveError || '' });
     }
     var dbCheck = ss.getSheetByName('MyDay_CloudDB');
     var currentTs = dbCheck ? String(dbCheck.getRange('B1').getValue() || '') : '';
@@ -4491,7 +4521,8 @@ function doPost(e) {
       return jsonOut({ status: 'stale', reason: staleReason, updatedAt: currentTs, data: current });
     }
     if (current && current.days && Object.keys(current.days).length) {
-      appendBackup_(ss, current, 'pre-overwrite');
+      appendBackup_(ss, current, 'pre-overwrite',
+        body.deviceName || 'Unknown device', body.appVersion || '');
     }
     var sheet = ss.getSheetByName('MyDay') || ss.insertSheet('MyDay');
     if (sheet.getLastRow() === 0) {
@@ -4540,12 +4571,21 @@ function doGet(e) {
     }
     var action = e && e.parameter ? e.parameter.action : '';
     if (action === 'backups') {
-      return jsonOut({ status: 'ok', backups: listBackups_(ss) });
+      var listed = listBackups_(ss);
+      return jsonOut({ status: 'ok', backups: listed.backups,
+        summary: listed.summary, driveError: listed.driveError || '' });
     }
     if (action === 'backup') {
-      var found = readBackup_(ss, String(e.parameter.ts || ''));
+      var found = e.parameter.fileId
+        ? readDriveBackup_(String(e.parameter.fileId))
+        : readBackup_(ss, String(e.parameter.ts || ''));
       if (!found) return jsonOut({ status: 'error', message: 'Backup not found' });
-      return jsonOut({ status: 'ok', timestamp: found.timestamp, reason: found.reason, data: found.data });
+      if (found.checksumError) {
+        return jsonOut({ status: 'error', message: 'Checksum mismatch — this backup file is corrupted and was NOT restored.' });
+      }
+      return jsonOut({ status: 'ok', timestamp: found.timestamp,
+        reason: found.reason, device: found.device || '',
+        meta: found.meta || null, data: found.data });
     }
     var db = ss.getSheetByName('MyDay_CloudDB');
     if (!db || db.getLastRow() === 0) {
@@ -4598,10 +4638,196 @@ function staleSaveReason_(incoming, current) {
   return '';
 }
 
+// --- Drive backup files (one folder per device) + sheet index --------
+// Retention tiers per device folder. Tagged weekly/monthly files are
+// exempt from the 6-hourly prune; each tier prunes only its own pool.
+var BACKUP_ROOT_FOLDER_ = "Honda's Day Backups";
+var BACKUP_KEEP_ = { '6hourly': 28, 'weekly': 12, 'monthly': 60, 'pre-overwrite': 28 };
+
+function sanitizeDeviceName_(name) {
+  var clean = String(name || '').replace(/[\\/:*?"<>|'\`\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  return clean || 'Unknown device';
+}
+function deviceSlug_(name) {
+  var slug = sanitizeDeviceName_(name).replace(/\s+/g, '-')
+    .replace(/[^\p{L}\p{N}_-]/gu, '');
+  return slug || 'device';
+}
+function pad2_(n) { return (n < 10 ? '0' : '') + n; }
+// ISO week key, e.g. 2026-W52 (weeks start Monday; week 1 has Jan 4).
+function isoWeekKey_(date) {
+  var d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  var dayNum = (d.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
+  d.setUTCDate(d.getUTCDate() - dayNum + 3); // Thursday of this week
+  var isoYear = d.getUTCFullYear();
+  var firstThu = new Date(Date.UTC(isoYear, 0, 4));
+  var firstDayNum = (firstThu.getUTCDay() + 6) % 7;
+  firstThu.setUTCDate(firstThu.getUTCDate() - firstDayNum + 3);
+  var week = 1 + Math.round((d - firstThu) / (7 * 24 * 3600 * 1000));
+  return isoYear + '-W' + pad2_(week);
+}
+function monthKey_(date) {
+  return date.getFullYear() + '-' + pad2_(date.getMonth() + 1);
+}
+// hondas-day-backup-YYYY-MM-DD-HHmm-<device>[-weekly|-monthly|-pre-overwrite].json
+function backupFileName_(device, date, tier) {
+  var stamp = date.getFullYear() + '-' + pad2_(date.getMonth() + 1) + '-' +
+    pad2_(date.getDate()) + '-' + pad2_(date.getHours()) + pad2_(date.getMinutes());
+  var suffix = (tier && tier !== '6hourly') ? '-' + tier : '';
+  return 'hondas-day-backup-' + stamp + '-' + deviceSlug_(device) + suffix + '.json';
+}
+function parseBackupFileName_(name) {
+  var m = /^hondas-day-backup-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})-(.+?)(-(weekly|monthly|pre-overwrite))?\.json$/
+    .exec(String(name || ''));
+  if (!m) return null;
+  return {
+    date: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])),
+    deviceSlug: m[6],
+    tier: m[8] || '6hourly'
+  };
+}
+// Which tier does a new backup get? First backup of a month -> monthly,
+// else first of an ISO week -> weekly, else plain 6-hourly. A monthly
+// file also satisfies its week. Pre-overwrite snapshots are their own
+// pool and never take a weekly/monthly tag.
+function backupTierFor_(existingFiles, now, reason) {
+  if (reason === 'pre-overwrite') return 'pre-overwrite';
+  var parsed = (existingFiles || []).map(function(f) {
+    return f.parsed || parseBackupFileName_(f.name);
+  }).filter(Boolean);
+  var hasMonthly = parsed.some(function(x) {
+    return x.tier === 'monthly' && monthKey_(x.date) === monthKey_(now);
+  });
+  if (!hasMonthly) return 'monthly';
+  var hasWeekly = parsed.some(function(x) {
+    return (x.tier === 'weekly' || x.tier === 'monthly') &&
+      isoWeekKey_(x.date) === isoWeekKey_(now);
+  });
+  if (!hasWeekly) return 'weekly';
+  return '6hourly';
+}
+// Pure prune selection: per tier pool keep the newest N, return the rest.
+function selectBackupsToPrune_(files, keep) {
+  keep = keep || BACKUP_KEEP_;
+  var pools = {};
+  (files || []).forEach(function(f) {
+    var parsed = f.parsed || parseBackupFileName_(f.name);
+    if (!parsed) return; // never touch files we did not create
+    (pools[parsed.tier] = pools[parsed.tier] || []).push(f);
+  });
+  var trash = [];
+  Object.keys(pools).forEach(function(tier) {
+    var limit = keep[tier];
+    if (!limit) return;
+    var sorted = pools[tier].slice().sort(function(a, b) {
+      var byCreated = (b.createdMs || 0) - (a.createdMs || 0);
+      return byCreated || String(b.name).localeCompare(String(a.name));
+    });
+    trash = trash.concat(sorted.slice(limit));
+  });
+  return trash;
+}
+function sha256Hex_(text) {
+  var bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8);
+  return bytes.map(function(b) {
+    return ('0' + (b & 0xff).toString(16)).slice(-2);
+  }).join('');
+}
+function backupMeta_(payload, device, reason, tier, appVersion, tsIso) {
+  var dates = Object.keys((payload && payload.days) || {}).sort();
+  var stateJson = JSON.stringify(payload || {});
+  return {
+    device: sanitizeDeviceName_(device),
+    timestamp: tsIso,
+    reason: reason || 'auto',
+    retention: tier || '6hourly',
+    appVersion: appVersion || '',
+    dayCount: dates.length,
+    firstDate: dates[0] || '',
+    lastDate: dates[dates.length - 1] || '',
+    payloadBytes: Utilities.newBlob(stateJson).getBytes().length,
+    checksum: sha256Hex_(stateJson)
+  };
+}
+function getOrCreateFolder_(parent, name) {
+  var it = parent ? parent.getFoldersByName(name) : DriveApp.getFoldersByName(name);
+  return it.hasNext() ? it.next() : (parent ? parent.createFolder(name) : DriveApp.createFolder(name));
+}
+function deviceBackupFolder_(device) {
+  var root = getOrCreateFolder_(null, BACKUP_ROOT_FOLDER_);
+  return getOrCreateFolder_(root, sanitizeDeviceName_(device));
+}
+function listFolderBackupFiles_(folder) {
+  var out = [];
+  var it = folder.getFiles();
+  while (it.hasNext()) {
+    var file = it.next();
+    var parsed = parseBackupFileName_(file.getName());
+    if (!parsed) continue;
+    out.push({
+      file: file, fileId: file.getId(), name: file.getName(), parsed: parsed,
+      createdMs: file.getDateCreated().getTime(),
+      size: file.getSize()
+    });
+  }
+  return out;
+}
+// Write one backup file into the device folder + prune that folder.
+// Throws if Drive is not authorized; callers catch and keep the sheet
+// backup so sync never breaks because of backups.
+function writeDriveBackup_(payload, device, reason, appVersion) {
+  var folder = deviceBackupFolder_(device);
+  var existing = listFolderBackupFiles_(folder);
+  var now = new Date();
+  var tier = backupTierFor_(existing, now, reason);
+  var tsIso = now.toISOString();
+  var meta = backupMeta_(payload, device, reason, tier, appVersion, tsIso);
+  var fileName = backupFileName_(device, now, tier);
+  var names = {};
+  existing.forEach(function(f) { names[f.name] = true; });
+  if (names[fileName]) { // two backups in the same minute
+    var n = 2;
+    while (names[fileName.replace(/\.json$/, '-' + n + '.json')]) n++;
+    fileName = fileName.replace(/\.json$/, '-' + n + '.json');
+  }
+  var content = JSON.stringify({ meta: meta, state: payload || {} }, null, 2);
+  var file = folder.createFile(fileName, content, 'application/json');
+  var all = existing.concat([{
+    file: file, fileId: file.getId(), name: fileName,
+    parsed: parseBackupFileName_(fileName), createdMs: now.getTime(),
+    size: file.getSize()
+  }]);
+  selectBackupsToPrune_(all).forEach(function(f) {
+    try { f.file.setTrashed(true); } catch (err) { /* keep going */ }
+  });
+  return { timestamp: tsIso, fileId: file.getId(), fileName: fileName,
+    device: meta.device, retention: tier, meta: meta };
+}
+function readDriveBackup_(fileId) {
+  var file;
+  try { file = DriveApp.getFileById(fileId); } catch (err) { return null; }
+  var obj = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+  var data = (obj && obj.meta && (obj.state || obj.fullState))
+    ? (obj.state || obj.fullState) : obj;
+  var meta = (obj && obj.meta) || null;
+  var checksumError = false;
+  if (meta && meta.checksum) {
+    checksumError = sha256Hex_(JSON.stringify(data || {})) !== meta.checksum;
+  }
+  return {
+    timestamp: (meta && meta.timestamp) || file.getDateCreated().toISOString(),
+    reason: (meta && meta.reason) || '',
+    device: (meta && meta.device) || '',
+    meta: meta, data: data, checksumError: checksumError
+  };
+}
+
 // MyDay_Backups rows: [timestamp, reason, chunkCount, chunk1, chunk2, ...]
-// Newest last; pruned to the last 28 (about 7 days at one per 6 hours,
-// plus pre-overwrite snapshots).
-function appendBackup_(ss, payload, reason) {
+// Newest last; pruned to the last 28. Redundant index/fallback for the
+// Drive files (and the only copy if Drive was not authorized yet).
+function appendBackup_(ss, payload, reason, deviceName, appVersion) {
   var sheet = ss.getSheetByName('MyDay_Backups') || ss.insertSheet('MyDay_Backups');
   if (sheet.getLastRow() === 0) sheet.appendRow(['Timestamp', 'Reason', 'Chunks']);
   var json = JSON.stringify(payload || {});
@@ -4611,15 +4837,67 @@ function appendBackup_(ss, payload, reason) {
   sheet.appendRow([ts, reason || 'auto', chunks.length].concat(chunks));
   var excess = (sheet.getLastRow() - 1) - 28;
   if (excess > 0) sheet.deleteRows(2, excess);
-  return ts;
+  var drive = null, driveError = '';
+  try {
+    drive = writeDriveBackup_(payload, deviceName || 'Unknown device',
+      reason || 'auto', appVersion || '');
+  } catch (err) {
+    driveError = String(err && err.message ? err.message : err);
+  }
+  return {
+    timestamp: drive ? drive.timestamp : ts,
+    fileId: drive ? drive.fileId : '',
+    fileName: drive ? drive.fileName : '',
+    device: sanitizeDeviceName_(deviceName || 'Unknown device'),
+    retention: drive ? drive.retention : '',
+    driveError: driveError
+  };
 }
 function listBackups_(ss) {
+  var backups = [], summary = [], driveError = '';
+  var driveTimestamps = {};
+  try {
+    var rootIt = DriveApp.getFoldersByName(BACKUP_ROOT_FOLDER_);
+    if (rootIt.hasNext()) {
+      var deviceFolders = rootIt.next().getFolders();
+      while (deviceFolders.hasNext()) {
+        var folder = deviceFolders.next();
+        var device = folder.getName();
+        var files = listFolderBackupFiles_(folder);
+        var totalBytes = 0, byTier = {};
+        files.forEach(function(f) {
+          totalBytes += f.size || 0;
+          byTier[f.parsed.tier] = (byTier[f.parsed.tier] || 0) + 1;
+          var ts = new Date(f.createdMs).toISOString();
+          driveTimestamps[ts] = true;
+          backups.push({
+            timestamp: ts, device: device, fileId: f.fileId,
+            fileName: f.name, size: f.size, retention: f.parsed.tier,
+            reason: f.parsed.tier === 'pre-overwrite' ? 'pre-overwrite' : f.parsed.tier,
+            source: 'drive'
+          });
+        });
+        summary.push({ device: device, count: files.length,
+          totalBytes: totalBytes, byTier: byTier });
+      }
+    }
+  } catch (err) {
+    driveError = String(err && err.message ? err.message : err);
+  }
+  // Legacy sheet-only backups (before Drive files / Drive not authorized).
   var sheet = ss.getSheetByName('MyDay_Backups');
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
-  return rows.map(function(r) {
-    return { timestamp: String(r[0] instanceof Date ? r[0].toISOString() : r[0]), reason: String(r[1] || '') };
-  }).reverse();
+  if (sheet && sheet.getLastRow() >= 2) {
+    var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+    rows.forEach(function(r) {
+      var ts = String(r[0] instanceof Date ? r[0].toISOString() : r[0]);
+      if (driveTimestamps[ts]) return;
+      backups.push({ timestamp: ts, reason: String(r[1] || ''),
+        device: '', fileId: '', fileName: '', source: 'sheet' });
+    });
+  }
+  backups.sort(function(a, b) { return String(b.timestamp).localeCompare(String(a.timestamp)); });
+  summary.sort(function(a, b) { return String(a.device).localeCompare(String(b.device)); });
+  return { backups: backups, summary: summary, driveError: driveError };
 }
 function readBackup_(ss, ts) {
   var sheet = ss.getSheetByName('MyDay_Backups');
@@ -4643,12 +4921,12 @@ function jsonOut(obj) {
 }`;
       openModal('Two-Way Google Drive & Sheets Sync Setup', `
         <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
-          <p><strong>Note:</strong> Sheet tabs stay named <code>MyDay</code> &amp; <code>MyDay_CloudDB</code> so your existing Drive data continues syncing without interruption. Script v6.2 adds the <code>MyDay_Backups</code> tab, dated backups and a stale-save guard — if you deployed an older script, replace the code and deploy a <strong>New version</strong> (same /exec URL) to enable them.</p>
+          <p><strong>Note:</strong> Sheet tabs stay named <code>MyDay</code> &amp; <code>MyDay_CloudDB</code> so your existing Drive data continues syncing without interruption. Script v6.2 adds the <code>MyDay_Backups</code> tab, a stale-save guard, and <strong>real backup files on Drive</strong> in <code>Honda's Day Backups/&lt;device&gt;/</code> (one folder per device — set each device's name in Settings, e.g. Phone / Laptop). Retention per device: 6-hourly last 28, weekly last 12, monthly last 60; pruned files go to Drive trash. <strong>Google will ask you to authorize Drive access</strong> when you redeploy (new permission) — approve it, or backups stay sheet-only. The folders appear automatically after the first backup; you never create them by hand. If you deployed an older script, replace the code and deploy a <strong>New version</strong> (same /exec URL).</p>
           <ol class="list-decimal ps-5 space-y-1">
             <li>Open <strong>sheets.google.com</strong> and open your existing Sheet.</li>
             <li>Click <strong>Extensions → Apps Script</strong>, replace everything with the code below, and press Save.</li>
             <li>Click <strong>Deploy → New deployment → Web app</strong> (if updating, create a <em>New version</em>!).</li>
-            <li>Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong> → Deploy → Authorize access.</li>
+            <li>Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong> → Deploy → Authorize access (including the new <strong>Google Drive</strong> permission for backup files).</li>
             <li>Copy the URL ending in <strong><code>/exec</code></strong> and paste it into <strong>Settings &amp; Drive</strong> on <strong>both</strong> your website and your phone (or tap <strong>Copy Phone Link</strong>).</li>
           </ol>
           <textarea id="gas-code-box" readonly rows="10" class="w-full p-3 rounded-xl bg-slate-900 text-violet-300 font-mono text-[10px] leading-relaxed border border-slate-700">${escapeHtml(scriptCode)}</textarea>
@@ -4716,6 +4994,7 @@ function jsonOut(obj) {
         force: !!force,
         baseUpdatedAt: state.lastCloudUpdatedAt || '',
         deviceId: getDeviceId(),
+        deviceName: getDeviceName(),
         appVersion: APP_VERSION,
         summary: {
           date: ds,
@@ -4932,6 +5211,7 @@ function jsonOut(obj) {
         pushServerUrl: state.settings.pushServerUrl || '',
         pushVapidPublicKey: state.settings.pushVapidPublicKey || '',
         pushTestSecret: state.settings.pushTestSecret || '',
+        deviceName: state.settings.deviceName || '',
         userEmail: state.settings.userEmail || cloudState.settings?.userEmail || ''
       };
       if (!preferCloudSettings && cloudState.settings) {
@@ -5110,7 +5390,82 @@ function jsonOut(obj) {
       }
     };
 
-    // --- Dated backups (local rotation + cloud) & stale-save guard -----
+    // --- Dated backups (local rotation + Drive files per device) -------
+    // Cloud backups are real JSON files on Google Drive:
+    //   Honda's Day Backups/<device name>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json
+    // one folder per device (Phone / Laptop / ...) so a problem can be
+    // traced to the device that wrote each backup, and any file can be
+    // downloaded from Drive and re-imported. The MyDay_Backups sheet tab
+    // stays as a redundant index/fallback. Device name is device-local.
+    const BACKUP_FOLDER_NAME = "Honda's Day Backups";
+    function guessDeviceName(ua) {
+      const agent = String(ua || (typeof navigator !== 'undefined' ? navigator.userAgent : '') || '');
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(agent) ? 'Phone' : 'Laptop';
+    }
+    // Folder-safe device name: no path separators or quote characters
+    // (it is also embedded in Settings onclick labels), max 40 chars.
+    function sanitizeDeviceName(name) {
+      const clean = String(name || '')
+        .replace(/[\\/:*?"<>|'`\u0000-\u001f]/g, ' ')
+        .replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+      return clean || guessDeviceName();
+    }
+    function getDeviceName() {
+      return sanitizeDeviceName(state.settings.deviceName || '');
+    }
+    function deviceSlug(name) {
+      const slug = sanitizeDeviceName(name).replace(/\s+/g, '-')
+        .replace(/[^\p{L}\p{N}_-]/gu, '');
+      return slug || 'device';
+    }
+    // Mirror of the Apps Script backupFileName_ (server builds the real
+    // name in the script timezone; this is for display/tests).
+    function backupFileName(device, date, reason) {
+      const d = date instanceof Date ? date : new Date(date || Date.now());
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+      const suffix = reason === 'pre-overwrite' ? '-pre-overwrite' : '';
+      return `hondas-day-backup-${stamp}-${deviceSlug(device)}${suffix}.json`;
+    }
+    function backupMeta(payload, device, reason, timestampIso) {
+      const dates = Object.keys(payload?.days || {}).sort();
+      return {
+        device: sanitizeDeviceName(device || ''),
+        timestamp: timestampIso || new Date().toISOString(),
+        reason: reason || 'auto',
+        appVersion: (typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''),
+        dayCount: dates.length,
+        firstDate: dates[0] || '',
+        lastDate: dates[dates.length - 1] || ''
+      };
+    }
+    // SHA-256 over the exact JSON the script checksummed. Returns true
+    // when there is no checksum to verify (legacy sheet backups).
+    async function verifyBackupChecksum(data, meta) {
+      if (!meta?.checksum) return true;
+      try {
+        const bytes = new TextEncoder().encode(JSON.stringify(data || {}));
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const hex = [...new Uint8Array(digest)]
+          .map(b => b.toString(16).padStart(2, '0')).join('');
+        return hex === meta.checksum;
+      } catch (e) { return false; }
+    }
+    function formatBytes(n) {
+      const v = Number(n) || 0;
+      if (v < 1024) return v + ' B';
+      if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
+      return (v / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+    // Drive backup files wrap the state as { meta, state }; older sheet
+    // backups and plain exports are the state itself. Accept both, so a
+    // file downloaded from Drive can be imported directly.
+    function unwrapBackupPayload(obj) {
+      if (obj && typeof obj === 'object' && obj.meta && (obj.state || obj.fullState)) {
+        return { data: obj.state || obj.fullState, meta: obj.meta };
+      }
+      return { data: obj || {}, meta: null };
+    }
     const BACKUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
     const LOCAL_BACKUP_KEEP = 8;
     const CLOUD_BACKUP_KEEP = 28; // ~7 days at one backup per 6h (server prunes)
@@ -5138,7 +5493,7 @@ function jsonOut(obj) {
     }
     function createLocalDatedBackup(reason) {
       try {
-        const entry = { savedAt: new Date().toISOString(), reason: reason || 'auto', payload: currentBackupPayload() };
+        const entry = { savedAt: new Date().toISOString(), reason: reason || 'auto', device: getDeviceName(), payload: currentBackupPayload() };
         const list = pruneBackupList([entry, ...readLocalBackups()], LOCAL_BACKUP_KEEP);
         localStorage.setItem(BACKUP_ROTATION_KEY, JSON.stringify(list));
         return entry;
@@ -5163,23 +5518,28 @@ function jsonOut(obj) {
     async function createDatedBackup(reason, opts = {}) {
       const entry = createLocalDatedBackup(reason);
       const url = state.settings.googleScriptUrl;
-      let cloudOk = false;
+      let cloudOk = false, cloudInfo = null;
       if (url && validateScriptUrl(url).ok && navigator.onLine) {
         try {
           const res = await fetch(url, {
             method: 'POST', redirect: 'follow',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'backup', reason: reason || 'auto', fullState: currentBackupPayload() })
+            body: JSON.stringify({
+              action: 'backup', reason: reason || 'auto',
+              deviceName: getDeviceName(), deviceId: getDeviceId(),
+              appVersion: APP_VERSION, fullState: currentBackupPayload()
+            })
           });
           const json = JSON.parse(await res.text());
           cloudOk = json.status === 'ok';
+          cloudInfo = json;
         } catch (e) { /* local backup still counts; cloud retries next window */ }
       }
       if (entry && (cloudOk || !url)) {
         state.lastBackupAt = entry.savedAt;
         saveState(false);
       }
-      return { entry, cloudOk };
+      return { entry, cloudOk, cloudInfo };
     }
     // Runs while the app is open (checked on load + every 15 min + after
     // sync). Honest limit: if the app is not opened for >6h, the backup
@@ -5194,9 +5554,14 @@ function jsonOut(obj) {
     }
     window.backupNow = async function() {
       const isAr = state.settings.lang === 'ar';
-      const { entry, cloudOk } = await createDatedBackup('manual');
+      const { entry, cloudOk, cloudInfo } = await createDatedBackup('manual');
+      const driveNote = cloudOk && cloudInfo?.fileName
+        ? ` — ${BACKUP_FOLDER_NAME}/${cloudInfo.device || getDeviceName()}/${cloudInfo.fileName}`
+        : (cloudOk && cloudInfo?.driveError
+          ? (isAr ? ' (على السحابة فقط — فعّل صلاحية Drive في السكربت لملفات النسخ)' : ' (sheet only — authorize Drive in the script for backup files)')
+          : '');
       showToast(entry
-        ? (isAr ? `تم إنشاء نسخة احتياطية${cloudOk ? ' (محلية + سحابية)' : ' محلية'} ✓` : `Backup created${cloudOk ? ' (local + cloud)' : ' (local)'} ✓`)
+        ? (isAr ? `تم إنشاء نسخة احتياطية${cloudOk ? ' (محلية + Drive)' : ' محلية'} ✓${driveNote}` : `Backup created${cloudOk ? ' (local + Drive)' : ' (local)'} ✓${driveNote}`)
         : (isAr ? 'فشل إنشاء النسخة الاحتياطية' : 'Backup failed'), entry ? 'success' : 'error');
       if (state.currentView === 'settings') renderCurrentView();
     };
@@ -5252,24 +5617,43 @@ function jsonOut(obj) {
           box.innerHTML = `<p class="text-[11px] text-slate-400">${isAr ? 'لا توجد نسخ سحابية بعد' : 'No cloud backups yet'}</p>`;
           return;
         }
-        box.innerHTML = json.backups.map(b => `
+        const summaryHtml = Array.isArray(json.summary) && json.summary.length
+          ? `<p class="text-[11px] text-slate-500 mb-1">${json.summary.map(x =>
+              `${escapeHtml(x.device)}: ${x.count} ${isAr ? 'نسخة' : 'backups'} · ${formatBytes(x.totalBytes)}` +
+              (x.byTier ? ` (${Object.entries(x.byTier).map(([k, v]) => `${escapeHtml(k)} ${v}`).join(' · ')})` : '')
+            ).join('<br>')}</p>`
+          : '';
+        box.innerHTML = summaryHtml + json.backups.map(b => `
           <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
-            <span class="text-[11px] font-semibold">${new Date(b.timestamp).toLocaleString()} <span class="text-slate-400">(${escapeHtml(b.reason || '')})</span></span>
-            <button onclick="restoreCloudBackup('${escapeHtml(b.timestamp)}')" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
+            <span class="text-[11px] font-semibold">
+              ${b.device ? `<span class="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">${escapeHtml(b.device)}</span> ` : ''}${new Date(b.timestamp).toLocaleString()}
+              <span class="text-slate-400">(${escapeHtml(b.retention || b.reason || '')}${b.size ? ' · ' + formatBytes(b.size) : ''}${b.fileName ? ' · ' + escapeHtml(b.fileName) : ''})</span>
+            </span>
+            <button onclick="restoreCloudBackup('${escapeHtml(b.fileId || '')}', '${escapeHtml(b.timestamp)}', '${escapeHtml(b.device || '')}')" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
           </div>`).join('');
       } catch (err) {
         box.innerHTML = `<p class="text-[11px] text-rose-500">${escapeHtml(err.message || String(err))}</p>`;
       }
     };
-    window.restoreCloudBackup = async function(timestamp) {
+    window.restoreCloudBackup = async function(fileId, timestamp, device) {
       const url = state.settings.googleScriptUrl;
       const isAr = state.settings.lang === 'ar';
       try {
         const sep = url.includes('?') ? '&' : '?';
-        const res = await fetch(`${url}${sep}action=backup&ts=${encodeURIComponent(timestamp)}&t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+        const ref = fileId ? `fileId=${encodeURIComponent(fileId)}` : `ts=${encodeURIComponent(timestamp)}`;
+        const res = await fetch(`${url}${sep}action=backup&${ref}&t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
         const json = JSON.parse(await res.text());
         if (json.status !== 'ok' || !json.data) throw new Error(json.message || 'backup not found');
-        applyRestoredBackup(json.data, new Date(timestamp).toLocaleString());
+        const { data, meta } = unwrapBackupPayload(json.data);
+        const effectiveMeta = meta || json.meta || null;
+        if (!(await verifyBackupChecksum(data, effectiveMeta))) {
+          showToast(isAr
+            ? 'بصمة التحقق غير مطابقة — ملف النسخة تالف ولم يتم استعادته. جرّب نسخة أخرى.'
+            : 'Checksum mismatch — this backup file is corrupted and was NOT restored. Try another backup.', 'error');
+          return;
+        }
+        const label = `${effectiveMeta?.device || json.device || device || ''} ${new Date(effectiveMeta?.timestamp || json.timestamp || timestamp).toLocaleString()}`.trim();
+        applyRestoredBackup(data, label);
       } catch (err) {
         showToast((isAr ? 'فشل استعادة النسخة السحابية: ' : 'Cloud backup restore failed: ') + err.message, 'error');
       }
@@ -5564,9 +5948,16 @@ function jsonOut(obj) {
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
-          const data = JSON.parse(reader.result);
+          const { data, meta } = unwrapBackupPayload(JSON.parse(reader.result));
+          if (!(await verifyBackupChecksum(data, meta))) {
+            showToast(state.settings.lang === 'ar'
+              ? 'بصمة التحقق غير مطابقة — ملف النسخة تالف ولم يتم استيراده.'
+              : 'Checksum mismatch — this backup file is corrupted and was NOT imported.', 'error');
+            e.target.value = '';
+            return;
+          }
           snapshotLocalBackup('before-import');
           if (data.settings) state.settings = preserveDeviceSettings(data.settings);
           if (Array.isArray(data.habits) && data.habits.length) state.habits = normalizeHabits(data.habits);

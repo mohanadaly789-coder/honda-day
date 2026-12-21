@@ -25,20 +25,36 @@ a library item still does not propagate (union merge). Language, theme and
 the sync URL are device-local and are never overwritten by another device.
 
 **Backups:** a dated backup is created automatically every 6 hours while
-the app is open — local rotation keeps the last 8, cloud (`MyDay_Backups`
-tab) keeps the last 28 (~7 days) — plus a snapshot before every cloud
-overwrite. Settings lists local + cloud backups with one-tap restore and
-"Backup now". Honest limit: backups only run while the app is opened at
-least once per 6-hour window; if it stays closed longer, the backup
+the app is open — local rotation keeps the last 8, and cloud backups are
+**real JSON files on Google Drive**, one folder per device:
+`Honda's Day Backups/<device>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json`
+(set each device's name in Settings → Dated backups, e.g. Phone / Laptop;
+the name is device-local and never syncs). Retention per device folder:
+6-hourly keep last 28 (~7 days), the first backup of each ISO week is
+tagged `-weekly` (keep 12), the first of each month `-monthly` (keep 60),
+and pre-overwrite snapshots keep 28; pruned files go to Drive trash, never
+hard-deleted. Each file is `{ meta, state }` — meta records device,
+timestamp, reason, retention tier, app version, day count, first/last
+date, payload bytes and a SHA-256 checksum that is verified on restore
+(a mismatch refuses the restore). Settings lists backups from **all**
+devices with a per-device storage summary (count + total size) and
+one-tap restore; a file downloaded from Drive can also be re-imported
+manually. The `MyDay_Backups` sheet tab remains as a redundant
+index/fallback. Honest limit: backups only run while the app is opened
+at least once per 6-hour window; if it stays closed longer, the backup
 happens at the next open.
 
 The Apps Script code is in the app under Settings → Setup Guide & Script.
 Sheet tabs stay `MyDay` and `MyDay_CloudDB`, so existing data keeps working.
 Script v6.2 adds the lock, conflict check, Fasting column, the
-`MyDay_Backups` tab and a **stale-save guard** (an older/emptier device
-cannot overwrite the stored copy unless the user explicitly force-saves
-after the in-app warning); redeploy it as a **new version** (same `/exec`
-URL) to get those, old app versions remain compatible.
+`MyDay_Backups` tab, Drive backup files and a **stale-save guard** (an
+older/emptier device cannot overwrite the stored copy unless the user
+explicitly force-saves after the in-app warning); redeploy it as a **new
+version** (same `/exec` URL) to get those, old app versions remain
+compatible. The script now uses DriveApp, so Google will ask for
+**Drive authorization** on redeploy — approve it or backups stay
+sheet-only (sync itself never breaks either way). The backup folders
+appear automatically after the first backup.
 
 ## Prayer times & Hijri date (online + offline)
 
