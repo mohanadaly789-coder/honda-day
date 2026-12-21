@@ -385,9 +385,23 @@ const scriptTpl = extract('const scriptCode = `', '`;\n      openModal');
 check('script v6.2 with backups tab + guard',
   scriptTpl.includes('MyDay_Backups') && scriptTpl.includes('staleSaveReason_') &&
   scriptTpl.includes('pre-overwrite') && scriptTpl.includes("action === 'backups'"));
+// The code Mohanad actually copies is the EVALUATED template literal, not
+// the raw template text: single-escaped regex escapes (\u, \d, \s, \p)
+// inside it would generate raw control chars / broken regexes. Evaluate it
+// exactly as the app does, prove it parses, and run the logic checks below
+// against the generated code.
+const generatedScript = vm.runInNewContext('(' + scriptTpl.slice(scriptTpl.indexOf('`')) + '`)');
+check('generated Apps Script parses as copied', (() => {
+  try { new vm.Script(generatedScript); return true; } catch (e) { return false; }
+})());
+check('generated Apps Script has no raw control chars',
+  !/[\u0000-\u0008\u000b-\u001f]/.test(generatedScript));
+check('generated Apps Script keeps regex escapes',
+  generatedScript.includes('\\u0000-\\u001f') && generatedScript.includes('\\d{4}') &&
+  generatedScript.includes('\\p{L}') && generatedScript.includes('\\s+'));
 const gasSandbox = { console };
 vm.createContext(gasSandbox);
-vm.runInContext(scriptTpl.replace('const scriptCode = `', '').replace(/`;$/, '') +
+vm.runInContext(generatedScript +
   '\nthis.staleSaveReason_=staleSaveReason_;this.isoWeekKey_=isoWeekKey_;' +
   'this.backupTierFor_=backupTierFor_;this.selectBackupsToPrune_=selectBackupsToPrune_;' +
   'this.backupFileName_=backupFileName_;this.parseBackupFileName_=parseBackupFileName_;' +
