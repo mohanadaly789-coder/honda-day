@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honda's Day — VAPID Key Generator</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#101828; color:#EAECF0; margin:0; padding:24px; }
+  .card { max-width:640px; margin:0 auto; background:#1D2939; border:1px solid #344054; border-radius:20px; padding:24px; }
+  h1 { font-size:20px; margin:0 0 8px; }
+  p { color:#98A2B3; font-size:14px; line-height:1.7; }
+  button { background:#6941C6; color:#fff; border:0; border-radius:12px; padding:12px 20px; font-weight:800; cursor:pointer; font-size:15px; }
+  button.copy { background:#363F72; padding:8px 14px; font-size:13px; }
+  label { display:block; font-size:13px; font-weight:700; margin:18px 0 6px; }
+  textarea { width:100%; box-sizing:border-box; background:#101828; color:#B692F6; border:1px solid #344054;
+             border-radius:12px; padding:12px; font-family:monospace; font-size:13px; direction:ltr; text-align:left; }
+  .warn { background:#3a2a12; border:1px solid #92600a; color:#fcd9a0; border-radius:12px; padding:12px; font-size:13px; line-height:1.7; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🔑 توليد مفاتيح VAPID — Honda's Day Push</h1>
+  <p>الصفحة دي بتشتغل على جهازك بس (WebCrypto في المتصفح) ومبتبعتش أي حاجة لأي سيرفر.
+     دوس الزر، انسخ المفتاحين، وحطهم Secrets في Cloudflare Worker زي ما مكتوب في push/README.md.</p>
+  <button id="gen">توليد مفاتيح جديدة</button>
+
+  <label>VAPID_PUBLIC_KEY (عام — يتحط Secret في Cloudflare، والتطبيق بيجيبه لوحده)</label>
+  <textarea id="pub" rows="3" readonly placeholder="..."></textarea>
+  <button class="copy" data-copy="pub">نسخ العام</button>
+
+  <label>VAPID_PRIVATE_KEY (سري!)</label>
+  <textarea id="priv" rows="2" readonly placeholder="..."></textarea>
+  <button class="copy" data-copy="priv">نسخ السري</button>
+
+  <p class="warn">⚠️ المفتاح السري يتحط في Cloudflare Secrets بس. متشاركوش مع حد، ومتحطوش في GitHub ولا في التطبيق.
+     لو ضاع أو اتسرب، ولّد مفاتيح جديدة وحدّث الـ Secrets وفعّل الـ Push من التطبيق تاني.</p>
+</div>
+<script>
+  const b64url = (bytes) => {
+    let bin = '';
+    bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  document.getElementById('gen').addEventListener('click', async () => {
+    const pair = await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const pubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+    const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    document.getElementById('pub').value = b64url(pubRaw);   // 65-byte uncompressed point
+    document.getElementById('priv').value = jwk.d;           // 32-byte raw scalar, base64url
+  });
+  document.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const el = document.getElementById(btn.dataset.copy);
+      if (!el.value) return;
+      await navigator.clipboard.writeText(el.value);
+      btn.textContent = 'اتنسخ ✓';
+      setTimeout(() => { btn.textContent = btn.dataset.copy === 'pub' ? 'نسخ العام' : 'نسخ السري'; }, 1500);
+    });
+  });
+</script>
+</body>
+</html>

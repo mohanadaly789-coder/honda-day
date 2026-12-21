@@ -2,13 +2,13 @@
   "id": "./",
   "name": "Honda's Day",
   "short_name": "Honda's Day",
-  "description": "Personal Life Management System \u2014 track your day, work shifts, prayers, Islamic habits, Quran, fasting, and sleep.",
+  "description": "Personal Life Management System — track your day, work shifts, prayers, Islamic habits, Quran, fasting, and sleep.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f172a",
-  "theme_color": "#059669",
+  "background_color": "#101828",
+  "theme_color": "#231942",
   "lang": "en",
   "icons": [
     {

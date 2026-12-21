@@ -52,16 +52,20 @@ suggested as a make-up day. In Ramadan the fast is recorded as obligatory.
 
 ## Notifications — honest limits
 
-Reminders (hourly, prayer, fasting, bedtime, review) fire while the app is
-open or alive in the background, with notification actions/deep-links
-(`?action=log-hour`, `?action=prayer-fajr`, `?action=fasting`, …). Browsers
-do not guarantee timers when a PWA is fully closed, and Periodic Background
-Sync (registered where supported) only refreshes caches. Reliable
-closed-app delivery needs **Web Push**: a small server (e.g. a Cloudflare
-Worker) holding VAPID keys, storing each device's push subscription, and
-sending scheduled pushes; `sw.js` already contains the `push` and
-`notificationclick` handlers for that. Until such a server exists, closed-app
-reminders are best-effort, not guaranteed.
+Local reminders (hourly, prayer, fasting, bedtime, review) fire while the
+app is open or alive in the background, with notification actions/deep-links
+(`?action=log-hour`, `?action=prayer-fajr`, `?action=fasting`, …), plus a
+10-minute catch-up when you return to the app. Browsers do not guarantee
+timers when a PWA is fully closed.
+
+For **real closed-app delivery** there is now a Web Push server in
+[`push/`](push/README.md): a single-file Cloudflare Worker (free tier, KV +
+1-minute cron) that sends adhan / iftar−15 / suhoor / fasting-eve pushes at
+the exact minute in each device's timezone. One-time setup (~10 min, no
+code) is documented step-by-step in `push/README.md`; then paste the worker
+URL into Settings → «إشعارات Push» and tap Enable. Cron granularity is
+1 minute and final delivery timing is up to the browser vendor's push
+service (usually seconds).
 
 ## Development
 

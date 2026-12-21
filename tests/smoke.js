@@ -175,5 +175,153 @@ check('merge preserves device-local settings',
   merged.settings.googleScriptUrl.includes('LOCAL'));
 check('merge adopts newer cloud settings', merged.settings.prayerOnTimeThreshold === 20);
 
-console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');
-process.exit(failures ? 1 : 0);
+
+console.log('Design identity (violet, no green)');
+check('no emerald/teal palette left', !/emerald|teal-|#059669|#10b981|#14b8a6/i.test(html));
+check('lavender milk + violet navy present', html.includes('#F7F4EF') && html.includes('#231942') && html.includes('#101828') && html.includes('#6941C6') && html.includes('#B692F6'));
+check('manifest theme violet', manifest.theme_color === '#231942' && manifest.background_color === '#101828');
+check('icons exact sizes', icon192.join('x') === '192x192' && icon512.join('x') === '512x512');
+
+console.log('Habit categories');
+const habitLogic = extract('const HABIT_CATEGORIES', 'const I18N = {');
+const habitSandbox = { state: { settings: { lang: 'ar' } }, console };
+vm.createContext(habitSandbox);
+vm.runInContext(habitLogic + '\nthis.normalizeHabits=normalizeHabits;this.groupHabits=groupHabits;this.habitsForCurrentPeriod=habitsForCurrentPeriod;this.habitCategoryLabel=habitCategoryLabel;this.habitPeriodLabel=habitPeriodLabel;', habitSandbox);
+const migrated = habitSandbox.normalizeHabits([
+  { id: 'h_morning_adhkar', en: 'Morning Adhkar', ar: 'أذكار الصباح', period: 'morning' },
+  { id: 'h_gym', en: 'Gym', period: 'day', category: 'health' },
+  { id: 'h_read', en: 'Reading', period: 'night', category: 'learning' }
+]);
+check('legacy habits migrate to religious', migrated[0].category === 'religious');
+const groups = habitSandbox.groupHabits(migrated);
+check('habits group by category-period', groups.length === 3 && groups[0].category === 'religious' && groups[1].category === 'health');
+check('group heading labels ar', habitSandbox.habitCategoryLabel('religious') === 'دينية' && habitSandbox.habitPeriodLabel('evening') === 'المساء' && habitSandbox.habitPeriodLabel('day') === 'النهار');
+check('current-period filter (evening)', habitSandbox.habitsForCurrentPeriod(
+  [{ id: 'a', period: 'evening' }, { id: 'b', period: 'morning' }, { id: 'c', period: 'anytime' }],
+  new Date(2026, 11, 21, 18, 0)).map(h => h.id).join() === 'a,c');
+check('current-period filter (day includes afternoon)', habitSandbox.habitsForCurrentPeriod(
+  [{ id: 'a', period: 'afternoon' }, { id: 'b', period: 'day' }, { id: 'c', period: 'night' }],
+  new Date(2026, 11, 21, 13, 0)).map(h => h.id).join() === 'a,b');
+
+console.log('Per-device theme/language');
+check('device-local settings list', html.includes("const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret']"));
+check('import/restore preserve device settings', (html.match(/preserveDeviceSettings\(/g) || []).length >= 3);
+check('cloud merge preserves theme+lang', /lang: state\.settings\.lang,\s*\n\s*theme: state\.settings\.theme/.test(html));
+
+console.log('Reminder catch-up');
+const remLogic = extract('const REMINDER_CATCHUP_MIN', 'const FIRED_REMINDERS_KEY');
+const remSandbox = { console };
+vm.createContext(remSandbox);
+vm.runInContext(remLogic + '\nthis.reminderDue=reminderDue;', remSandbox);
+const rd = remSandbox.reminderDue;
+check('exact minute due', rd(14 * 60 + 45, 14 * 60 + 45) === 0);
+check('7 min late still due (Asr catch-up)', rd(14 * 60 + 52, 14 * 60 + 45) === 7);
+check('11 min late not due', rd(14 * 60 + 56, 14 * 60 + 45) === -1);
+check('before time not due', rd(14 * 60 + 44, 14 * 60 + 45) === -1);
+check('midnight wrap due', rd(5, 23 * 60 + 58) === 7);
+check('fired keys persisted in localStorage', html.includes("localStorage.setItem(FIRED_REMINDERS_KEY"));
+check('no exact-minute prayer matching', !html.includes('pTimes[p.id] === nowHHMM'));
+
+console.log('Web Push (client + service worker)');
+for (const f of ['push/worker.js', 'push/wrangler.toml', 'push/README.md', 'push/keygen.html']) {
+  check(f + ' exists', fs.existsSync(path.join(root, f)));
+}
+check('push settings UI present', html.includes('إشعارات Push (حتى لو التطبيق مقفول)') && html.includes('enablePushNotifications') && html.includes('testPushNotification') && html.includes('disablePushNotifications'));
+check('push prefs sync on change', html.includes('syncPushPrefsDebounced') && html.includes("pushFetch('/subscribe'"));
+check('push fields device-local in merge', html.includes('pushServerUrl: state.settings.pushServerUrl'));
+check('no committed VAPID private key', !/VAPID_PRIVATE_KEY\s*=\s*['"][A-Za-z0-9_-]{40,}['"]/.test(html + sw));
+check('SW push handler + resubscribe', sw.includes("addEventListener('push'") && sw.includes('pushsubscriptionchange') && sw.includes('showNotification'));
+const workerSrc = fs.readFileSync(path.join(root, 'push/worker.js'), 'utf8');
+check('worker endpoints + cron', ['/subscribe', '/unsubscribe', '/test', '/health', '/vapid-public-key', 'scheduled'].every(s => workerSrc.includes(s)));
+check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangler.toml'), 'utf8').includes('* * * * *'));
+
+(async () => {
+  console.log('Web Push (worker logic + crypto)');
+  const os = require('os');
+  const tmpMjs = path.join(os.tmpdir(), 'hondas-day-worker-test.mjs');
+  fs.writeFileSync(tmpMjs, workerSrc);
+  const worker = await import('file://' + tmpMjs);
+  const prefs = {
+    lang: 'ar', prayerReminders: true, fastingReminders: true,
+    fastingReminderTime: '20:00', fastingSuhoorReminder: true,
+    fastingIftarReminder: true, fastingIftarReminderMinBefore: 15
+  };
+  // Monday 2026-12-21, 12 Rajab: fasting day.
+  const today = { timings: { Fajr: '05:15', Dhuhr: '11:52', Asr: '14:45', Maghrib: '17:00', Isha: '18:22' }, hijriDay: 12, hijriMonth: 7 };
+  const keys = (list) => list.map(r => r.key);
+  check('worker: Asr due at exact minute', keys(worker.dueReminders(prefs, '2026-12-21', 14 * 60 + 45, today, null)).includes('prayer_2026-12-21_asr'));
+  check('worker: 1-min cron catch-up', keys(worker.dueReminders(prefs, '2026-12-21', 14 * 60 + 46, today, null)).includes('prayer_2026-12-21_asr'));
+  check('worker: not due 5 min late', worker.dueReminders(prefs, '2026-12-21', 14 * 60 + 50, today, null).length === 0);
+  check('worker: iftar Maghrib-15 on fasting day', keys(worker.dueReminders(prefs, '2026-12-21', 16 * 60 + 45, today, null)).includes('fasting_iftar_2026-12-21'));
+  check('worker: suhoor Fajr-30 when enabled', keys(worker.dueReminders(prefs, '2026-12-21', 4 * 60 + 45, today, null)).includes('fasting_suhoor_2026-12-21'));
+  check('worker: suhoor off when disabled', !keys(worker.dueReminders({ ...prefs, fastingSuhoorReminder: false }, '2026-12-21', 4 * 60 + 45, today, null)).includes('fasting_suhoor_2026-12-21'));
+  // Ordinary Friday: no iftar/suhoor even at those times.
+  const ordinary = { ...today, hijriDay: 16 };
+  check('worker: no iftar on ordinary day', worker.dueReminders(prefs, '2026-12-25', 16 * 60 + 45, ordinary, null).length === 0);
+  // Evening-before: Sunday 20:00, tomorrow Monday + 13 Rajab (White Day).
+  const tomorrow = { timings: { Fajr: '05:16', Dhuhr: '11:52', Asr: '14:45', Maghrib: '17:01', Isha: '18:22' }, hijriDay: 13, hijriMonth: 7 };
+  check('worker: evening-before fasting reminder', keys(worker.dueReminders(prefs, '2026-12-20', 20 * 60, today, tomorrow)).includes('fasting_eve_2026-12-21'));
+  check('worker: Eid al-Adha forbidden', worker.fastingInfo(5, 10, 12).forbidden && !worker.fastingInfo(5, 10, 12).isFastingDay);
+  check('worker: 13 Dhul-Hijjah Tashreeq not White fast', worker.fastingInfo(1, 13, 12).forbidden && !worker.fastingInfo(1, 13, 12).recommended);
+  check('worker: Ramadan obligatory fasting day', worker.fastingInfo(3, 1, 9).isFastingDay && worker.fastingInfo(3, 1, 9).obligatory);
+  check('worker: prayer toggle off', worker.dueReminders({ ...prefs, prayerReminders: false }, '2026-12-21', 14 * 60 + 45, today, null).length === 0);
+  // Timezone parts incl. Egypt DST (summer UTC+3, winter UTC+2).
+  const summer = worker.zonedParts(new Date('2026-07-15T12:00:00Z'), 'Africa/Cairo');
+  const winter = worker.zonedParts(new Date('2026-01-15T12:00:00Z'), 'Africa/Cairo');
+  check('worker: Cairo DST parts', summer.minutes === 15 * 60 && winter.minutes === 14 * 60 && summer.dateStr === '2026-07-15');
+  const sanitized = worker.sanitizePrefs({ lang: 'xx', prayerMethod: 'nope', fastingIftarReminderMinBefore: 999 });
+  check('worker: prefs sanitized', sanitized.lang === 'en' && sanitized.prayerMethod === 'egypt' && sanitized.fastingIftarReminderMinBefore === 120);
+
+  // RFC 8291 aes128gcm round-trip: encrypt with worker code, decrypt
+  // independently with the receiver private key.
+  const subtle = crypto.subtle;
+  const recv = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const recvPub = new Uint8Array(await subtle.exportKey('raw', recv.publicKey));
+  const auth = crypto.getRandomValues(new Uint8Array(16));
+  const subscription = {
+    endpoint: 'https://push.example.com/abc',
+    keys: { p256dh: worker.bytesToB64url(recvPub), auth: worker.bytesToB64url(auth) }
+  };
+  const plaintext = new TextEncoder().encode(JSON.stringify({ title: 'حان وقت صلاة العصر', body: 'الأذان الآن' }));
+  const body = await worker.encryptPayload(subscription, plaintext);
+  const salt = body.slice(0, 16);
+  const recordSize = new DataView(body.buffer, body.byteOffset).getUint32(16);
+  const idLen = body[20];
+  const senderPub = body.slice(21, 21 + idLen);
+  const ciphertext = body.slice(21 + idLen);
+  check('worker: aes128gcm header', recordSize === 4096 && idLen === 65 && senderPub[0] === 4);
+  const senderKey = await subtle.importKey('raw', senderPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: senderKey }, recv.privateKey, 256));
+  const hkdf = async (ikm, saltBytes, info, len) => {
+    const k = await subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: saltBytes, info }, k, len * 8));
+  };
+  const te = new TextEncoder();
+  const keyInfo = new Uint8Array([...te.encode('WebPush: info\0'), ...recvPub, ...senderPub]);
+  const ikm = await hkdf(shared, auth, keyInfo, 32);
+  const cek = await hkdf(ikm, salt, te.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(ikm, salt, te.encode('Content-Encoding: nonce\0'), 12);
+  const aesKey = await subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
+  const decrypted = new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: nonce, tagLength: 128 }, aesKey, ciphertext));
+  check('worker: aes128gcm decrypt round-trip',
+    new TextDecoder().decode(decrypted.slice(0, -1)) === new TextDecoder().decode(plaintext) &&
+    decrypted[decrypted.length - 1] === 2);
+
+  // RFC 8292 VAPID JWT: sign with worker code, verify with public key.
+  const vapid = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const vapidPub = new Uint8Array(await subtle.exportKey('raw', vapid.publicKey));
+  const vapidJwk = await subtle.exportKey('jwk', vapid.privateKey);
+  const jwt = await worker.vapidJwt('https://fcm.googleapis.com/fcm/send/xyz', {
+    VAPID_PUBLIC_KEY: worker.bytesToB64url(vapidPub),
+    VAPID_PRIVATE_KEY: vapidJwk.d,
+    VAPID_SUBJECT: 'mailto:test@example.com'
+  });
+  const [jh, jp, js] = jwt.split('.');
+  const jwtOk = await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vapid.publicKey,
+    worker.b64urlToBytes(js), te.encode(jh + '.' + jp));
+  const claims = JSON.parse(new TextDecoder().decode(worker.b64urlToBytes(jp)));
+  check('worker: VAPID JWT verifies + claims', jwtOk && claims.aud === 'https://fcm.googleapis.com' && claims.sub === 'mailto:test@example.com' && claims.exp > Date.now() / 1000);
+
+  console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error('Push test harness error:', e); process.exit(1); });
