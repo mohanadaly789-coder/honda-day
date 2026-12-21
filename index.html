@@ -471,6 +471,10 @@
       },
       habits: JSON.parse(JSON.stringify(DEFAULT_HABITS)),
       days: {},
+      // Lightweight per-archived-month summary index (stats + daily
+      // flags) so streaks/analytics work without loading full past
+      // months. Full month lives in its Drive archive file.
+      monthSummaries: {},
       library: {
         media: [],
         playlists: [],
@@ -501,6 +505,7 @@
           if (parsed.settings) state.settings = { ...state.settings, ...parsed.settings };
           if (Array.isArray(parsed.habits) && parsed.habits.length) state.habits = normalizeHabits(parsed.habits);
           if (parsed.days && typeof parsed.days === 'object') state.days = parsed.days;
+          if (parsed.monthSummaries && typeof parsed.monthSummaries === 'object') state.monthSummaries = parsed.monthSummaries;
           if (parsed.library && typeof parsed.library === 'object') {
             state.library = {
               media: parsed.library.media || [],
@@ -541,7 +546,7 @@
           savedAt: new Date().toISOString(),
           reason: reason || 'manual',
           payload: {
-            settings: state.settings, habits: state.habits, days: state.days,
+            settings: state.settings, habits: state.habits, days: state.days, monthSummaries: state.monthSummaries,
             library: state.library, updatedAt: state.updatedAt, settingsUpdatedAt: state.settingsUpdatedAt,
             lastSyncedAt: state.lastSyncedAt, lastCloudUpdatedAt: state.lastCloudUpdatedAt
           }
@@ -721,6 +726,7 @@
           settings: state.settings,
           habits: state.habits,
           days: state.days,
+          monthSummaries: state.monthSummaries,
           library: state.library,
           lastSyncedAt: state.lastSyncedAt,
           lastSyncedAtISO: state.lastSyncedAtISO,
@@ -3981,14 +3987,19 @@
       const ym = state.streakMonth || getTodayStr().slice(0, 7);
       const prevYm = shiftMonthStr(ym, -1);
 
+      // Lightened (archived) months: streaks read the summary index
+      // daily flags instead of full day records.
+      const flagsOf = ds => state.monthSummaries?.[ds.slice(0, 7)]?.summary?.dailyFlags?.[ds];
       const trackers = [
-        { id: 'prayers', name: t('navPrayers'), fn: ds => { const dm = computeDayMetrics(ds); return (!state.days[ds] || (dm.prayersDone === 0 && dm.prayersMissed === 0)) ? 'none' : dm.prayersDone === 5 ? 'complete' : dm.prayersDone > 0 ? 'partial' : 'missed'; } },
-        { id: 'fasting', name: t('navFasting'), fn: ds => { const info = getFastingInfo(ds); if (state.days[ds]?.fasting?.completed) return 'complete'; if (!info.isFastingDay) return 'none'; return ds < getTodayStr() ? 'missed' : 'partial'; } },
-        { id: 'quran', name: t('navQuran'), fn: ds => { const dm = computeDayMetrics(ds); return !state.days[ds] || dm.quranJuzCount === 0 ? 'none' : dm.quranJuzCount >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } },
+        { id: 'prayers', name: t('navPrayers'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f ? 'none' : f.prayersDone === 5 ? 'complete' : f.prayersDone > 0 ? 'partial' : 'missed'; } const dm = computeDayMetrics(ds); return (dm.prayersDone === 0 && dm.prayersMissed === 0) ? 'none' : dm.prayersDone === 5 ? 'complete' : dm.prayersDone > 0 ? 'partial' : 'missed'; } },
+        { id: 'fasting', name: t('navFasting'), fn: ds => { const info = getFastingInfo(ds); if (state.days[ds]?.fasting?.completed || flagsOf(ds)?.fasting) return 'complete'; if (!info.isFastingDay) return 'none'; return ds < getTodayStr() ? 'missed' : 'partial'; } },
+        { id: 'quran', name: t('navQuran'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f || !f.quranJuz ? 'none' : f.quranJuz >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } const dm = computeDayMetrics(ds); return dm.quranJuzCount === 0 ? 'none' : dm.quranJuzCount >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } },
         ...state.habits.map(h => ({
           id: h.id,
           name: state.settings.lang === 'ar' ? (h.ar || h.en) : h.en,
-          fn: ds => !state.days[ds]?.habits?.[h.id] ? 'none' : state.days[ds].habits[h.id].completed ? 'complete' : 'missed'
+          fn: ds => state.days[ds]?.habits?.[h.id]
+            ? (state.days[ds].habits[h.id].completed ? 'complete' : 'missed')
+            : (flagsOf(ds) ? (flagsOf(ds).habits?.[h.id] ? 'complete' : 'missed') : 'none')
         }))
       ];
       const selected = trackers.find(tr => tr.id === state.streakSelectedTracker) || trackers[0];
@@ -4205,6 +4216,19 @@
               <div>
                 <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? `على Drive — ${BACKUP_FOLDER_NAME} (كل الأجهزة)` : `On Drive — ${BACKUP_FOLDER_NAME} (all devices)`}</p>
                 <div id="cloud-backup-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض النسخ السحابية" للتحميل' : 'Tap "Show cloud backups" to load'}</p></div>
+              </div>
+              <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-bold">${isAr ? 'السجلات الشهرية المؤكدة' : 'Confirmed monthly records'}</span>
+                  <input type="month" id="st-archive-month" value="${previousMonthKey()}"
+                    class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold" />
+                  <button onclick="confirmArchiveMonth()" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold">${isAr ? 'تأكيد وأرشفة الشهر' : 'Confirm & archive month'}</button>
+                  <button onclick="loadMonthlyArchives()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض الأرشيفات' : 'Show archives'}</button>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">${isAr
+                  ? 'كل شهر بيبقى سجل مؤكد: ملف واحد على Drive في فولدر Monthly Records فيه أيام الشهر كاملة وملخصها وبصمة تحقق، وهو المرجع للتاريخ والسلاسل. الشهر الحالي خفيف، والشهر اللي فات بيتجاب من ملفه بس لما تفتحه (عرض). بيانات الشهر بتفضل في التطبيق افتراضياً؛ التخفيف اختياري ويدوي بعد أرشيف متحقق منه، وبيفضل ملخص الشهر للسلاسل وتقدر ترجّع الشهر كامل. الأرشيف الشهري عمره ما بيتمسح.'
+                  : 'Each month becomes a confirmed record: one Drive file in the Monthly Records folder with the complete month, its summary and a checksum — the reference for history and streaks. The current month stays light; a past month is fetched from its file only when you open it (View). Month data stays in the app by default; Lighten is optional/manual after a verified archive, keeps the summary for streaks, and restore-month brings it all back. Monthly archives are never deleted.'}</p>
+                <div id="monthly-archive-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض الأرشيفات" للتحميل' : 'Tap "Show archives" to load'}</p></div>
               </div>
             </div>
           </div>
@@ -4491,9 +4515,12 @@
 // guard: a device whose data looks older/emptier than the stored copy
 // cannot overwrite it unless it explicitly sends force:true (manual
 // save after the in-app warning). Before every overwrite the previous
-// payload is filed under the saving device's folder. Old app versions
-// keep working. NOTE: this script now uses DriveApp, so Google will
-// ask you to authorize Drive access when you redeploy it.
+// payload is filed under the saving device's folder. Monthly records:
+// one confirmed archive file per month in the "Monthly Records" folder
+// (hondas-day-YYYY-MM.json, complete month + summary + checksum, never
+// pruned). Old app versions keep working. NOTE: this script now uses
+// DriveApp, so Google will ask you to authorize Drive access when you
+// redeploy it.
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -4502,6 +4529,16 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     if (!ss) {
       return jsonOut({ status: 'error', message: 'Script is not attached to a Sheet. Open your Sheet -> Extensions -> Apps Script.' });
+    }
+    if (body.action === 'monthly-archive') {
+      var ma = writeMonthlyArchive_(body.month, body.archive || {},
+        body.deviceName || 'Unknown device', body.appVersion || '');
+      return jsonOut({ status: 'ok', month: ma.month, fileId: ma.fileId,
+        fileName: ma.fileName, confirmedAt: ma.confirmedAt, existed: ma.existed });
+    }
+    if (body.action === 'monthly-cleanup') {
+      var trashed = cleanupMonthlyBackups_(body.month);
+      return jsonOut({ status: 'ok', month: body.month, trashed: trashed });
     }
     if (body.action === 'backup') {
       var bk = appendBackup_(ss, body.fullState || {}, body.reason || 'auto',
@@ -4570,6 +4607,22 @@ function doGet(e) {
       return jsonOut({ status: 'error', message: 'Script is not attached to a Sheet. Open your Sheet -> Extensions -> Apps Script.' });
     }
     var action = e && e.parameter ? e.parameter.action : '';
+    if (action === 'monthly-archives') {
+      return jsonOut({ status: 'ok', archives: listMonthlyArchives_() });
+    }
+    if (action === 'monthly-archive') {
+      var arch = readMonthlyArchive_(String(e.parameter.month || ''));
+      if (!arch) return jsonOut({ status: 'error', message: 'Monthly archive not found' });
+      if (arch.checksumError) {
+        return jsonOut({ status: 'error', message: 'Checksum mismatch — this monthly archive is corrupted and was NOT restored.' });
+      }
+      return jsonOut({ status: 'ok', month: arch.month, meta: arch.meta, archive: arch.archive });
+    }
+    if (action === 'monthly-cleanup-preview') {
+      var preview = previewMonthlyCleanup_(String(e.parameter.month || ''));
+      return jsonOut({ status: 'ok', month: e.parameter.month,
+        count: preview.count, totalBytes: preview.totalBytes });
+    }
     if (action === 'backups') {
       var listed = listBackups_(ss);
       return jsonOut({ status: 'ok', backups: listed.backups,
@@ -4634,7 +4687,12 @@ function staleSaveReason_(incoming, current) {
   var curMax = maxDayTs_(current.days), incMax = maxDayTs_(incoming.days);
   var curDataTs = tsMs_(current.dataUpdatedAt), incDataTs = tsMs_(incoming.dataUpdatedAt);
   if (incMax && curMax && incMax < curMax && incDataTs <= curDataTs) return 'older-days';
-  if (incDays < curDays && incDataTs <= curDataTs) return 'fewer-days';
+  var lightened = Object.keys((incoming && incoming.monthSummaries) || {})
+    .filter(function(m) { return incoming.monthSummaries[m] &&
+      incoming.monthSummaries[m].lightened; });
+  var curOutsideLightened = Object.keys(current.days)
+    .filter(function(ds) { return lightened.indexOf(ds.slice(0, 7)) < 0; }).length;
+  if (incDays < curDays && incDays < curOutsideLightened && incDataTs <= curDataTs) return 'fewer-days';
   return '';
 }
 
@@ -4916,6 +4974,119 @@ function readBackup_(ss, ts) {
   return null;
 }
 
+// --- Monthly records: one confirmed archive file per month ----------
+// Folder "Monthly Records" at Drive root, file hondas-day-YYYY-MM.json,
+// content { meta, archive }. Archives are NEVER pruned or trashed by
+// any cleanup; re-confirming a month updates its single file.
+var MONTHLY_FOLDER_ = 'Monthly Records';
+function monthlyArchiveFileName_(month) {
+  return 'hondas-day-' + month + '.json';
+}
+function parseMonthlyArchiveFileName_(name) {
+  var m = /^hondas-day-(\d{4}-\d{2})\.json$/.exec(String(name || ''));
+  return m ? m[1] : null;
+}
+function monthlyFolder_() {
+  return getOrCreateFolder_(null, MONTHLY_FOLDER_);
+}
+function findMonthlyArchiveFile_(month) {
+  var it = monthlyFolder_().getFilesByName(monthlyArchiveFileName_(month));
+  return it.hasNext() ? it.next() : null;
+}
+function writeMonthlyArchive_(month, archive, deviceName, appVersion) {
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('Invalid month');
+  var confirmedAt = new Date().toISOString();
+  var archiveJson = JSON.stringify(archive || {});
+  var meta = {
+    type: 'monthly-archive', month: month, confirmedAt: confirmedAt,
+    device: sanitizeDeviceName_(deviceName), appVersion: appVersion || '',
+    dayCount: Object.keys((archive && archive.days) || {}).length,
+    payloadBytes: Utilities.newBlob(archiveJson).getBytes().length,
+    checksum: sha256Hex_(archiveJson)
+  };
+  var content = JSON.stringify({ meta: meta, archive: archive || {} }, null, 2);
+  var existing = findMonthlyArchiveFile_(month);
+  var file;
+  if (existing) {
+    existing.setContent(content);
+    file = existing;
+  } else {
+    file = monthlyFolder_().createFile(
+      monthlyArchiveFileName_(month), content, 'application/json');
+  }
+  return { month: month, fileId: file.getId(),
+    fileName: monthlyArchiveFileName_(month),
+    confirmedAt: confirmedAt, existed: !!existing };
+}
+function listMonthlyArchives_() {
+  var out = [];
+  var it = monthlyFolder_().getFiles();
+  while (it.hasNext()) {
+    var file = it.next();
+    var month = parseMonthlyArchiveFileName_(file.getName());
+    if (!month) continue;
+    var entry = { month: month, fileId: file.getId(),
+      fileName: file.getName(), size: file.getSize() };
+    try {
+      var obj = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+      entry.confirmedAt = obj.meta && obj.meta.confirmedAt;
+      entry.device = obj.meta && obj.meta.device;
+      entry.summary = obj.archive && obj.archive.summary;
+    } catch (err) { /* list the file even if unreadable */ }
+    out.push(entry);
+  }
+  out.sort(function(a, b) { return String(b.month).localeCompare(String(a.month)); });
+  return out;
+}
+function readMonthlyArchive_(month) {
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) return null;
+  var file = findMonthlyArchiveFile_(month);
+  if (!file) return null;
+  var obj = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+  var archive = obj.archive || {};
+  var meta = obj.meta || null;
+  var checksumError = !!(meta && meta.checksum &&
+    sha256Hex_(JSON.stringify(archive)) !== meta.checksum);
+  return { month: month, meta: meta, archive: archive,
+    checksumError: checksumError };
+}
+// Cleanup selection (pure): only that month's intermediate 6-hourly /
+// weekly backup files. Monthly-tier backups, pre-overwrite snapshots,
+// other months and foreign files are never selected; monthly archives
+// live in a different folder and are unreachable here.
+function selectMonthlyCleanup_(files, month) {
+  return (files || []).filter(function(f) {
+    var parsed = f.parsed || parseBackupFileName_(f.name);
+    if (!parsed) return false;
+    if (parsed.tier !== '6hourly' && parsed.tier !== 'weekly') return false;
+    return monthKey_(parsed.date) === month;
+  });
+}
+function allDeviceBackupFiles_() {
+  var out = [];
+  var rootIt = DriveApp.getFoldersByName(BACKUP_ROOT_FOLDER_);
+  if (!rootIt.hasNext()) return out;
+  var folders = rootIt.next().getFolders();
+  while (folders.hasNext()) {
+    out = out.concat(listFolderBackupFiles_(folders.next()));
+  }
+  return out;
+}
+function previewMonthlyCleanup_(month) {
+  var selected = selectMonthlyCleanup_(allDeviceBackupFiles_(), month);
+  var totalBytes = 0;
+  selected.forEach(function(f) { totalBytes += f.size || 0; });
+  return { count: selected.length, totalBytes: totalBytes };
+}
+function cleanupMonthlyBackups_(month) {
+  var selected = selectMonthlyCleanup_(allDeviceBackupFiles_(), month);
+  var trashed = 0;
+  selected.forEach(function(f) {
+    try { f.file.setTrashed(true); trashed++; } catch (err) { /* keep going */ }
+  });
+  return trashed;
+}
+
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }`;
@@ -5013,6 +5184,7 @@ function jsonOut(obj) {
           settings: state.settings,
           habits: state.habits,
           days: state.days,
+          monthSummaries: state.monthSummaries,
           library: state.library,
           dataUpdatedAt: state.updatedAt || '',
           settingsUpdatedAt: state.settingsUpdatedAt || ''
@@ -5178,6 +5350,36 @@ function jsonOut(obj) {
       return merged;
     }
 
+    // Month-summary index merge: newer confirmedAt wins per month;
+    // a lightened flag at the same/newer confirmation sticks, so an
+    // explicitly lightened month is not resurrected by the other device.
+    function mergeMonthSummaries(local, cloud) {
+      const out = {};
+      const months = new Set([...Object.keys(local || {}), ...Object.keys(cloud || {})]);
+      months.forEach(month => {
+        const l = local?.[month], c = cloud?.[month];
+        if (!l || !c) { out[month] = l || c; return; }
+        const winner = tsMs(c.confirmedAt) > tsMs(l.confirmedAt) ? c : l;
+        const loser = winner === c ? l : c;
+        out[month] = { ...winner };
+        if (loser.lightened && tsMs(loser.confirmedAt) >= tsMs(winner.confirmedAt)) {
+          out[month].lightened = true;
+        }
+      });
+      return out;
+    }
+    // Drop full day records of lightened months (archive file holds
+    // them; summary index stays). Days edited after confirmation stay.
+    function applyLightenedMonths(days, summaries) {
+      const out = { ...(days || {}) };
+      Object.keys(out).forEach(ds => {
+        const entry = summaries?.[ds.slice(0, 7)];
+        if (entry?.lightened && tsMs(out[ds]?.updatedAt) <= tsMs(entry.confirmedAt)) {
+          delete out[ds];
+        }
+      });
+      return out;
+    }
     function mergeFullState(cloudState, preferCloudLegacy, cloudSettingsUpdatedAt) {
       const unionById = (a, b) => {
         const map = new Map();
@@ -5220,11 +5422,13 @@ function jsonOut(obj) {
           if (state.settings[k] === undefined) settings[k] = cloudState.settings[k];
         });
       }
+      const monthSummaries = mergeMonthSummaries(state.monthSummaries, cloudState.monthSummaries);
       return {
         settings,
         settingsUpdatedAt: [state.settingsUpdatedAt, cloudSettingsUpdatedAt].filter(Boolean).sort().pop() || '',
         habits: unionById(state.habits, cloudState.habits),
-        days,
+        days: applyLightenedMonths(days, monthSummaries),
+        monthSummaries,
         library: {
           media: unionById(state.library.media, cloudState.library?.media),
           playlists: unionById(state.library.playlists, cloudState.library?.playlists),
@@ -5239,6 +5443,13 @@ function jsonOut(obj) {
     function hasGenuinelyNewerLocal(cloudState, cloudDataUpdatedAt, cloudSettingsUpdatedAt) {
       const cloudDataTs = tsMs(cloudDataUpdatedAt);
       if (tsMs(state.settingsUpdatedAt) > tsMs(cloudSettingsUpdatedAt)) return true;
+      // A locally lightened month the cloud still carries in full is a
+      // genuine newer change that must push back (else it resurrects).
+      for (const month of Object.keys(state.monthSummaries || {})) {
+        const entry = state.monthSummaries[month];
+        if (entry?.lightened && tsMs(entry.confirmedAt) > cloudDataTs &&
+            Object.keys(cloudState.days || {}).some(ds => ds.slice(0, 7) === month)) return true;
+      }
       for (const ds of Object.keys(state.days || {})) {
         const lDay = state.days[ds];
         const lTs = tsMs(lDay?.updatedAt);
@@ -5283,7 +5494,10 @@ function jsonOut(obj) {
           settings: preserveDeviceSettings(fullState.settings || {}),
           settingsUpdatedAt: cloudSettingsUpdatedAt || state.settingsUpdatedAt || '',
           habits: fullState.habits || [],
-          days: JSON.parse(JSON.stringify(fullState.days || {})),
+          days: applyLightenedMonths(
+            JSON.parse(JSON.stringify(fullState.days || {})),
+            mergeMonthSummaries(state.monthSummaries, fullState.monthSummaries)),
+          monthSummaries: mergeMonthSummaries(state.monthSummaries, fullState.monthSummaries),
           library: {
             media: fullState.library?.media || [],
             playlists: fullState.library?.playlists || [],
@@ -5298,6 +5512,7 @@ function jsonOut(obj) {
       state.settingsUpdatedAt = merged.settingsUpdatedAt || state.settingsUpdatedAt || '';
       if (Array.isArray(merged.habits)) state.habits = normalizeHabits(merged.habits);
       state.days = merged.days;
+      state.monthSummaries = merged.monthSummaries || state.monthSummaries || {};
       state.library = merged.library;
       // Regenerate auto work/sleep timeline blocks from merged records.
       Object.keys(state.days).forEach(ds => {
@@ -5487,6 +5702,7 @@ function jsonOut(obj) {
     function currentBackupPayload() {
       return {
         settings: state.settings, habits: state.habits, days: state.days,
+        monthSummaries: state.monthSummaries,
         library: state.library, dataUpdatedAt: state.updatedAt || '',
         settingsUpdatedAt: state.settingsUpdatedAt || ''
       };
@@ -5511,7 +5727,11 @@ function jsonOut(obj) {
       const curMax = maxDayTs(current.days), incMax = maxDayTs(incoming.days);
       const curDataTs = tsMs(current.dataUpdatedAt), incDataTs = tsMs(incoming.dataUpdatedAt);
       if (incMax && curMax && incMax < curMax && incDataTs <= curDataTs) return 'older-days';
-      if (incDays < curDays && incDataTs <= curDataTs) return 'fewer-days';
+      const lightened = Object.keys(incoming?.monthSummaries || {})
+        .filter(m => incoming.monthSummaries[m]?.lightened);
+      const curOutsideLightened = Object.keys(current.days)
+        .filter(ds => !lightened.includes(ds.slice(0, 7))).length;
+      if (incDays < curDays && incDays < curOutsideLightened && incDataTs <= curDataTs) return 'fewer-days';
       return '';
     }
     let backupInFlight = false;
@@ -5657,6 +5877,434 @@ function jsonOut(obj) {
       } catch (err) {
         showToast((isAr ? 'فشل استعادة النسخة السحابية: ' : 'Cloud backup restore failed: ') + err.message, 'error');
       }
+    };
+
+    // --- Monthly records: one confirmed archive file per month -------
+    // At month end he confirms the month; the script writes ONE file
+    //   Monthly Records/hondas-day-YYYY-MM.json
+    // with every day record of that month complete + summary stats +
+    // checksum + confirmedAt + device. That file is the reference for
+    // past-month history/streaks/analytics. Day data stays in state
+    // (never deleted); a new month is just new day keys.
+    const MONTHLY_ARCHIVE_KEY = 'myday_monthly_archives_v1';
+    function monthKeyOf(dateStr) { return String(dateStr || '').slice(0, 7); }
+    function previousMonthKey(todayStr) {
+      const [y, m] = String(todayStr || getTodayStr()).slice(0, 7).split('-').map(Number);
+      const d = new Date(y, m - 2, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function daysInMonth(monthKey) {
+      const [y, m] = String(monthKey).split('-').map(Number);
+      return new Date(y, m, 0).getDate();
+    }
+    function monthLabel(monthKey, isAr) {
+      const [y, m] = String(monthKey).split('-').map(Number);
+      try {
+        return new Date(y, m - 1, 1).toLocaleDateString(isAr ? 'ar-EG' : 'en-GB',
+          { month: 'long', year: 'numeric' });
+      } catch (e) { return monthKey; }
+    }
+    // Pure: extract one month complete + summary (streak-relevant
+    // per-day flags included so streaks can be recomputed from the file).
+    function buildMonthlyArchive(monthKey, days, habits) {
+      const monthDays = {};
+      Object.keys(days || {}).filter(ds => monthKeyOf(ds) === monthKey).sort()
+        .forEach(ds => { monthDays[ds] = JSON.parse(JSON.stringify(days[ds])); });
+      const present = Object.keys(monthDays);
+      const totalDays = daysInMonth(monthKey);
+      const missingDates = [];
+      for (let d = 1; d <= totalDays; d++) {
+        const ds = `${monthKey}-${String(d).padStart(2, '0')}`;
+        if (!monthDays[ds]) missingDates.push(ds);
+      }
+      const prayerIds = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+      const prayers = { completed: 0, onTime: 0, delayed: 0, missed: 0, possible: present.length * 5, byPrayer: {} };
+      prayerIds.forEach(id => { prayers.byPrayer[id] = { completed: 0, onTime: 0, delayed: 0, missed: 0 }; });
+      let fastingCompleted = 0, fastingPlanned = 0, quranJuz = 0, quranRubs = 0;
+      let habitsCompleted = 0, hourlyLogs = 0, workDays = 0, sleepNights = 0;
+      const dailyFlags = {};
+      present.forEach(ds => {
+        const day = monthDays[ds] || {};
+        let pDone = 0;
+        prayerIds.forEach(id => {
+          const st = day.prayers?.[id]?.status;
+          if (st === 'on_time') { prayers.completed++; prayers.onTime++; prayers.byPrayer[id].completed++; prayers.byPrayer[id].onTime++; pDone++; }
+          else if (st === 'delayed') { prayers.completed++; prayers.delayed++; prayers.byPrayer[id].completed++; prayers.byPrayer[id].delayed++; pDone++; }
+          else if (st === 'missed') { prayers.missed++; prayers.byPrayer[id].missed++; }
+        });
+        if (day.fasting?.completed) fastingCompleted++;
+        if (day.fasting?.planned) fastingPlanned++;
+        const rubs = (day.quran?.sessions || []).reduce((sum, x) => sum + (Number(x.rubs) || 0), 0);
+        quranRubs += rubs;
+        const juz = Math.max((day.quran?.completedJuz || []).length, rubs / 8);
+        quranJuz += juz;
+        const hDone = Object.values(day.habits || {}).filter(h => h?.completed).length;
+        habitsCompleted += hDone;
+        hourlyLogs += (day.hourlyLogs || []).length;
+        if (day.work?.isWorkingDay === true) workDays++;
+        if (day.sleep?.bedtime && day.sleep?.wakeTime) sleepNights++;
+        dailyFlags[ds] = {
+          prayersDone: pDone, habitsDone: hDone,
+          habits: Object.fromEntries(Object.entries(day.habits || {})
+            .filter(([, h]) => h?.completed).map(([id]) => [id, true])),
+          fasting: !!day.fasting?.completed, quranJuz: +juz.toFixed(2)
+        };
+      });
+      return {
+        month: monthKey,
+        summary: {
+          daysPresent: present.length, daysInMonth: totalDays,
+          daysMissing: missingDates.length, missingDates,
+          prayers: { ...prayers, completionPct: prayers.possible
+            ? Math.round((prayers.completed / prayers.possible) * 100) : 0 },
+          fastingDays: fastingCompleted, fastingPlanned,
+          quranJuz: +quranJuz.toFixed(2), quranRubs,
+          habitsCompleted, hourlyLogs, workDays, sleepNights,
+          dailyFlags
+        },
+        days: monthDays,
+        habits: JSON.parse(JSON.stringify(habits || []))
+      };
+    }
+    function readMonthlyArchiveLocal() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(MONTHLY_ARCHIVE_KEY) || '{}');
+        return { confirmed: raw.confirmed || [], dismissed: raw.dismissed || [] };
+      } catch (e) { return { confirmed: [], dismissed: [] }; }
+    }
+    function markMonthlyArchiveLocal(monthKey, field) {
+      try {
+        const rec = readMonthlyArchiveLocal();
+        if (!rec[field].includes(monthKey)) rec[field].push(monthKey);
+        localStorage.setItem(MONTHLY_ARCHIVE_KEY, JSON.stringify(rec));
+      } catch (e) {}
+    }
+    async function archiveMonthOnDrive(monthKey) {
+      const url = state.settings.googleScriptUrl;
+      const archive = buildMonthlyArchive(monthKey, state.days, state.habits);
+      const res = await fetch(url, {
+        method: 'POST', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'monthly-archive', month: monthKey,
+          deviceName: getDeviceName(), appVersion: APP_VERSION, archive
+        })
+      });
+      const json = JSON.parse(await res.text());
+      if (json.status !== 'ok') throw new Error(json.message || 'monthly archive failed');
+      markMonthlyArchiveLocal(monthKey, 'confirmed');
+      const prevLightened = !!state.monthSummaries?.[monthKey]?.lightened;
+      state.monthSummaries[monthKey] = makeMonthSummaryEntry(archive, {
+        month: monthKey, confirmedAt: json.confirmedAt, device: getDeviceName()
+      });
+      state.monthSummaries[monthKey].lightened = prevLightened;
+      saveState(false);
+      return { archive, json };
+    }
+    async function offerMonthlyCleanup(monthKey) {
+      const isAr = state.settings.lang === 'ar';
+      const url = state.settings.googleScriptUrl;
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}action=monthly-cleanup-preview&month=${monthKey}&t=${Date.now()}`,
+          { method: 'GET', redirect: 'follow' });
+        const json = JSON.parse(await res.text());
+        if (json.status !== 'ok' || !json.count) return;
+        const ok = window.confirm(isAr
+          ? `الأرشيف الشهري اتحفظ. تنضيف اختياري: نقل ${json.count} نسخة وسيطة (6 ساعات/أسبوعية) من شهر ${monthKey} لسلة مهملات Drive؟ الأرشيف الشهري والنسخ الشهرية مش هيتلمسوا.`
+          : `Monthly archive saved. Optional cleanup: move ${json.count} intermediate (6-hourly/weekly) backups from ${monthKey} to Drive trash? The monthly archive and monthly backups are never touched.`);
+        if (!ok) return;
+        const res2 = await fetch(url, {
+          method: 'POST', redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'monthly-cleanup', month: monthKey })
+        });
+        const json2 = JSON.parse(await res2.text());
+        if (json2.status !== 'ok') throw new Error(json2.message || 'cleanup failed');
+        showToast(isAr ? `تم نقل ${json2.trashed} نسخة وسيطة للمهملات ✓` : `Moved ${json2.trashed} intermediate backups to trash ✓`);
+      } catch (e) { /* cleanup is optional; archive already saved */ }
+    }
+    // Lightweight index entry kept in state (and synced): enough for
+    // streaks/analytics totals without the full month loaded.
+    function makeMonthSummaryEntry(archive, meta) {
+      const sum = archive?.summary || {};
+      return {
+        month: archive?.month || meta?.month || '',
+        confirmedAt: meta?.confirmedAt || new Date().toISOString(),
+        device: meta?.device || getDeviceName(),
+        archiveFile: `hondas-day-${archive?.month || meta?.month || ''}.json`,
+        lightened: false,
+        summary: {
+          daysPresent: sum.daysPresent || 0, daysInMonth: sum.daysInMonth || 0,
+          prayersCompleted: sum.prayers?.completed || 0,
+          prayersPossible: sum.prayers?.possible || 0,
+          prayersPct: sum.prayers?.completionPct || 0,
+          fastingDays: sum.fastingDays || 0, quranJuz: sum.quranJuz || 0,
+          habitsCompleted: sum.habitsCompleted || 0,
+          hourlyLogs: sum.hourlyLogs || 0, workDays: sum.workDays || 0,
+          dailyFlags: sum.dailyFlags || {}
+        }
+      };
+    }
+    function monthSummaryTotals(summaries) {
+      const totals = { months: 0, daysPresent: 0, prayersCompleted: 0,
+        prayersPossible: 0, fastingDays: 0, quranJuz: 0, habitsCompleted: 0 };
+      Object.values(summaries || {}).forEach(entry => {
+        const sum = entry?.summary || {};
+        totals.months++;
+        totals.daysPresent += sum.daysPresent || 0;
+        totals.prayersCompleted += sum.prayersCompleted || 0;
+        totals.prayersPossible += sum.prayersPossible || 0;
+        totals.fastingDays += sum.fastingDays || 0;
+        totals.quranJuz += sum.quranJuz || 0;
+        totals.habitsCompleted += sum.habitsCompleted || 0;
+      });
+      totals.quranJuz = +totals.quranJuz.toFixed(2);
+      return totals;
+    }
+    // Optional, manual, default-off: after a VERIFIED archive exists on
+    // Drive, remove that month's full day records from active state.
+    // Summary index stays; restore-month brings the days back. Never
+    // automatic, never without the checksum-verified archive fetch.
+    function lightenMonth(month) {
+      const entry = state.monthSummaries?.[month];
+      if (!entry) return 0;
+      let removed = 0;
+      Object.keys(state.days || {}).forEach(ds => {
+        if (ds.slice(0, 7) === month &&
+            tsMs(state.days[ds]?.updatedAt) <= tsMs(entry.confirmedAt)) {
+          delete state.days[ds];
+          removed++;
+        }
+      });
+      entry.lightened = true;
+      return removed;
+    }
+    window.lightenArchivedMonth = async function(month) {
+      const isAr = state.settings.lang === 'ar';
+      try {
+        // Verify the archive really exists and is intact first.
+        const json = await fetchMonthlyArchive(month);
+        const label = monthLabel(month, isAr);
+        const dayCount = Object.keys(state.days || {})
+          .filter(ds => ds.slice(0, 7) === month).length;
+        if (!dayCount) {
+          showToast(isAr ? 'الشهر ده مخفف أصلاً' : 'That month is already lightened', 'info');
+          return;
+        }
+        if (!window.confirm(isAr
+          ? `تخفيف ${label}؟ الأرشيف متحقق منه على Drive. هيتشال ${dayCount} يوم كامل من البيانات النشطة ويتفضل ملخص الشهر للسلاسل، وتقدر ترجّع الشهر كامل في أي وقت من الأرشيف.`
+          : `Lighten ${label}? The Drive archive is verified. ${dayCount} full day records leave active state; the month summary stays for streaks, and restore-month brings everything back anytime.`)) return;
+        snapshotLocalBackup('before-lighten-month');
+        createLocalDatedBackup('before-lighten-month');
+        if (!state.monthSummaries[month]) {
+          state.monthSummaries[month] = makeMonthSummaryEntry(json.archive, json.meta);
+        }
+        const removed = lightenMonth(month);
+        state.updatedAt = new Date().toISOString();
+        state.syncDirty = true;
+        saveState(false);
+        refreshDiffSnapshot();
+        renderCurrentView();
+        schedulePushBack();
+        showToast(isAr ? `تم تخفيف ${label}: اتشال ${removed} يوم، الملخص موجود ✓`
+          : `Lightened ${label}: ${removed} days removed, summary kept ✓`);
+        if (state.currentView === 'settings') loadMonthlyArchives();
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+    // Archive viewer: fetch the single month file on demand only.
+    window.viewMonthlyArchive = async function(month) {
+      const isAr = state.settings.lang === 'ar';
+      try {
+        const json = await fetchMonthlyArchive(month);
+        const sum = json.archive.summary || {};
+        const flags = sum.dailyFlags || {};
+        const rows = Object.keys(flags).sort().map(ds => `
+          <tr class="border-b border-slate-100 dark:border-slate-800">
+            <td class="py-1 pe-2 font-mono">${ds}</td>
+            <td class="py-1 pe-2">${flags[ds].prayersDone}/5</td>
+            <td class="py-1 pe-2">${flags[ds].habitsDone}</td>
+            <td class="py-1 pe-2">${flags[ds].fasting ? '✓' : '—'}</td>
+            <td class="py-1">${flags[ds].quranJuz}</td>
+          </tr>`).join('');
+        openModal(monthLabel(month, isAr), `
+          <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+            <p>${isAr ? 'أيام' : 'Days'} ${sum.daysPresent}/${sum.daysInMonth} ·
+              ${isAr ? 'صلوات' : 'Prayers'} ${sum.prayers?.completed}/${sum.prayers?.possible} (${sum.prayers?.completionPct}%) ·
+              ${isAr ? 'صيام' : 'Fasting'} ${sum.fastingDays} ·
+              ${isAr ? 'قرآن' : 'Quran'} ${sum.quranJuz} ${isAr ? 'جزء' : 'juz'} ·
+              ${isAr ? 'عادات' : 'Habits'} ${sum.habitsCompleted}</p>
+            <div class="max-h-80 overflow-y-auto">
+              <table class="w-full text-start">
+                <thead><tr class="text-slate-400">
+                  <th class="py-1 pe-2 text-start">${isAr ? 'اليوم' : 'Day'}</th>
+                  <th class="py-1 pe-2 text-start">${isAr ? 'صلوات' : 'Prayers'}</th>
+                  <th class="py-1 pe-2 text-start">${isAr ? 'عادات' : 'Habits'}</th>
+                  <th class="py-1 pe-2 text-start">${isAr ? 'صيام' : 'Fasting'}</th>
+                  <th class="py-1 text-start">${isAr ? 'قرآن' : 'Quran'}</th>
+                </tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" onclick="downloadMonthlyArchive('${month}')" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">${isAr ? 'تنزيل الملف' : 'Download file'}</button>
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-violet-600 text-white font-bold">${isAr ? 'إغلاق' : 'Close'}</button>
+            </div>
+          </div>`);
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+
+    window.confirmArchiveMonth = async function(monthKey) {
+      readLiveSettingsInputs();
+      const isAr = state.settings.lang === 'ar';
+      const month = monthKey || document.getElementById('st-archive-month')?.value || previousMonthKey();
+      if (!/^\d{4}-\d{2}$/.test(month)) return;
+      if (!validateScriptUrl(state.settings.googleScriptUrl).ok) {
+        showToast(isAr ? 'أضف رابط المزامنة أولاً' : 'Add the sync URL first', 'error');
+        return;
+      }
+      const preview = buildMonthlyArchive(month, state.days, state.habits);
+      const label = monthLabel(month, isAr);
+      const ok = window.confirm(isAr
+        ? `تأكيد وأرشفة ${label}؟ هيتحفظ ملف واحد على Drive فيه ${preview.summary.daysPresent} يوم (ناقص ${preview.summary.daysMissing})، صلوات ${preview.summary.prayers.completed}/${preview.summary.prayers.possible}، صيام ${preview.summary.fastingDays}، قرآن ${preview.summary.quranJuz} جزء. بيانات الشهر هتفضل في التطبيق زي ما هي.`
+        : `Confirm & archive ${label}? One Drive file will hold ${preview.summary.daysPresent} days (${preview.summary.daysMissing} missing), prayers ${preview.summary.prayers.completed}/${preview.summary.prayers.possible}, fasting ${preview.summary.fastingDays}, Quran ${preview.summary.quranJuz} juz. The month's data stays in the app.`);
+      if (!ok) return;
+      try {
+        const { json } = await archiveMonthOnDrive(month);
+        showToast(isAr
+          ? `تم أرشفة ${label} ✓ — Monthly Records/${json.fileName}`
+          : `Archived ${label} ✓ — Monthly Records/${json.fileName}`);
+        await offerMonthlyCleanup(month);
+        if (state.currentView === 'settings') { renderCurrentView(); loadMonthlyArchives(); }
+      } catch (err) {
+        showToast((isAr ? 'فشل الأرشفة الشهرية: ' : 'Monthly archive failed: ') + err.message, 'error');
+      }
+    };
+    window.loadMonthlyArchives = async function() {
+      readLiveSettingsInputs();
+      const url = state.settings.googleScriptUrl;
+      const isAr = state.settings.lang === 'ar';
+      const box = document.getElementById('monthly-archive-list');
+      if (!box) return;
+      if (!validateScriptUrl(url).ok) {
+        box.innerHTML = `<p class="text-[11px] text-rose-500">${isAr ? 'أضف رابط المزامنة أولاً' : 'Add the sync URL first'}</p>`;
+        return;
+      }
+      box.innerHTML = `<p class="text-[11px] text-slate-400">${isAr ? 'جاري التحميل...' : 'Loading...'}</p>`;
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}action=monthly-archives&t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+        const json = JSON.parse(await res.text());
+        if (json.status !== 'ok' || !Array.isArray(json.archives)) throw new Error(json.message || 'monthly archives unavailable — redeploy the updated Apps Script');
+        json.archives.forEach(a => markMonthlyArchiveLocal(a.month, 'confirmed'));
+        if (!json.archives.length) {
+          box.innerHTML = `<p class="text-[11px] text-slate-400">${isAr ? 'لا توجد أرشيفات شهرية بعد' : 'No monthly archives yet'}</p>`;
+          return;
+        }
+        box.innerHTML = json.archives.map(a => `
+          <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+            <span class="text-[11px] font-semibold">${escapeHtml(monthLabel(a.month, isAr))}
+              <span class="text-slate-400">${a.summary ? `${a.summary.daysPresent}/${a.summary.daysInMonth} ${isAr ? 'يوم' : 'days'} · ${isAr ? 'صلوات' : 'prayers'} ${a.summary.prayers?.completionPct ?? ''}% · ${isAr ? 'صيام' : 'fasting'} ${a.summary.fastingDays} · ${isAr ? 'قرآن' : 'Quran'} ${a.summary.quranJuz} ${isAr ? 'جزء' : 'juz'} · ` : ''}${formatBytes(a.size)}${a.confirmedAt ? ' · ' + new Date(a.confirmedAt).toLocaleDateString() : ''}${a.device ? ' · ' + escapeHtml(a.device) : ''}</span>
+            </span>
+            <span class="flex gap-1.5">
+              <button onclick="viewMonthlyArchive('${escapeHtml(a.month)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض' : 'View'}</button>
+              <button onclick="downloadMonthlyArchive('${escapeHtml(a.month)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'تنزيل' : 'Download'}</button>
+              <button onclick="lightenArchivedMonth('${escapeHtml(a.month)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'تخفيف' : 'Lighten'}</button>
+              <button onclick="restoreMonthlyArchive('${escapeHtml(a.month)}')" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة الشهر' : 'Restore month'}</button>
+              <button onclick="cleanupMonthlyBackups('${escapeHtml(a.month)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'تنضيف الوسيطة' : 'Clean intermediates'}</button>
+            </span>
+          </div>`).join('');
+      } catch (err) {
+        box.innerHTML = `<p class="text-[11px] text-rose-500">${escapeHtml(err.message || String(err))}</p>`;
+      }
+    };
+    async function fetchMonthlyArchive(month) {
+      const url = state.settings.googleScriptUrl;
+      const sep = url.includes('?') ? '&' : '?';
+      const res = await fetch(`${url}${sep}action=monthly-archive&month=${encodeURIComponent(month)}&t=${Date.now()}`,
+        { method: 'GET', redirect: 'follow' });
+      const json = JSON.parse(await res.text());
+      if (json.status !== 'ok' || !json.archive) throw new Error(json.message || 'archive not found');
+      if (!(await verifyBackupChecksum(json.archive, json.meta))) {
+        throw new Error(state.settings.lang === 'ar'
+          ? 'بصمة التحقق غير مطابقة — ملف الأرشيف تالف ولم يتم استخدامه.'
+          : 'Checksum mismatch — this archive file is corrupted and was NOT used.');
+      }
+      return json;
+    }
+    window.downloadMonthlyArchive = async function(month) {
+      try {
+        const json = await fetchMonthlyArchive(month);
+        const blob = new Blob([JSON.stringify({ meta: json.meta, archive: json.archive }, null, 2)],
+          { type: 'application/json;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `hondas-day-${month}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+    // Merge an archived month back into state (archive is the reference
+    // for that month, so its days win; snapshot taken by caller first).
+    function applyMonthlyArchive(archive, confirmedAt) {
+      const stamp = confirmedAt || new Date().toISOString();
+      Object.keys(archive?.days || {}).forEach(ds => {
+        const archDay = JSON.parse(JSON.stringify(archive.days[ds]));
+        archDay.updatedAt = stamp;
+        state.days[ds] = state.days[ds]
+          ? mergeDayRecords(state.days[ds], archDay, true)
+          : archDay;
+      });
+    }
+    window.restoreMonthlyArchive = async function(month) {
+      const isAr = state.settings.lang === 'ar';
+      try {
+        const json = await fetchMonthlyArchive(month);
+        const label = monthLabel(month, isAr);
+        if (!window.confirm(isAr
+          ? `استعادة شهر ${label} من الأرشيف؟ أيام الشهر هتندمج في بياناتك الحالية (الأرشيف هو المرجع)، وهيتحفظ نسخة من الحالي أولاً.`
+          : `Restore ${label} from its archive? That month's days merge back into your data (archive wins for that month); current data is snapshotted first.`)) return;
+        snapshotLocalBackup('before-monthly-restore');
+        createLocalDatedBackup('before-monthly-restore');
+        applyMonthlyArchive(json.archive, json.meta?.confirmedAt);
+        state.monthSummaries[month] = makeMonthSummaryEntry(json.archive, json.meta);
+        state.monthSummaries[month].lightened = false;
+        state.updatedAt = new Date().toISOString();
+        state.syncDirty = true;
+        saveState(false);
+        refreshDiffSnapshot();
+        renderCurrentView();
+        schedulePushBack();
+        showToast(isAr ? `تمت استعادة ${label} ✓` : `Restored ${label} ✓`);
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+    window.cleanupMonthlyBackups = async function(month) { await offerMonthlyCleanup(month); };
+    // Month-start prompt: previous month has data but no confirmed archive.
+    function maybePromptMonthlyArchive() {
+      try {
+        if (!validateScriptUrl(state.settings.googleScriptUrl).ok || !navigator.onLine) return;
+        const month = previousMonthKey();
+        const rec = readMonthlyArchiveLocal();
+        if (rec.confirmed.includes(month) || rec.dismissed.includes(month)) return;
+        const hasData = Object.keys(state.days || {}).some(ds => monthKeyOf(ds) === month);
+        if (!hasData) return;
+        const isAr = state.settings.lang === 'ar';
+        const label = monthLabel(month, isAr);
+        openModal(isAr ? 'السجل الشهري' : 'Monthly record', `
+          <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+            <p>${isAr
+              ? `شهر ${label} خلص. تأكيد وأرشفة الشهر هيحفظ ملف واحد على Drive فيه الشهر كامل بملخصه، ويبقى هو المرجع للتاريخ والسلاسل. بياناتك في التطبيق هتفضل زي ما هي.`
+              : `${label} is over. Confirm & archive saves one Drive file with the complete month + summary as the reference for history and streaks. Your in-app data stays untouched.`}</p>
+            <div class="flex justify-end gap-2">
+              <button type="button" onclick="dismissMonthlyArchivePrompt('${month}')" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">${isAr ? 'بعدين' : 'Later'}</button>
+              <button type="button" onclick="closeModal(); confirmArchiveMonth('${month}')" class="px-4 py-2 rounded-xl bg-violet-600 text-white font-bold">${isAr ? `تأكيد وأرشفة ${label}` : `Confirm & archive ${label}`}</button>
+            </div>
+          </div>`);
+      } catch (e) {}
+    }
+    window.dismissMonthlyArchivePrompt = function(month) {
+      markMonthlyArchiveLocal(month, 'dismissed');
+      closeModal();
     };
 
     window.testDriveConnection = async function() {
@@ -6602,6 +7250,8 @@ function jsonOut(obj) {
       // Dated backup if the last one is older than 6 hours (delayed so
       // the startup pull-merge lands first).
       setTimeout(() => maybeAutoBackup(), 8000);
+      // Month-start prompt to confirm & archive the previous month.
+      setTimeout(() => maybePromptMonthlyArchive(), 12000);
     });
   </script>
 

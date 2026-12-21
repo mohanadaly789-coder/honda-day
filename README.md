@@ -56,6 +56,28 @@ compatible. The script now uses DriveApp, so Google will ask for
 sheet-only (sync itself never breaks either way). The backup folders
 appear automatically after the first backup.
 
+**Monthly records:** each month becomes a confirmed archive — at month
+start the app prompts (or Settings → Confirmed monthly records) to
+"Confirm & archive" the finished month, writing ONE file
+`Monthly Records/hondas-day-YYYY-MM.json` on Drive with every day record
+of that month complete (prayers with times, hourly logs, habits,
+fasting, Quran, sleep, work, reflection), summary stats (days
+present/missing, prayer completion, fasting days, Quran juz, per-day
+streak flags), a SHA-256 checksum, `confirmedAt` and device. Archives
+are never pruned or deleted; re-confirming updates the single file.
+Architecture: the app loads the current month light; a past month is
+fetched from its single archive file only when opened (View/Download/
+Restore month in Settings). A lightweight month-summary index
+(`state.monthSummaries`, synced) keeps streaks/analytics totals working
+without full past months loaded. Day data is **not** deleted by
+default; optional manual **Lighten** (only after a checksum-verified
+archive fetch + explicit confirm) removes that month's full day records
+from active state, keeping the summary index — restore-month merges
+them back, and merge/guard logic prevents other devices resurrecting a
+lightened month. After confirming, optional manual cleanup trashes that
+month's intermediate 6-hourly/weekly backups (monthly archives and
+monthly-tier backups are never touched).
+
 ## Prayer times & Hijri date (online + offline)
 
 Prayer times and the Hijri date are fetched online from the Aladhan API

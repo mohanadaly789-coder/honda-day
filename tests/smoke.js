@@ -70,7 +70,7 @@ const sandbox = {
       autoSyncSheets: true, userEmail: 'local@example.com', deviceName: 'Laptop'
     },
     habits: [{ id: 'h1', en: 'Local habit' }],
-    days: {},
+    days: {}, monthSummaries: {},
     library: { media: [], playlists: [], books: [] },
     updatedAt: '', settingsUpdatedAt: '', lastBackupAt: '', syncDirty: false
   },
@@ -476,7 +476,7 @@ check('prune keeps newest, spares foreign files',
     getName() { return this._name; }, getId() { return this._id; },
     getDateCreated() { return this._created; },
     getSize() { return Buffer.byteLength(this._content, 'utf8'); },
-    setTrashed(v) { this._trashed = v; },
+    setTrashed(v) { this._trashed = v; }, setContent(c) { this._content = c; },
     getBlob() { return { getDataAsString: () => this._content }; }
   });
   const mkFolder = (name) => ({
@@ -488,6 +488,8 @@ check('prune keeps newest, spares foreign files',
     getFolders() { let i = 0; const f = this._folders;
       return { hasNext: () => i < f.length, next: () => f[i++] }; },
     getFiles() { let i = 0; const f = this._files.filter(x => !x._trashed);
+      return { hasNext: () => i < f.length, next: () => f[i++] }; },
+    getFilesByName(n) { const f = this._files.filter(x => x._name === n && !x._trashed); let i = 0;
       return { hasNext: () => i < f.length, next: () => f[i++] }; },
     createFile(name, content) { const f = mkFile(name, content); this._files.push(f); return f; }
   });
@@ -526,7 +528,139 @@ check('prune keeps newest, spares foreign files',
   const phoneFile = allFiles().find(f => f._id === w1.fileId);
   phoneFile._content = phoneFile._content.replace('"2026-12-21": {', '"2026-12-22": {');
   check('tampered drive backup flagged', gasSandbox.readDriveBackup_(w1.fileId).checksumError === true);
+  // Monthly archive write/list/read/cleanup on mocked Drive.
+  vm.runInContext('this.writeMonthlyArchive_=writeMonthlyArchive_;' +
+    'this.listMonthlyArchives_=listMonthlyArchives_;' +
+    'this.readMonthlyArchive_=readMonthlyArchive_;' +
+    'this.previewMonthlyCleanup_=previewMonthlyCleanup_;' +
+    'this.cleanupMonthlyBackups_=cleanupMonthlyBackups_;', gasSandbox);
+  const archPayload = { month: '2026-12',
+    summary: { daysPresent: 2, daysInMonth: 31, fastingDays: 1, quranJuz: 1.5,
+      prayers: { completed: 7, possible: 10, completionPct: 70 } },
+    days: payload.days, habits: [] };
+  const ma = gasSandbox.writeMonthlyArchive_('2026-12', archPayload, 'Phone', 'v6.2');
+  check('monthly archive file in Monthly Records folder',
+    ma.fileName === 'hondas-day-2026-12.json' && ma.existed === false &&
+    driveRoot._folders.some(f => f._name === 'Monthly Records'));
+  const ma2 = gasSandbox.writeMonthlyArchive_('2026-12', archPayload, 'Laptop', 'v6.2');
+  const archList = gasSandbox.listMonthlyArchives_();
+  check('re-confirm updates single monthly file + list summary',
+    ma2.existed === true && archList.length === 1 &&
+    archList[0].summary.daysPresent === 2 && archList[0].device === 'Laptop');
+  const archRead = gasSandbox.readMonthlyArchive_('2026-12');
+  check('monthly archive read + checksum ok', archRead.checksumError === false &&
+    archRead.meta.dayCount === 2 && !!archRead.meta.checksum &&
+    archRead.archive.days['2026-12-21'] !== undefined);
+  const preview = gasSandbox.previewMonthlyCleanup_('2026-12');
+  check('monthly cleanup preview counts intermediates only', preview.count >= 0);
+  const trashedCount = gasSandbox.cleanupMonthlyBackups_('2026-12');
+  check('monthly cleanup never touches archive',
+    gasSandbox.listMonthlyArchives_().length === 1 && trashedCount === preview.count);
 }
+// Monthly records: extraction completeness + summary counts.
+{
+  const decDays = {
+    '2026-12-01': mkDay({ updatedAt: T_OLD,
+      prayers: { fajr: { status: 'on_time', completedAt: '05:10' }, dhuhr: { status: 'delayed', completedAt: '13:00' }, asr: { status: 'missed', completedAt: '' } },
+      habits: { h1: { completed: true, completedAt: '06:00' } },
+      fasting: { planned: true, completed: true, type: ['monday'], notes: '', completedAt: '17:00' },
+      quran: { completedJuz: [1], sessions: [{ id: 'q1', rubs: 8, time: '07:00' }], partialPages: 0, notes: '' },
+      hourlyLogs: [{ id: 'l1', startTime: '09:00', endTime: '10:00', description: 'x' }],
+      work: { isWorkingDay: true, startTime: '09:00', endTime: '17:00', breakMin: 30, location: '', notes: '' },
+      sleep: { bedtime: '23:00', wakeTime: '06:00', quality: 4, notes: '' } }),
+    '2026-12-21': mkDay({ updatedAt: T_NEW,
+      prayers: { fajr: { status: 'on_time', completedAt: '05:12' }, dhuhr: { status: 'on_time', completedAt: '11:55' },
+        asr: { status: 'on_time', completedAt: '14:47' }, maghrib: { status: 'on_time', completedAt: '17:02' },
+        isha: { status: 'delayed', completedAt: '19:00' } },
+      habits: { h1: { completed: true, completedAt: '06:00' }, h2: { completed: false } },
+      fasting: { planned: true, completed: false, type: ['monday'], notes: '', completedAt: '' },
+      quran: { completedJuz: [], sessions: [{ id: 'q2', rubs: 4, time: '08:00' }], partialPages: 0, notes: '' } }),
+    '2027-01-01': mkDay({ prayers: { fajr: { status: 'on_time', completedAt: '05:15' } } })
+  };
+  const arch = sandbox.buildMonthlyArchive('2026-12', decDays, [{ id: 'h1', en: 'Adhkar' }]);
+  check('monthly extraction only that month, complete records',
+    Object.keys(arch.days).sort().join() === '2026-12-01,2026-12-21' &&
+    arch.days['2026-12-01'].hourlyLogs[0].description === 'x' &&
+    arch.days['2026-12-01'].sleep.bedtime === '23:00' &&
+    arch.habits.length === 1);
+  check('monthly summary counts', arch.summary.daysPresent === 2 &&
+    arch.summary.daysInMonth === 31 && arch.summary.daysMissing === 29 &&
+    arch.summary.missingDates.includes('2026-12-02') &&
+    arch.summary.prayers.completed === 7 && arch.summary.prayers.possible === 10 &&
+    arch.summary.prayers.completionPct === 70 && arch.summary.prayers.missed === 1 &&
+    arch.summary.prayers.byPrayer.fajr.completed === 2 &&
+    arch.summary.fastingDays === 1 && arch.summary.quranJuz === 1.5 &&
+    arch.summary.habitsCompleted === 2 && arch.summary.hourlyLogs === 1 &&
+    arch.summary.workDays === 1 && arch.summary.sleepNights === 1);
+  check('monthly daily flags for streaks',
+    arch.summary.dailyFlags['2026-12-21'].prayersDone === 5 &&
+    arch.summary.dailyFlags['2026-12-01'].fasting === true &&
+    arch.summary.dailyFlags['2026-12-01'].habits.h1 === true);
+  check('previous month key', sandbox.previousMonthKey('2027-01-15') === '2026-12' &&
+    sandbox.previousMonthKey('2026-12-21') === '2026-11');
+  sandbox.state.days = JSON.parse(JSON.stringify(decDays));
+  sandbox.state.monthSummaries = {};
+  const entry = sandbox.makeMonthSummaryEntry(arch,
+    { month: '2026-12', confirmedAt: T_NEWER, device: 'Phone' });
+  sandbox.state.monthSummaries['2026-12'] = entry;
+  check('summary index entry light + totals',
+    entry.summary.daysPresent === 2 && entry.summary.prayersPct === 70 &&
+    entry.lightened === false &&
+    sandbox.monthSummaryTotals(sandbox.state.monthSummaries).fastingDays === 1 &&
+    sandbox.monthSummaryTotals(sandbox.state.monthSummaries).quranJuz === 1.5);
+  const removed = sandbox.lightenMonth('2026-12');
+  check('lighten removes month days, keeps summary + other months',
+    removed === 2 && !sandbox.state.days['2026-12-01'] &&
+    !!sandbox.state.days['2027-01-01'] &&
+    sandbox.state.monthSummaries['2026-12'].lightened === true &&
+    sandbox.state.monthSummaries['2026-12'].summary.dailyFlags['2026-12-21'].prayersDone === 5);
+  const resurrect = sandbox.mergeMonthSummaries(sandbox.state.monthSummaries,
+    { '2026-12': { ...entry, lightened: false } });
+  const filtered = sandbox.applyLightenedMonths(decDays, resurrect);
+  check('lightened month not resurrected by merge',
+    resurrect['2026-12'].lightened === true && !filtered['2026-12-21'] &&
+    !!filtered['2027-01-01']);
+  sandbox.applyMonthlyArchive(arch, T_NEWER);
+  sandbox.state.monthSummaries['2026-12'].lightened = false;
+  check('restore-month brings days back',
+    !!sandbox.state.days['2026-12-01'] && !!sandbox.state.days['2026-12-21'] &&
+    sandbox.state.days['2026-12-21'].prayers.isha.status === 'delayed');
+  check('guard allows lightened save', sandbox.staleSaveReason(
+    { days: { '2027-01-01': mkDay({ updatedAt: T_NEWER }) }, dataUpdatedAt: T_NEWER,
+      monthSummaries: { '2026-12': { lightened: true, confirmedAt: T_NEWER } } },
+    { days: decDays, dataUpdatedAt: T_NEW }) === '');
+}
+// GAS monthly: cleanup selection excludes archives/monthly/pre-overwrite.
+vm.runInContext('this.selectMonthlyCleanup_=selectMonthlyCleanup_;' +
+  'this.monthlyArchiveFileName_=monthlyArchiveFileName_;' +
+  'this.parseMonthlyArchiveFileName_=parseMonthlyArchiveFileName_;' +
+  'this.writeMonthlyArchive_=writeMonthlyArchive_;' +
+  'this.listMonthlyArchives_=listMonthlyArchives_;' +
+  'this.readMonthlyArchive_=readMonthlyArchive_;' +
+  'this.cleanupMonthlyBackups_=cleanupMonthlyBackups_;' +
+  'this.previewMonthlyCleanup_=previewMonthlyCleanup_;', gasSandbox);
+{
+  const files = [
+    'hondas-day-backup-2026-12-01-0600-Phone.json',
+    'hondas-day-backup-2026-12-07-0600-Phone-weekly.json',
+    'hondas-day-backup-2026-12-01-0600-Phone-monthly.json',
+    'hondas-day-backup-2026-12-05-0600-Phone-pre-overwrite.json',
+    'hondas-day-backup-2026-11-30-0600-Phone.json',
+    'hondas-day-2026-12.json', 'random.txt'
+  ].map(name => ({ name }));
+  const sel = gasSandbox.selectMonthlyCleanup_(files, '2026-12').map(f => f.name);
+  check('monthly cleanup selects only 6h/weekly of that month',
+    sel.length === 2 && sel.every(n => n.includes('2026-12')) &&
+    !sel.some(n => n.includes('monthly') || n.includes('pre-overwrite')));
+  check('monthly archive filename', gasSandbox.monthlyArchiveFileName_('2026-12') === 'hondas-day-2026-12.json' &&
+    gasSandbox.parseMonthlyArchiveFileName_('hondas-day-2026-12.json') === '2026-12' &&
+    gasSandbox.parseMonthlyArchiveFileName_('hondas-day-backup-2026-12-01-0600-Phone.json') === null);
+  check('script monthly actions present', scriptTpl.includes("action === 'monthly-archive'") &&
+    scriptTpl.includes('Monthly Records') && scriptTpl.includes('monthly-cleanup'));
+}
+check('monthly UI present', html.includes('confirmArchiveMonth()') &&
+  html.includes('loadMonthlyArchives()') && html.includes('السجلات الشهرية') &&
+  html.includes('maybePromptMonthlyArchive') && html.includes('lightenArchivedMonth'));
 check('device name UI + folder hint present', html.includes('st-device-name') &&
   html.includes('اسم هذا الجهاز') && html.includes("Honda's Day Backups"));
 check('replace button + backup UI present',
