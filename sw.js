@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hondas-day-v5';
-const RUNTIME_CACHE = 'hondas-day-runtime-v5';
+const CACHE_NAME = 'hondas-day-v6';
+const RUNTIME_CACHE = 'hondas-day-runtime-v6';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 // Pinned CDN assets the app needs to render offline after the first

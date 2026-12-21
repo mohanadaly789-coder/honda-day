@@ -192,8 +192,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = "Honda's Day";
-    const APP_VERSION = '2026.12.21-v5';
-    const SW_CACHE_NAME = 'hondas-day-v5';
+    const APP_VERSION = '2026.12.21-v5.1';
+    const SW_CACHE_NAME = 'hondas-day-v6';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -374,6 +374,7 @@
         fastingReminderTime: '20:00',
         fastingSuhoorReminder: false,
         fastingIftarReminder: true,
+        fastingIftarReminderMinBefore: 15,
         userEmail: '',
         googleScriptUrl: '',
         autoSyncSheets: true
@@ -3950,7 +3951,7 @@
               </label>
               <label class="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 cursor-pointer">
                 <input type="checkbox" ${s.fastingIftarReminder !== false ? 'checked' : ''} onchange="state.settings.fastingIftarReminder=this.checked; saveState();" class="accent-indigo-600" />
-                <span>🌙 ${isAr ? 'تذكير وقت الإفطار (المغرب) في يوم الصيام' : 'Iftar (Maghrib) reminder on fasting days'}</span>
+                <span>🌙 ${isAr ? 'تذكير قبل الإفطار بربع ساعة في يوم الصيام' : 'Reminder 15 minutes before iftar on fasting days'}</span>
               </label>
               <label class="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 cursor-pointer">
                 <input type="checkbox" ${s.fastingSuhoorReminder ? 'checked' : ''} onchange="state.settings.fastingSuhoorReminder=this.checked; saveState();" class="accent-indigo-600" />
@@ -4980,14 +4981,16 @@ function jsonOut(obj) {
               'hondas-day-fasting-suhoor', 'fasting'
             );
           }
-          if (s.fastingIftarReminder !== false && nowHHMM === fTimes.maghrib &&
+          const iftarMinBefore = Number(s.fastingIftarReminderMinBefore ?? 15);
+          if (s.fastingIftarReminder !== false &&
+              nowMin === (timeToMin(fTimes.maghrib) - iftarMinBefore + 1440) % 1440 &&
               shouldFireOnce(`fasting_iftar_${todayStr}`)) {
             sendAppNotification(
-              isAr ? '🌙 وقت الإفطار' : '🌙 Iftar time',
-              isAr ? `أذان المغرب ${fTimes.maghrib} — تقبل الله صيامك.` : `Maghrib ${fTimes.maghrib} — may Allah accept your fast.`,
+              isAr ? '🌙 اقترب وقت الإفطار' : '🌙 Iftar is soon',
+              isAr ? `باقي ${iftarMinBefore} دقيقة على أذان المغرب (${fTimes.maghrib}) — تقبل الله صيامك.` : `${iftarMinBefore} minutes to Maghrib (${fTimes.maghrib}) — may Allah accept your fast.`,
               'hondas-day-fasting-iftar', 'fasting'
             );
-            showToast(isAr ? '🌙 وقت الإفطار، تقبل الله' : '🌙 Iftar time — may Allah accept it', 'info');
+            showToast(isAr ? `🌙 باقي ${iftarMinBefore} دقيقة على الإفطار` : `🌙 ${iftarMinBefore} minutes to iftar`, 'info');
           }
         }
 
