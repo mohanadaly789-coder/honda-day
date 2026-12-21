@@ -1,5 +1,16 @@
-const CACHE_NAME = 'hondas-day-v4';
+const CACHE_NAME = 'hondas-day-v5';
+const RUNTIME_CACHE = 'hondas-day-runtime-v5';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+
+// Pinned CDN assets the app needs to render offline after the first
+// online load (Tailwind, Lucide, Chart.js, fonts).
+const CDN_HOSTS = [
+  'cdn.tailwindcss.com',
+  'unpkg.com',
+  'cdn.jsdelivr.net',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com'
+];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -21,7 +32,9 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys
+          .filter((key) => key !== CACHE_NAME && key !== RUNTIME_CACHE)
+          .map((key) => caches.delete(key))
       );
       await self.clients.claim();
     })()
@@ -38,7 +51,27 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+
+  // CDN runtime cache: stale-while-revalidate so the app shell, styling,
+  // icons, charts and fonts keep working offline after one online load.
+  if (url.origin !== self.location.origin) {
+    if (!CDN_HOSTS.includes(url.hostname)) return;
+    event.respondWith(
+      caches.open(RUNTIME_CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        const network = fetch(req)
+          .then((response) => {
+            if (response && (response.status === 200 || response.type === 'opaque')) {
+              cache.put(req, response.clone());
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || network;
+      })
+    );
+    return;
+  }
 
   const isHtmlOrManifest =
     req.mode === 'navigate' ||
@@ -75,10 +108,57 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const action = event.action || (event.notification.data && event.notification.data.action) || '';
+  const targetUrl = action
+    ? `./?action=${encodeURIComponent(action)}`
+    : (event.notification.data && event.notification.data.url) || './';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      if (clients.length > 0) return clients[0].focus();
-      return self.clients.openWindow('./');
+      for (const client of clients) {
+        if ('navigate' in client && 'focus' in client) {
+          return client.navigate(new URL(targetUrl, self.registration.scope).href)
+            .then((c) => (c || client).focus())
+            .catch(() => client.focus());
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    })
+  );
+});
+
+// Periodic Background Sync (where supported/granted): refresh the app shell
+// cache. This does not run reminder logic; see README notification limits.
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'hondas-day-refresh') {
+    event.waitUntil(
+      caches.open(CACHE_NAME).then((cache) =>
+        Promise.allSettled(
+          APP_SHELL.map((url) =>
+            fetch(new Request(url, { cache: 'no-store' }))
+              .then((res) => (res && res.ok ? cache.put(url, res) : null))
+              .catch(() => null)
+          )
+        )
+      )
+    );
+  }
+});
+
+// Web Push handler, ready for an optional push server (see README). Without
+// a server + VAPID subscription nothing is delivered while the app is closed.
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch (e) {
+    payload = { title: "Honda's Day", body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || "Honda's Day";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: payload.body || '',
+      tag: payload.tag || 'hondas-day-push',
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      data: { url: payload.url || './', action: payload.action || '' }
     })
   );
 });
