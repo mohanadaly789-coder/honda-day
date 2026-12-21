@@ -4703,13 +4703,13 @@ var BACKUP_ROOT_FOLDER_ = "Honda's Day Backups";
 var BACKUP_KEEP_ = { '6hourly': 28, 'weekly': 12, 'monthly': 60, 'pre-overwrite': 28 };
 
 function sanitizeDeviceName_(name) {
-  var clean = String(name || '').replace(/[\\/:*?"<>|'\`\u0000-\u001f]/g, ' ')
-    .replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  var clean = String(name || '').replace(/[\\/:*?"<>|'\`\\u0000-\\u001f]/g, ' ')
+    .replace(/\\s+/g, ' ').trim().slice(0, 40).trim();
   return clean || 'Unknown device';
 }
 function deviceSlug_(name) {
-  var slug = sanitizeDeviceName_(name).replace(/\s+/g, '-')
-    .replace(/[^\p{L}\p{N}_-]/gu, '');
+  var slug = sanitizeDeviceName_(name).replace(/\\s+/g, '-')
+    .replace(/[^\\p{L}\\p{N}_-]/gu, '');
   return slug || 'device';
 }
 function pad2_(n) { return (n < 10 ? '0' : '') + n; }
@@ -4736,7 +4736,7 @@ function backupFileName_(device, date, tier) {
   return 'hondas-day-backup-' + stamp + '-' + deviceSlug_(device) + suffix + '.json';
 }
 function parseBackupFileName_(name) {
-  var m = /^hondas-day-backup-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})-(.+?)(-(weekly|monthly|pre-overwrite))?\.json$/
+  var m = /^hondas-day-backup-(\\d{4})-(\\d{2})-(\\d{2})-(\\d{2})(\\d{2})-(.+?)(-(weekly|monthly|pre-overwrite))?\\.json$/
     .exec(String(name || ''));
   if (!m) return null;
   return {
@@ -4847,8 +4847,8 @@ function writeDriveBackup_(payload, device, reason, appVersion) {
   existing.forEach(function(f) { names[f.name] = true; });
   if (names[fileName]) { // two backups in the same minute
     var n = 2;
-    while (names[fileName.replace(/\.json$/, '-' + n + '.json')]) n++;
-    fileName = fileName.replace(/\.json$/, '-' + n + '.json');
+    while (names[fileName.replace(/\\.json$/, '-' + n + '.json')]) n++;
+    fileName = fileName.replace(/\\.json$/, '-' + n + '.json');
   }
   var content = JSON.stringify({ meta: meta, state: payload || {} }, null, 2);
   var file = folder.createFile(fileName, content, 'application/json');
@@ -4983,7 +4983,7 @@ function monthlyArchiveFileName_(month) {
   return 'hondas-day-' + month + '.json';
 }
 function parseMonthlyArchiveFileName_(name) {
-  var m = /^hondas-day-(\d{4}-\d{2})\.json$/.exec(String(name || ''));
+  var m = /^hondas-day-(\\d{4}-\\d{2})\\.json$/.exec(String(name || ''));
   return m ? m[1] : null;
 }
 function monthlyFolder_() {
@@ -4994,7 +4994,7 @@ function findMonthlyArchiveFile_(month) {
   return it.hasNext() ? it.next() : null;
 }
 function writeMonthlyArchive_(month, archive, deviceName, appVersion) {
-  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('Invalid month');
+  if (!/^\\d{4}-\\d{2}$/.test(String(month || ''))) throw new Error('Invalid month');
   var confirmedAt = new Date().toISOString();
   var archiveJson = JSON.stringify(archive || {});
   var meta = {
@@ -5039,7 +5039,7 @@ function listMonthlyArchives_() {
   return out;
 }
 function readMonthlyArchive_(month) {
-  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) return null;
+  if (!/^\\d{4}-\\d{2}$/.test(String(month || ''))) return null;
   var file = findMonthlyArchiveFile_(month);
   if (!file) return null;
   var obj = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
