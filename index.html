@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#059669" />
+  <meta name="theme-color" content="#231942" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Honda's Day" />
@@ -22,6 +22,13 @@
       darkMode: 'class',
       theme: {
         extend: {
+          colors: {
+            // Honda's Day identity: Lavender Milk (light) + Violet & Navy (dark)
+            violet: {50:'#F5F1FA',100:'#E3DDF2',200:'#CFC3E6',300:'#B692F6',400:'#9F86C0',500:'#7B61B8',600:'#5E548E',700:'#4A4276',800:'#363F72',900:'#231942',950:'#17102E'},
+            slate: {50:'#F7F4EF',100:'#EFEAF6',200:'#E3DDF2',300:'#C9C2DC',400:'#98A2B3',500:'#6B6486',600:'#475467',700:'#344054',800:'#1D2939',900:'#182238',950:'#101828'},
+            amber: {50:'#FBF6EC',100:'#F5EAD2',200:'#EBD5A8',300:'#DDBE7E',400:'#C99A3C',500:'#B07E2B',600:'#8F6420',700:'#6E4C18',800:'#4A3310',900:'#2E200A',950:'#1C1306'},
+            rose: {50:'#FBF1F2',100:'#F4DCE0',200:'#E8B7C0',300:'#D98A99',400:'#C45D72',500:'#A83A52',600:'#8A2C42',700:'#6B2234',800:'#4A1724',900:'#2E0F17',950:'#1C090E'}
+          },
           fontFamily: {
             sans: ['Inter', 'Cairo', 'system-ui', 'sans-serif'],
             arabic: ['Cairo', 'Inter', 'sans-serif'],
@@ -60,6 +67,16 @@
       to { transform: translateY(0); opacity: 1; }
     }
     .sheet-animate { animation: sheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+    /* Approved design: soft cards, violet identity */
+    .rounded-xl { border-radius: 1rem !important; }
+    .rounded-2xl { border-radius: 1.35rem !important; }
+    .rounded-3xl { border-radius: 1.75rem !important; }
+    .shadow-sm { box-shadow: 0 2px 14px rgba(35,25,66,.07) !important; }
+    .dark .shadow-sm { box-shadow: 0 2px 14px rgba(0,0,0,.35) !important; }
+    button { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 2px solid #9F86C0; outline-offset: 2px; }
+    .hero-card { background: linear-gradient(135deg,#231942 0%,#363F72 100%); color:#F7F4EF; border:1px solid #363F72; }
+    .dark .hero-card { background: linear-gradient(135deg,#363F72 0%,#231942 100%); border-color:#344054; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col md:flex-row overflow-x-hidden">
@@ -68,8 +85,8 @@
   <aside class="hidden md:flex flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 h-screen sticky top-0 z-30">
     <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-          <i data-lucide="sun" class="w-5 h-5"></i>
+        <div class="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shadow-sm">
+          <span class="font-extrabold text-lg leading-none">H</span>
         </div>
         <div>
           <h1 class="font-extrabold text-base tracking-tight leading-tight">Honda's Day</h1>
@@ -81,7 +98,7 @@
     <nav id="desktop-nav" class="flex-1 overflow-y-auto p-3 space-y-1 no-scrollbar"></nav>
 
     <div class="p-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-      <button onclick="openLogHourModal()" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition">
+      <button onclick="openLogHourModal()" class="w-full py-2.5 px-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition">
         <i data-lucide="plus-circle" class="w-4 h-4"></i>
         <span data-i18n="logHour">Log Hour</span>
       </button>
@@ -104,7 +121,7 @@
     <header class="sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-1.5 sm:gap-2 flex-nowrap">
       <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
         <!-- Mobile Menu Button opens All Sections Drawer -->
-        <button onclick="openMobileMenu()" class="md:hidden w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 active:scale-95 transition" aria-label="Open all sections">
+        <button onclick="openMobileMenu()" class="md:hidden w-8 h-8 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0 active:scale-95 transition" aria-label="Open all sections">
           <i data-lucide="menu" class="w-4 h-4"></i>
         </button>
         <div id="header-date-bar" class="flex items-center gap-0.5 sm:gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 sm:p-1 rounded-xl border border-transparent transition">
@@ -118,7 +135,7 @@
           <button onclick="shiftSelectedDate(1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition" aria-label="Next day">
             <i data-lucide="chevron-right" class="w-4 h-4 rtl:rotate-180"></i>
           </button>
-          <button id="header-today-btn" onclick="setSelectedDate(getTodayStr())" class="px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap transition">
+          <button id="header-today-btn" onclick="setSelectedDate(getTodayStr())" class="px-2 py-1 rounded-lg bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-[10px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap transition">
             <span>✓ Today</span>
           </button>
         </div>
@@ -126,8 +143,8 @@
 
       <div class="flex items-center gap-1 sm:gap-2 shrink-0">
         <!-- Online / Drive Sync Status Pill -->
-        <button onclick="openView('settings')" id="cloud-status-pill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-500 transition">
-          <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <button onclick="openView('settings')" id="cloud-status-pill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-violet-500 transition">
+          <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-violet-500"></span>
           <span id="cloud-status-text">Online • Local</span>
         </button>
 
@@ -135,7 +152,7 @@
         <div class="hidden sm:block px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold tabular-nums" id="live-clock">--:--</div>
 
         <!-- Mobile Quick Buttons -->
-        <button onclick="openLogHourModal()" class="md:hidden p-2 rounded-xl bg-emerald-600 text-white active:scale-95 transition" aria-label="Log hour">
+        <button onclick="openLogHourModal()" class="md:hidden p-2 rounded-xl bg-violet-600 text-white active:scale-95 transition" aria-label="Log hour">
           <i data-lucide="plus" class="w-4 h-4"></i>
         </button>
         <button onclick="toggleTheme()" class="md:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 active:scale-95 transition" aria-label="Toggle theme">
@@ -192,8 +209,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = "Honda's Day";
-    const APP_VERSION = '2026.12.21-v5';
-    const SW_CACHE_NAME = 'hondas-day-v5';
+    const APP_VERSION = '2026.12.21-v6';
+    const SW_CACHE_NAME = 'hondas-day-v7';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -202,20 +219,20 @@
     const DEVICE_ID_KEY = 'myday_device_id_v1';
 
     const CATEGORIES = [
-      { id: 'work', en: 'Work', ar: 'العمل', color: '#2563eb', prod: 'productive' },
-      { id: 'studying', en: 'Studying', ar: 'المذاكرة', color: '#4f46e5', prod: 'productive' },
-      { id: 'learning', en: 'Learning', ar: 'التعلم', color: '#0891b2', prod: 'productive' },
-      { id: 'prayer', en: 'Prayer & Worship', ar: 'الصلاة والعبادة', color: '#059669', prod: 'productive' },
-      { id: 'quran', en: 'Quran Reading', ar: 'قراءة القرآن', color: '#10b981', prod: 'productive' },
+      { id: 'work', en: 'Work', ar: 'العمل', color: '#363F72', prod: 'productive' },
+      { id: 'studying', en: 'Studying', ar: 'المذاكرة', color: '#6941C6', prod: 'productive' },
+      { id: 'learning', en: 'Learning', ar: 'التعلم', color: '#7B61B8', prod: 'productive' },
+      { id: 'prayer', en: 'Prayer & Worship', ar: 'الصلاة والعبادة', color: '#5E548E', prod: 'productive' },
+      { id: 'quran', en: 'Quran Reading', ar: 'قراءة القرآن', color: '#6941C6', prod: 'productive' },
       { id: 'exercise', en: 'Exercise', ar: 'الرياضة', color: '#ea580c', prod: 'productive' },
-      { id: 'sleeping', en: 'Sleeping', ar: 'النوم', color: '#6366f1', prod: 'neutral' },
+      { id: 'sleeping', en: 'Sleeping', ar: 'النوم', color: '#363F72', prod: 'neutral' },
       { id: 'eating', en: 'Eating', ar: 'الأكل', color: '#d97706', prod: 'neutral' },
       { id: 'entertainment', en: 'Entertainment', ar: 'الترفيه', color: '#ec4899', prod: 'leisure' },
-      { id: 'social', en: 'Social Activities', ar: 'أنشطة اجتماعية', color: '#8b5cf6', prod: 'neutral' },
-      { id: 'transport', en: 'Transportation', ar: 'المواصلات', color: '#64748b', prod: 'neutral' },
-      { id: 'personal', en: 'Personal Tasks', ar: 'مهام شخصية', color: '#14b8a6', prod: 'productive' },
+      { id: 'social', en: 'Social Activities', ar: 'أنشطة اجتماعية', color: '#9F86C0', prod: 'neutral' },
+      { id: 'transport', en: 'Transportation', ar: 'المواصلات', color: '#6B6486', prod: 'neutral' },
+      { id: 'personal', en: 'Personal Tasks', ar: 'مهام شخصية', color: '#9F86C0', prod: 'productive' },
       { id: 'wasted', en: 'Wasted Time', ar: 'وقت ضائع', color: '#e11d48', prod: 'wasted' },
-      { id: 'other', en: 'Other', ar: 'أخرى', color: '#94a3b8', prod: 'neutral' }
+      { id: 'other', en: 'Other', ar: 'أخرى', color: '#98A2B3', prod: 'neutral' }
     ];
 
     const PRAYERS = [
@@ -246,18 +263,78 @@
     ];
 
     const DEFAULT_HABITS = [
-      { id: 'h_morning_adhkar', en: 'Morning Adhkar', ar: 'أذكار الصباح', period: 'morning' },
-      { id: 'h_evening_adhkar', en: 'Evening Adhkar', ar: 'أذكار المساء', period: 'evening' },
-      { id: 'h_surah_mulk', en: 'Surah Al-Mulk', ar: 'سورة الملك', period: 'evening' },
-      { id: 'h_sleep_adhkar', en: 'Sleep Adhkar', ar: 'أذكار النوم', period: 'evening' },
-      { id: 'h_qiyam', en: 'Qiyam Al-Layl', ar: 'قيام الليل', period: 'night' },
-      { id: 'h_witr', en: 'Witr Prayer', ar: 'صلاة الوتر', period: 'night' }
+      { id: 'h_morning_adhkar', en: 'Morning Adhkar', ar: 'أذكار الصباح', period: 'morning', category: 'religious' },
+      { id: 'h_evening_adhkar', en: 'Evening Adhkar', ar: 'أذكار المساء', period: 'evening', category: 'religious' },
+      { id: 'h_surah_mulk', en: 'Surah Al-Mulk', ar: 'سورة الملك', period: 'evening', category: 'religious' },
+      { id: 'h_sleep_adhkar', en: 'Sleep Adhkar', ar: 'أذكار النوم', period: 'evening', category: 'religious' },
+      { id: 'h_qiyam', en: 'Qiyam Al-Layl', ar: 'قيام الليل', period: 'night', category: 'religious' },
+      { id: 'h_witr', en: 'Witr Prayer', ar: 'صلاة الوتر', period: 'night', category: 'religious' }
     ];
+
+    // Habit categories: existing habits are religious; other categories
+    // (health, learning, personal, or any custom text) can be added later.
+    const HABIT_CATEGORIES = [
+      { id: 'religious', en: 'Religious', ar: 'دينية' },
+      { id: 'health', en: 'Health', ar: 'صحية' },
+      { id: 'learning', en: 'Learning', ar: 'تعلم' },
+      { id: 'personal', en: 'Personal', ar: 'شخصية' }
+    ];
+    const HABIT_PERIODS = ['morning', 'day', 'afternoon', 'evening', 'night', 'anytime'];
+    function normalizeHabit(h) {
+      if (!h || typeof h !== 'object') return h;
+      if (!h.category) h.category = 'religious';
+      if (!h.period) h.period = 'anytime';
+      return h;
+    }
+    function normalizeHabits(list) { return (list || []).map(normalizeHabit); }
+    function habitCategoryLabel(cat) {
+      const c = HABIT_CATEGORIES.find(x => x.id === cat);
+      if (c) return state.settings.lang === 'ar' ? c.ar : c.en;
+      return cat || (state.settings.lang === 'ar' ? 'دينية' : 'Religious');
+    }
+    function habitPeriodLabel(period) {
+      const labels = {
+        morning: ['Morning', 'الصباح'], day: ['Daytime', 'النهار'],
+        afternoon: ['Afternoon', 'الظهيرة'], evening: ['Evening', 'المساء'],
+        night: ['Night', 'الليل'], anytime: ['Anytime', 'أي وقت']
+      };
+      const l = labels[period] || labels.anytime;
+      return state.settings.lang === 'ar' ? l[1] : l[0];
+    }
+    function groupHabits(list) {
+      const groups = new Map();
+      (list || []).forEach(h => {
+        normalizeHabit(h);
+        const key = h.category + '|' + h.period;
+        if (!groups.has(key)) groups.set(key, { category: h.category, period: h.period, items: [] });
+        groups.get(key).items.push(h);
+      });
+      const catOrder = c => { const i = HABIT_CATEGORIES.findIndex(x => x.id === c); return i < 0 ? 99 : i; };
+      return Array.from(groups.values()).sort((a, b) =>
+        catOrder(a.category) - catOrder(b.category) ||
+        HABIT_PERIODS.indexOf(a.period) - HABIT_PERIODS.indexOf(b.period));
+    }
+    function currentHabitPeriod(date) {
+      const h = (date || new Date()).getHours();
+      if (h >= 4 && h < 11) return 'morning';
+      if (h >= 11 && h < 16) return 'day';
+      if (h >= 16 && h < 21) return 'evening';
+      return 'night';
+    }
+    function habitsForCurrentPeriod(list, date) {
+      const cur = currentHabitPeriod(date);
+      return (list || []).filter(h => {
+        normalizeHabit(h);
+        if (h.period === 'anytime') return true;
+        if (cur === 'day') return h.period === 'day' || h.period === 'afternoon';
+        return h.period === cur;
+      });
+    }
 
     const I18N = {
       en: {
         navDashboard: 'My Day', navHourly: 'Hourly Tracker', navWork: 'Work Schedule', navFasting: 'Fasting (Sawm)',
-        navPrayers: 'Prayers', navHabits: 'Islamic Habits', navQuran: 'Quran Tracker',
+        navPrayers: 'Prayers', navHabits: 'Habits', navQuran: 'Quran Tracker',
         navSleep: 'Sleep', navLibrary: 'Library', navAnalytics: 'Daily Review',
         navStreaks: 'Streaks', navCalendar: 'Calendar', navSettings: 'Settings & Drive',
         today: 'Today', logHour: 'Log Hour', theme: 'Theme', save: 'Save', cancel: 'Cancel',
@@ -283,7 +360,7 @@
       },
       ar: {
         navDashboard: 'يومي', navHourly: 'تتبع الساعات', navWork: 'جدول العمل', navFasting: 'الصيام',
-        navPrayers: 'الصلوات', navHabits: 'العادات الإسلامية', navQuran: 'القرآن الكريم',
+        navPrayers: 'الصلوات', navHabits: 'العادات', navQuran: 'القرآن الكريم',
         navSleep: 'النوم', navLibrary: 'المكتبة', navAnalytics: 'المراجعة اليومية',
         navStreaks: 'السلاسل', navCalendar: 'التقويم', navSettings: 'الإعدادات و Drive',
         today: 'اليوم', logHour: 'تسجيل ساعة', theme: 'المظهر', save: 'حفظ', cancel: 'إلغاء',
@@ -310,18 +387,18 @@
     };
 
     const NAV_ITEMS = [
-      { id: 'dashboard', key: 'navDashboard', shortKey: 'shortDashboard', icon: 'layout-dashboard', mobile: true, badge: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' },
-      { id: 'hourly', key: 'navHourly', shortKey: 'shortHourly', icon: 'clock', mobile: true, badge: 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400' },
-      { id: 'prayers', key: 'navPrayers', shortKey: 'shortPrayers', icon: 'moon-star', mobile: true, badge: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' },
-      { id: 'habits', key: 'navHabits', shortKey: 'shortHabits', icon: 'check-square', mobile: true, badge: 'bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-400' },
-      { id: 'fasting', key: 'navFasting', icon: 'moon', mobile: false, badge: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' },
-      { id: 'work', key: 'navWork', icon: 'briefcase', mobile: false, badge: 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400' },
+      { id: 'dashboard', key: 'navDashboard', shortKey: 'shortDashboard', icon: 'layout-dashboard', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'hourly', key: 'navHourly', shortKey: 'shortHourly', icon: 'clock', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'prayers', key: 'navPrayers', shortKey: 'shortPrayers', icon: 'moon-star', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'habits', key: 'navHabits', shortKey: 'shortHabits', icon: 'check-square', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'fasting', key: 'navFasting', icon: 'moon', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'work', key: 'navWork', icon: 'briefcase', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'quran', key: 'navQuran', icon: 'book-open', mobile: false, badge: 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400' },
-      { id: 'sleep', key: 'navSleep', icon: 'bed', mobile: false, badge: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' },
-      { id: 'library', key: 'navLibrary', icon: 'library', mobile: false, badge: 'bg-cyan-50 dark:bg-cyan-500/15 text-cyan-600 dark:text-cyan-400' },
+      { id: 'sleep', key: 'navSleep', icon: 'bed', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'library', key: 'navLibrary', icon: 'library', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'analytics', key: 'navAnalytics', icon: 'bar-chart-3', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
-      { id: 'streaks', key: 'navStreaks', icon: 'flame', mobile: false, badge: 'bg-orange-50 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400' },
-      { id: 'calendar', key: 'navCalendar', icon: 'calendar', mobile: false, badge: 'bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400' },
+      { id: 'streaks', key: 'navStreaks', icon: 'flame', mobile: false, badge: 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400' },
+      { id: 'calendar', key: 'navCalendar', icon: 'calendar', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'settings', key: 'navSettings', icon: 'settings', mobile: false, badge: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' }
     ];
 
@@ -343,6 +420,7 @@
       freeTimeFilter: 30,
       librarySearch: '',
       libraryFilter: 'all',
+      habitCategoryFilter: 'all',
       lastSyncedAt: '',
       lastSyncError: '',
       lastSyncCheckMsg: '',
@@ -374,6 +452,7 @@
         fastingReminderTime: '20:00',
         fastingSuhoorReminder: false,
         fastingIftarReminder: true,
+        fastingIftarReminderMinBefore: 15,
         userEmail: '',
         googleScriptUrl: '',
         autoSyncSheets: true
@@ -393,13 +472,22 @@
     const pendingPrayerFetches = new Set();
     let lastResumeSyncMs = 0;
 
+    // Theme and language are per-device preferences: data syncs between
+    // phone and laptop, but each device keeps its own theme/language.
+    const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets'];
+    function preserveDeviceSettings(incoming) {
+      const out = { ...state.settings, ...(incoming || {}) };
+      DEVICE_LOCAL_SETTINGS.forEach(k => { out[k] = state.settings[k]; });
+      return out;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed.settings) state.settings = { ...state.settings, ...parsed.settings };
-          if (Array.isArray(parsed.habits) && parsed.habits.length) state.habits = parsed.habits;
+          if (Array.isArray(parsed.habits) && parsed.habits.length) state.habits = normalizeHabits(parsed.habits);
           if (parsed.days && typeof parsed.days === 'object') state.days = parsed.days;
           if (parsed.library && typeof parsed.library === 'object') {
             state.library = {
@@ -458,8 +546,8 @@
         if (!window.confirm(isAr ? `استعادة النسخة الاحتياطية المحلية (${when} — ${snap.reason || ''})؟ سيتم حفظ نسخة من الحالي أولاً.` : `Restore the local backup snapshot (${when} — ${snap.reason || ''})? Your current data will be snapshotted first.`)) return;
         snapshotLocalBackup('before-restore');
         const d = snap.payload || {};
-        if (d.settings) state.settings = { ...state.settings, ...d.settings, googleScriptUrl: state.settings.googleScriptUrl, autoSyncSheets: state.settings.autoSyncSheets };
-        if (Array.isArray(d.habits) && d.habits.length) state.habits = d.habits;
+        if (d.settings) state.settings = preserveDeviceSettings(d.settings);
+        if (Array.isArray(d.habits) && d.habits.length) state.habits = normalizeHabits(d.habits);
         if (d.days) state.days = d.days;
         if (d.library) state.library = { media: d.library.media || [], playlists: d.library.playlists || [], books: d.library.books || [] };
         saveState();
@@ -642,12 +730,12 @@
         if (isToday) {
           todayBtn.disabled = true;
           todayBtn.title = t('today');
-          todayBtn.className = 'px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap cursor-default transition';
+          todayBtn.className = 'px-2 py-1 rounded-lg bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-[10px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap cursor-default transition';
           todayBtn.innerHTML = `✓ ${t('today')}`;
         } else {
           todayBtn.disabled = false;
           todayBtn.title = t('backToToday');
-          todayBtn.className = 'px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap active:scale-95 transition';
+          todayBtn.className = 'px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[10px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap active:scale-95 transition';
           todayBtn.innerHTML = `<span class="hidden sm:inline">↺ ${t('backToToday')}</span><span class="sm:hidden">↺ ${t('today')}</span>`;
         }
       }
@@ -1177,7 +1265,7 @@
       }
       if (state.settings.googleScriptUrl) {
         return {
-          dot: 'bg-emerald-500',
+          dot: 'bg-violet-500',
           text: isAr
             ? `متصل • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`
             : `Online • Drive${state.lastSyncedAt ? ' (' + state.lastSyncedAt + ')' : ''}`
@@ -1219,7 +1307,7 @@
         ? 'bg-rose-600 text-white'
         : type === 'info'
           ? 'bg-slate-800 dark:bg-slate-700 text-white'
-          : 'bg-emerald-600 text-white';
+          : 'bg-violet-600 text-white';
       toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg transition-all duration-300 flex items-center gap-3 ${colorCls}`;
       const span = document.createElement('span');
       span.textContent = msg;
@@ -1264,8 +1352,8 @@
             return `
               <button onclick="openView('${item.id}')" class="flex items-center gap-2.5 p-3 rounded-2xl border text-start transition active:scale-[0.98] ${
                 active
-                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-400 dark:border-emerald-600 ring-1 ring-emerald-400/40'
-                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                  ? 'bg-violet-50 dark:bg-violet-500/15 border-violet-400 dark:border-violet-600 ring-1 ring-violet-400/40'
+                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-violet-400'
               }">
                 <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${item.badge}">
                   <i data-lucide="${item.icon}" class="w-4 h-4"></i>
@@ -1278,7 +1366,7 @@
 
         <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
           <div class="flex items-center gap-2">
-            <button onclick="closeMobileMenu(); openLogHourModal();" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <button onclick="closeMobileMenu(); openLogHourModal();" class="flex-1 py-2.5 px-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
               <i data-lucide="plus-circle" class="w-4 h-4"></i>
               <span>${t('logHour')}</span>
             </button>
@@ -1323,7 +1411,7 @@
           return `
             <button onclick="openView('${item.id}')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
               active
-                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300'
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }">
               <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
@@ -1340,7 +1428,7 @@
           const active = state.currentView === item.id;
           return `
             <button onclick="openView('${item.id}')" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold whitespace-nowrap transition ${
-              active ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
+              active ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-400'
             }">
               <i data-lucide="${item.icon}" class="w-4 h-4"></i>
               <span>${t(item.shortKey || item.key)}</span>
@@ -1348,7 +1436,7 @@
           `;
         }).join('') + `
           <button onclick="openMobileMenu()" id="mobile-more-btn" class="relative flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold whitespace-nowrap transition ${
-            isMoreActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
+            isMoreActive ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-400'
           }">
             <i data-lucide="layout-grid" class="w-4 h-4"></i>
             <span>${t('shortMore')}</span>
@@ -1486,21 +1574,21 @@
       const isAr = state.settings.lang === 'ar';
       openModal(t('installApp') + ' / APK', `
         <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
-            <p class="font-bold text-emerald-800 dark:text-emerald-300">${isAr ? 'الطريقة 1 (الأسرع — تحديث تلقائي حي)' : 'Option 1: Install Directly (Live Auto-Updates)'}</p>
+          <div class="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 space-y-1.5">
+            <p class="font-bold text-violet-800 dark:text-violet-300">${isAr ? 'الطريقة 1 (الأسرع — تحديث تلقائي حي)' : 'Option 1: Install Directly (Live Auto-Updates)'}</p>
             <p>${isAr ? `افتح رابط ${APP_NAME} في Chrome على Android (أو Safari على iPhone) واضغط القائمة <strong>⋮ ← تثبيت التطبيق</strong>.` : `Open your hosted ${APP_NAME} URL in Chrome (Android) or Safari (iPhone) and tap <strong>⋮ → Install app</strong> (or <em>Add to Home Screen</em>).`}</p>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
             <p class="font-bold text-slate-800 dark:text-slate-100">${isAr ? 'الطريقة 2 (ملف APK حقيقي)' : 'Option 2: Build an .APK File'}</p>
             <p>${isAr ? 'ضع رابط GitHub Pages في موقع pwabuilder.com ثم اختر Package for Stores ← Android ← Generate Package لتحميل ملف APK جاهز.' : 'Paste your GitHub Pages link at <strong>pwabuilder.com</strong> → <em>Package for Stores → Android → Generate Package</em> to download a signed <code>.apk</code>.'}</p>
-            <p class="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">${isAr ? '✓ ملفات الربط الحديثة (v5) جاهزة! حمّلها وارفعها مع index.html وأيقوناتك:' : '✓ Updated v5 companion files are ready! Download & upload them next to index.html:'}</p>
+            <p class="text-[11px] text-violet-700 dark:text-violet-300 font-semibold">${isAr ? '✓ ملفات الربط الحديثة (v5) جاهزة! حمّلها وارفعها مع index.html وأيقوناتك:' : '✓ Updated v5 companion files are ready! Download & upload them next to index.html:'}</p>
             <div class="flex flex-wrap gap-2 pt-0.5">
-              <button type="button" onclick="downloadApkSupportFile('manifest')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-[11px] font-bold hover:border-emerald-500">⬇ manifest.json</button>
-              <button type="button" onclick="downloadApkSupportFile('sw')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-[11px] font-bold hover:border-emerald-500">⬇ sw.js</button>
+              <button type="button" onclick="downloadApkSupportFile('manifest')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-[11px] font-bold hover:border-violet-500">⬇ manifest.json</button>
+              <button type="button" onclick="downloadApkSupportFile('sw')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-[11px] font-bold hover:border-violet-500">⬇ sw.js</button>
             </div>
           </div>
           <div class="flex justify-end pt-1">
-            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">${isAr ? 'حسناً' : 'Got it'}</button>
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-violet-600 text-white font-bold">${isAr ? 'حسناً' : 'Got it'}</button>
           </div>
         </div>
       `);
@@ -1523,8 +1611,8 @@
           scope: './',
           display: 'standalone',
           orientation: 'portrait',
-          background_color: '#0f172a',
-          theme_color: '#059669',
+          background_color: '#101828',
+          theme_color: '#231942',
           lang: 'en',
           icons: [
             { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
@@ -1655,7 +1743,7 @@
         <form id="prayer-edit-form" class="space-y-4">
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs">
             <span class="text-slate-500">${t('adhanTime')}</span>
-            <span class="font-bold text-emerald-600 tabular-nums">${adhanStr}</span>
+            <span class="font-bold text-violet-600 tabular-nums">${adhanStr}</span>
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1">${t('completedAt')}</label>
@@ -1673,7 +1761,7 @@
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </div>
         </form>
       `;
@@ -1737,12 +1825,32 @@
       openModal(`${t('edit')} — ${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}`, `
         <form id="habit-edit-form" class="space-y-4">
           <label class="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" id="he-done" ${rec.completed ? 'checked' : ''} class="w-4 h-4 accent-emerald-600" />
+            <input type="checkbox" id="he-done" ${rec.completed ? 'checked' : ''} class="w-4 h-4 accent-violet-600" />
             <span>${state.settings.lang === 'ar' ? 'مكتملة' : 'Completed'}</span>
           </label>
           <div>
             <label class="block text-xs font-semibold mb-1">${t('completedAt')}</label>
             <input type="time" id="he-time" value="${rec.completedAt || getCurrentHHMM()}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'التصنيف' : 'Category'}</label>
+              <select id="he-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                ${HABIT_CATEGORIES.map(c => `<option value="${c.id}" ${(h.category || 'religious') === c.id ? 'selected' : ''}>${state.settings.lang === 'ar' ? c.ar : c.en}</option>`).join('')}
+                ${!HABIT_CATEGORIES.some(c => c.id === h.category) && h.category ? `<option value="${escapeHtml(h.category)}" selected>${escapeHtml(h.category)}</option>` : ''}
+                <option value="__custom">${state.settings.lang === 'ar' ? 'تصنيف آخر…' : 'Custom…'}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'الفترة' : 'Time'}</label>
+              <select id="he-period" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                ${HABIT_PERIODS.map(per => `<option value="${per}" ${h.period === per ? 'selected' : ''}>${habitPeriodLabel(per)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'اسم التصنيف المخصص (عند اختيار «آخر»)' : 'Custom category name (if Custom)'}</label>
+            <input type="text" id="he-category-custom" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1">${t('notes')}</label>
@@ -1750,13 +1858,17 @@
           </div>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </div>
         </form>
       `);
       document.getElementById('habit-edit-form').onsubmit = (e) => {
         e.preventDefault();
         const done = document.getElementById('he-done').checked;
+        let heCategory = document.getElementById('he-category').value;
+        if (heCategory === '__custom') heCategory = document.getElementById('he-category-custom').value.trim() || h.category || 'personal';
+        h.category = heCategory;
+        h.period = document.getElementById('he-period').value;
         day.habits[habitId] = {
           completed: done,
           completedAt: done ? document.getElementById('he-time').value : '',
@@ -1817,7 +1929,7 @@
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </div>
         </form>
       `);
@@ -2055,17 +2167,17 @@
       el.innerHTML = `
         <div class="space-y-5">
           <!-- Hero Card -->
-          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="hero-card rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs font-bold uppercase tracking-wider ${state.selectedDate === getTodayStr() ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${getRelativeDateLabel(state.selectedDate)}</span>
-                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">🌙 ${formatHijriDate(state.selectedDate)}</span>
-                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">${hijriSourceLabel(state.selectedDate)}</span>
+                <span class="text-xs font-bold uppercase tracking-wider ${state.selectedDate === getTodayStr() ? 'text-violet-300' : 'text-amber-300'}">${getRelativeDateLabel(state.selectedDate)}</span>
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white/15 text-violet-100">🌙 ${formatHijriDate(state.selectedDate)}</span>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">${hijriSourceLabel(state.selectedDate)}</span>
               </div>
               <h2 class="text-xl sm:text-2xl font-extrabold mt-1">${formatDisplayDate(state.selectedDate)}</h2>
-              <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <span class="inline-flex items-center gap-1"><i data-lucide="briefcase" class="w-3.5 h-3.5 text-blue-500"></i> ${day.work.isWorkingDay === true ? `${t('workingDay')} (${day.work.startTime}–${day.work.endTime})` : day.work.isWorkingDay === false ? t('dayOff') : (state.settings.lang === 'ar' ? 'لم يُحدد جدول العمل' : 'Work not set')}</span>
-                <span class="inline-flex items-center gap-1"><i data-lucide="bell" class="w-3.5 h-3.5 text-emerald-500"></i> ${state.settings.lang === 'ar' ? 'الصلاة القادمة:' : 'Next Prayer:'} <strong>${state.settings.lang === 'ar' ? nextPrayer.ar : nextPrayer.en} (${npInfo.time})${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(npInfo.diffMin) + (npInfo.tomorrow ? (state.settings.lang === 'ar' ? ' (غداً)' : ' (tomorrow)') : '') : ''}</strong></span>
+              <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-300">
+                <span class="inline-flex items-center gap-1"><i data-lucide="briefcase" class="w-3.5 h-3.5 text-violet-300"></i> ${day.work.isWorkingDay === true ? `${t('workingDay')} (${day.work.startTime}–${day.work.endTime})` : day.work.isWorkingDay === false ? t('dayOff') : (state.settings.lang === 'ar' ? 'لم يُحدد جدول العمل' : 'Work not set')}</span>
+                <span class="inline-flex items-center gap-1"><i data-lucide="bell" class="w-3.5 h-3.5 text-violet-300"></i> ${state.settings.lang === 'ar' ? 'الصلاة القادمة:' : 'Next Prayer:'} <strong>${state.settings.lang === 'ar' ? nextPrayer.ar : nextPrayer.en} (${npInfo.time})${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(npInfo.diffMin) + (npInfo.tomorrow ? (state.settings.lang === 'ar' ? ' (غداً)' : ' (tomorrow)') : '') : ''}</strong></span>
                 ${pTimes.sunrise ? `<span class="inline-flex items-center gap-1"><i data-lucide="sunrise" class="w-3.5 h-3.5 text-amber-500"></i> ${state.settings.lang === 'ar' ? 'الشروق' : 'Sunrise'} <strong>${pTimes.sunrise}</strong></span>` : ''}
               </div>
             </div>
@@ -2073,14 +2185,14 @@
             <div class="flex items-center gap-3 self-start sm:self-center">
               <div class="relative w-16 h-16 flex items-center justify-center">
                 <svg class="w-16 h-16 -rotate-90" viewBox="0 0 36 36">
-                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="3.5" />
-                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#059669" stroke-width="3.5" stroke-dasharray="${m.progressPct}, 100" stroke-linecap="round" />
+                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" class="text-white/20" stroke-width="3.5" />
+                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#B692F6" stroke-width="3.5" stroke-dasharray="${m.progressPct}, 100" stroke-linecap="round" />
                 </svg>
                 <span class="absolute text-sm font-extrabold">${m.progressPct}%</span>
               </div>
               <div>
                 <p class="text-xs font-bold">${t('dailyProgress')}</p>
-                <button onclick="openLogHourModal()" class="mt-1 px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">+ ${t('logHour')}</button>
+                <button onclick="openLogHourModal()" class="mt-1 px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold">+ ${t('logHour')}</button>
               </div>
             </div>
           </div>
@@ -2101,44 +2213,44 @@
               const tDay = getDayRecord(tomorrowInfo.date);
               const tTimes = calcPrayerTimes(tomorrowInfo.date, state.settings.location, state.settings.prayerMethod);
               return `
-              <div class="bg-gradient-to-r from-indigo-50 to-emerald-50 dark:from-indigo-950/30 dark:to-emerald-950/30 rounded-2xl p-4 sm:p-5 border border-indigo-200 dark:border-indigo-800 flex flex-wrap items-center justify-between gap-3">
+              <div class="bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 flex flex-wrap items-center justify-between gap-3">
                 <div class="space-y-1">
-                  <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-indigo-500"></i> ${isAr ? 'تذكير: غداً يوم صيام' : 'Reminder: tomorrow is a fasting day'}</h3>
+                  <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-violet-500"></i> ${isAr ? 'تذكير: غداً يوم صيام' : 'Reminder: tomorrow is a fasting day'}</h3>
                   <p class="text-xs text-slate-600 dark:text-slate-300">${fastingInfoLabel(tomorrowInfo)} • ${formatHijriDate(tomorrowInfo.date)} • ${isAr ? 'السحور قبل' : 'Suhoor before'} <strong>${tTimes.fajr}</strong> • ${isAr ? 'الإفطار' : 'Iftar'} <strong>${tTimes.maghrib}</strong></p>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button onclick="toggleFastingPlanned('${tomorrowInfo.date}')" class="px-3.5 py-2 rounded-xl text-xs font-bold ${tDay.fasting.planned ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-700'}">${tDay.fasting.planned ? (isAr ? '✓ مخطط للصيام' : '✓ Planned') : (isAr ? 'سأصوم غداً إن شاء الله' : 'I plan to fast')}</button>
-                  <button onclick="openView('fasting')" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">${t('more')} →</button>
+                  <button onclick="toggleFastingPlanned('${tomorrowInfo.date}')" class="px-3.5 py-2 rounded-xl text-xs font-bold ${tDay.fasting.planned ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-violet-300 dark:border-violet-700'}">${tDay.fasting.planned ? (isAr ? '✓ مخطط للصيام' : '✓ Planned') : (isAr ? 'سأصوم غداً إن شاء الله' : 'I plan to fast')}</button>
+                  <button onclick="openView('fasting')" class="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline">${t('more')} →</button>
                 </div>
               </div>`;
             }
             const f = day.fasting;
             return `
-            <div class="bg-gradient-to-r from-indigo-50 to-emerald-50 dark:from-indigo-950/30 dark:to-emerald-950/30 rounded-2xl p-4 sm:p-5 border border-indigo-200 dark:border-indigo-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 flex flex-wrap items-center justify-between gap-3">
               <div class="space-y-1">
-                <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-indigo-500"></i> ${isAr ? 'صيام اليوم' : "Today's Fast"} — ${fastingInfoLabel(info)}</h3>
+                <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-violet-500"></i> ${isAr ? 'صيام اليوم' : "Today's Fast"} — ${fastingInfoLabel(info)}</h3>
                 <p class="text-xs text-slate-600 dark:text-slate-300">${formatHijriDate(state.selectedDate)} (${hijriSourceLabel(state.selectedDate)}) • ${isAr ? 'السحور قبل الفجر' : 'Suhoor before Fajr'} <strong>${pTimes.fajr}</strong>${pTimes.imsak ? ` (${isAr ? 'الإمساك' : 'Imsak'} ${pTimes.imsak})` : ''} • ${isAr ? 'الإفطار عند المغرب' : 'Iftar at Maghrib'} <strong>${pTimes.maghrib}</strong>${f.completed && f.completedAt ? ` • ✓ ${f.completedAt}` : ''}</p>
               </div>
               <div class="flex items-center gap-2">
-                <button onclick="toggleFasting('${state.selectedDate}')" class="px-4 py-2 rounded-xl text-xs font-bold ${f.completed ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-700'}">${f.completed ? (isAr ? '✓ صائم اليوم' : '✓ Fasting today') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
-                <button onclick="openView('fasting')" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">${t('more')} →</button>
+                <button onclick="toggleFasting('${state.selectedDate}')" class="px-4 py-2 rounded-xl text-xs font-bold ${f.completed ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-violet-300 dark:border-violet-700'}">${f.completed ? (isAr ? '✓ صائم اليوم' : '✓ Fasting today') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
+                <button onclick="openView('fasting')" class="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline">${t('more')} →</button>
               </div>
             </div>`;
           })()}
 
           <!-- 4 Key Metric Cards -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <button onclick="openView('hourly')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-400 transition">
+            <button onclick="openView('hourly')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
               <p class="text-[11px] text-slate-500 font-semibold">${t('productiveHours')}</p>
-              <p class="text-xl font-extrabold mt-1 text-emerald-600">${minToHoursStr(m.productiveMin)}</p>
+              <p class="text-xl font-extrabold mt-1 text-violet-600">${minToHoursStr(m.productiveMin)}</p>
             </button>
-            <button onclick="openView('work')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 transition">
+            <button onclick="openView('work')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
               <p class="text-[11px] text-slate-500 font-semibold">${t('freeTime')}</p>
-              <p class="text-xl font-extrabold mt-1 text-blue-600">${minToHoursStr(m.remainingFreeMin)}</p>
+              <p class="text-xl font-extrabold mt-1 text-violet-600">${minToHoursStr(m.remainingFreeMin)}</p>
             </button>
-            <button onclick="openView('sleep')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 transition">
+            <button onclick="openView('sleep')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
               <p class="text-[11px] text-slate-500 font-semibold">${t('sleepDuration')}</p>
-              <p class="text-xl font-extrabold mt-1 text-indigo-500">${m.sleepMin ? minToHoursStr(m.sleepMin) : '--'}</p>
+              <p class="text-xl font-extrabold mt-1 text-violet-500">${m.sleepMin ? minToHoursStr(m.sleepMin) : '--'}</p>
             </button>
             <button onclick="openView('quran')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-amber-400 transition">
               <p class="text-[11px] text-slate-500 font-semibold">${t('quranProgress')}</p>
@@ -2151,15 +2263,15 @@
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div class="flex flex-wrap items-center gap-2.5">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
-                  <i data-lucide="moon-star" class="w-4 h-4 text-emerald-500"></i>
+                  <i data-lucide="moon-star" class="w-4 h-4 text-violet-500"></i>
                   ${t('navPrayers')} (${m.prayersDone}/5)
                 </h3>
-                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
+                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
                   ${pTimes._source === 'online' ? (state.settings.lang === 'ar' ? 'مواقيت أونلاين ✓' : 'Live Online Times ✓') : (state.settings.lang === 'ar' ? 'حساب أوفلاين' : 'Offline Calc')}
                 </span>
                 <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> ${t('onTime')}
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">
+                    <span class="w-2 h-2 rounded-full bg-violet-500"></span> ${t('onTime')}
                   </span>
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">
                     <span class="w-2 h-2 rounded-full bg-amber-500"></span> ${t('delayed')}
@@ -2169,17 +2281,17 @@
                   </span>
                 </div>
               </div>
-              <button onclick="openView('prayers')" class="text-xs font-semibold text-emerald-600 hover:underline">${t('more')} →</button>
+              <button onclick="openView('prayers')" class="text-xs font-semibold text-violet-600 hover:underline">${t('more')} →</button>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               ${PRAYERS.map(p => {
                 const rec = day.prayers?.[p.id] || { status: 'not_completed', completedAt: '' };
                 const isDone = rec.status === 'on_time' || rec.status === 'delayed';
-                const cardStyle = rec.status === 'on_time' ? 'bg-emerald-500 text-white border-emerald-500'
+                const cardStyle = rec.status === 'on_time' ? 'bg-violet-500 text-white border-violet-500'
                   : rec.status === 'delayed' ? 'bg-amber-500 text-white border-amber-500'
                   : rec.status === 'missed' ? 'bg-rose-500 text-white border-rose-500'
-                  : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400';
+                  : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-violet-400';
                 return `
                   <div onclick="quickMarkPrayer('${p.id}')" class="cursor-pointer p-3 rounded-xl border transition active:scale-[0.98] ${cardStyle}">
                     <div class="flex items-center justify-between gap-1">
@@ -2208,13 +2320,13 @@
             const isAr = state.settings.lang === 'ar';
             const rubLabel = isAr ? 'ربع' : "Rub'";
             return `
-              <div class="bg-gradient-to-r from-amber-50 to-emerald-50 dark:from-amber-950/25 dark:to-emerald-950/25 rounded-2xl p-4 sm:p-5 border border-amber-200/80 dark:border-amber-800/60 space-y-3">
+              <div class="bg-gradient-to-r from-amber-50 to-violet-50 dark:from-amber-950/25 dark:to-violet-950/25 rounded-2xl p-4 sm:p-5 border border-amber-200/80 dark:border-amber-800/60 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div class="space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <i data-lucide="book-open" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
                       <h3 class="font-bold text-sm">${isAr ? `ورد القرآن اليوم — الجزء ${qp.startPos.juz}` : `Today's Quran — Juz ${qp.startPos.juz}`}</h3>
-                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${qp.remainingForGoal === 0 ? 'bg-emerald-600 text-white' : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'}">
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${qp.remainingForGoal === 0 ? 'bg-violet-600 text-white' : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'}">
                         ${qp.remainingForGoal === 0
                           ? (qp.extraRubs > 0
                             ? (isAr ? `✓ اكتمل الورد (+${qp.extraRubs} ${rubLabel} إضافي للغد)` : `✓ Goal Done (+${qp.extraRubs} Extra ${rubLabel} carried over)`)
@@ -2229,19 +2341,19 @@
                     </p>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <button onclick="quickAddQuranRub(1)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                    <button onclick="quickAddQuranRub(1)" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm transition">
                       +1 ${rubLabel}
                     </button>
-                    <button onclick="quickAddQuranRub(2)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                    <button onclick="quickAddQuranRub(2)" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm transition">
                       +2 ${rubLabel}
                     </button>
-                    <button onclick="openLogQuranModal()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-emerald-500 transition">
+                    <button onclick="openLogQuranModal()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-violet-500 transition">
                       + ${isAr ? 'تسجيل بوقت / إضافي' : 'Log Time / Extra'}
                     </button>
-                    <button onclick="openSetQuranPositionModal()" class="p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-600" title="${isAr ? 'تحديد الجزء والربع الحالي' : 'Set Current Juz & Rub'}">
+                    <button onclick="openSetQuranPositionModal()" class="p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-violet-600" title="${isAr ? 'تحديد الجزء والربع الحالي' : 'Set Current Juz & Rub'}">
                       <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
                     </button>
-                    <button onclick="openView('quran')" class="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline px-1">${t('more')} →</button>
+                    <button onclick="openView('quran')" class="text-xs font-bold text-violet-700 dark:text-violet-400 hover:underline px-1">${t('more')} →</button>
                   </div>
                 </div>
 
@@ -2255,7 +2367,7 @@
                       const done = idx < qp.currentPos.rubDoneInJuz;
                       const isNext = idx === qp.currentPos.rubDoneInJuz;
                       return `<div title="${isAr ? 'ربع ' + (idx + 1) : "Rub' " + (idx + 1)}" class="h-2.5 rounded-full transition ${
-                        done ? 'bg-emerald-500' : isNext ? 'bg-amber-400 animate-pulse' : 'bg-white/80 dark:bg-slate-800'
+                        done ? 'bg-violet-500' : isNext ? 'bg-amber-400 animate-pulse' : 'bg-white/80 dark:bg-slate-800'
                       }"></div>`;
                     }).join('')}
                   </div>
@@ -2265,7 +2377,7 @@
                   <div class="flex flex-wrap items-center gap-1.5 pt-1">
                     <span class="text-[11px] font-semibold text-slate-500">${isAr ? 'جلسات اليوم:' : "Today's Sittings:"}</span>
                     ${sessions.map(s => `
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-800 border border-violet-200 dark:border-violet-800 text-[11px] font-bold text-violet-700 dark:text-violet-300 tabular-nums">
                         ⏱ ${s.time} • +${s.rubs} ${rubLabel}
                       </span>
                     `).join('')}
@@ -2280,53 +2392,61 @@
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
-                  <i data-lucide="check-square" class="w-4 h-4 text-emerald-500"></i>
+                  <i data-lucide="check-square" class="w-4 h-4 text-violet-500"></i>
                   ${t('navHabits')} (${m.habitsDone}/${m.habitsTotal})
                 </h3>
-                <button onclick="openView('habits')" class="text-xs font-semibold text-emerald-600 hover:underline">${t('more')} →</button>
+                <button onclick="openView('habits')" class="text-xs font-semibold text-violet-600 hover:underline">${t('more')} →</button>
               </div>
-              <div class="space-y-2">
-                ${state.habits.length === 0 ? `
-                  <p class="text-xs text-slate-400 py-4 text-center">${state.settings.lang === 'ar' ? 'لا توجد عادات مضافة.' : 'No habits added yet.'}</p>
-                ` : state.habits.map(h => {
+              ${(() => {
+                const isAr = state.settings.lang === 'ar';
+                if (!state.habits.length) return `<p class="text-xs text-slate-400 py-4 text-center">${isAr ? 'لا توجد عادات مضافة.' : 'No habits added yet.'}</p>`;
+                const row = (h) => {
                   const rec = day.habits?.[h.id];
                   const done = !!rec?.completed;
                   return `
-                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${done ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${done ? 'bg-violet-50/70 dark:bg-violet-500/10 border-violet-200 dark:border-violet-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
                       <button onclick="toggleHabit('${h.id}')" class="flex items-center gap-2.5 flex-1 text-start min-w-0">
-                        <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${done ? 'bg-emerald-500 text-white' : 'border-2 border-slate-300 dark:border-slate-600'}">
+                        <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${done ? 'bg-violet-600 text-white' : 'border-2 border-slate-300 dark:border-slate-600'}">
                           ${done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
                         </div>
                         <div class="min-w-0">
-                          <p class="text-xs font-semibold truncate ${done ? 'line-through text-slate-400' : ''}">${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}</p>
-                          ${done && rec.completedAt ? `<p class="text-[10px] text-emerald-600 tabular-nums">✓ ${rec.completedAt}</p>` : ''}
+                          <p class="text-xs font-semibold truncate ${done ? 'line-through text-slate-400' : ''}">${isAr ? (h.ar || h.en) : h.en}</p>
+                          ${done && rec.completedAt ? `<p class="text-[10px] text-violet-600 dark:text-violet-300 tabular-nums">✓ ${rec.completedAt}</p>` : ''}
                         </div>
                       </button>
-                      <button onclick="openHabitEditModal('${h.id}')" class="p-1 text-slate-400 hover:text-emerald-600 shrink-0" title="${t('editTime')}">
+                      <button onclick="openHabitEditModal('${h.id}')" class="p-1 text-slate-400 hover:text-violet-600 shrink-0" title="${t('editTime')}">
                         <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                       </button>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
+                    </div>`;
+                };
+                const grouped = (list) => groupHabits(list).map(g => `
+                  <div>
+                    <p class="text-[11px] font-bold text-violet-600 dark:text-violet-300 mb-1.5">${escapeHtml(habitCategoryLabel(g.category))} - ${habitPeriodLabel(g.period)}</p>
+                    <div class="space-y-2">${g.items.map(row).join('')}</div>
+                  </div>`).join('');
+                const cur = habitsForCurrentPeriod(state.habits);
+                return `
+                  <div class="md:hidden space-y-3">${cur.length ? grouped(cur) : `<p class="text-xs text-slate-400 py-3 text-center">${isAr ? 'لا عادات لهذا الوقت.' : 'No habits for this time of day.'}</p>`}</div>
+                  <div class="hidden md:block space-y-3">${grouped(state.habits)}</div>`;
+              })()}
             </div>
 
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
-                  <i data-lucide="clock" class="w-4 h-4 text-blue-500"></i>
+                  <i data-lucide="clock" class="w-4 h-4 text-violet-500"></i>
                   ${state.settings.lang === 'ar' ? 'الجدول الزمني اليومي' : 'Daily Timeline'}
                 </h3>
                 <span class="flex items-center gap-2">
-                  <button onclick="repeatLastActivity()" class="text-xs font-semibold text-blue-600 hover:underline">${state.settings.lang === 'ar' ? '↻ تكرار آخر نشاط' : '↻ Repeat last'}</button>
-                  <button onclick="openView('hourly')" class="text-xs font-semibold text-emerald-600 hover:underline">${t('more')} →</button>
+                  <button onclick="repeatLastActivity()" class="text-xs font-semibold text-violet-600 hover:underline">${state.settings.lang === 'ar' ? '↻ تكرار آخر نشاط' : '↻ Repeat last'}</button>
+                  <button onclick="openView('hourly')" class="text-xs font-semibold text-violet-600 hover:underline">${t('more')} →</button>
                 </span>
               </div>
               <div class="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
                 ${day.hourlyLogs.length === 0 ? `
                   <div class="py-6 text-center space-y-2">
                     <p class="text-xs text-slate-400">${state.settings.lang === 'ar' ? 'لم تُسجّل أنشطة اليوم بعد.' : 'No activities logged for this day yet.'}</p>
-                    <button onclick="openLogHourModal()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ ${t('logHour')}</button>
+                    <button onclick="openLogHourModal()" class="px-3.5 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-bold">+ ${t('logHour')}</button>
                   </div>
                 ` : day.hourlyLogs.map(log => {
                   const cat = getCat(log.category);
@@ -2342,7 +2462,7 @@
                         </div>
                       </div>
                       <div class="flex items-center gap-0.5 shrink-0">
-                        <button onclick="openLogHourModal('${log.id}')" class="p-1 text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button onclick="openLogHourModal('${log.id}')" class="p-1 text-slate-400 hover:text-violet-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                         <button onclick="deleteHourlyLog('${log.id}')" class="p-1 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                       </div>
                     </div>
@@ -2406,19 +2526,19 @@
       }
 
       const workCheckInCard = (day.work.isWorkingDay === null || day._editingWorkCheckIn) ? `
-        <div class="bg-gradient-to-r from-emerald-50 to-blue-50 dark:from-emerald-950/30 dark:to-blue-950/30 rounded-2xl p-4 sm:p-5 border border-emerald-200 dark:border-emerald-800 space-y-3">
+        <div class="bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-bold text-sm flex items-center gap-2">
-              <i data-lucide="briefcase" class="w-4 h-4 text-emerald-600"></i>
+              <i data-lucide="briefcase" class="w-4 h-4 text-violet-600"></i>
               ${t('workCheckInQ')}
             </h3>
             <div class="flex gap-2">
-              <button onclick="setQuickWorkDay(true)" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${day.work.isWorkingDay === true ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700'}">${t('yesWork')}</button>
+              <button onclick="setQuickWorkDay(true)" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${day.work.isWorkingDay === true ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700'}">${t('yesWork')}</button>
               <button onclick="setQuickWorkDay(false)" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${day.work.isWorkingDay === false ? 'bg-slate-800 text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700'}">${t('noWork')}</button>
             </div>
           </div>
           ${day.work.isWorkingDay === true ? `
-            <form onsubmit="saveQuickWorkCheckIn(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60 items-end">
+            <form onsubmit="saveQuickWorkCheckIn(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-violet-200/60 dark:border-violet-800/60 items-end">
               <div>
                 <label class="block text-[11px] font-semibold mb-1">${state.settings.lang === 'ar' ? 'بداية العمل' : 'Start Time'}</label>
                 <input type="time" id="qw-start" value="${day.work.startTime}" required class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
@@ -2431,9 +2551,9 @@
                 <label class="block text-[11px] font-semibold mb-1">${state.settings.lang === 'ar' ? 'الاستراحة (دقائق)' : 'Break (min)'}</label>
                 <input type="number" id="qw-break" value="${day.work.breakMin}" min="0" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
               </div>
-              <button type="submit" class="py-2 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+              <button type="submit" class="py-2 px-4 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
               <label class="sm:col-span-4 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                <input type="checkbox" id="qw-skip" ${state.settings.skipRemindersDuringWork ? 'checked' : ''} class="accent-emerald-600" />
+                <input type="checkbox" id="qw-skip" ${state.settings.skipRemindersDuringWork ? 'checked' : ''} class="accent-violet-600" />
                 <span>${state.settings.lang === 'ar' ? 'إيقاف تذكير كل ساعة أثناء فترة العمل' : 'Skip hourly reminders during work shift'}</span>
               </label>
             </form>
@@ -2442,10 +2562,10 @@
       ` : `
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
           <span class="font-semibold flex items-center gap-2">
-            <i data-lucide="briefcase" class="w-4 h-4 text-emerald-600"></i>
+            <i data-lucide="briefcase" class="w-4 h-4 text-violet-600"></i>
             ${day.work.isWorkingDay ? `${t('workingDay')}: ${day.work.startTime} – ${day.work.endTime}` : `${t('dayOff')} (24h Free)`}
           </span>
-          <button onclick="getDayRecord(state.selectedDate)._editingWorkCheckIn=true; renderCurrentView();" class="text-emerald-600 font-bold hover:underline">${t('change')}</button>
+          <button onclick="getDayRecord(state.selectedDate)._editingWorkCheckIn=true; renderCurrentView();" class="text-violet-600 font-bold hover:underline">${t('change')}</button>
         </div>
       `;
 
@@ -2457,8 +2577,8 @@
               <p class="text-xs text-slate-500">${state.settings.lang === 'ar' ? 'المسجّل' : 'Tracked'}: ${minToHoursStr(m.trackedMin)} • ${state.settings.lang === 'ar' ? 'غير مسجّل' : 'Untracked'}: ${minToHoursStr(m.untrackedMin)}</p>
             </div>
             <div class="flex items-center gap-2">
-              <button onclick="repeatLastActivity()" class="px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-bold">↻ ${state.settings.lang === 'ar' ? 'تكرار آخر نشاط' : 'Repeat last activity'}</button>
-              <button onclick="openLogHourModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <button onclick="repeatLastActivity()" class="px-3.5 py-2 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold">↻ ${state.settings.lang === 'ar' ? 'تكرار آخر نشاط' : 'Repeat last activity'}</button>
+              <button onclick="openLogHourModal()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="plus" class="w-4 h-4"></i> ${t('logHour')}
               </button>
             </div>
@@ -2472,9 +2592,9 @@
               const cat = getCat(log.category);
               const dur = calcDurationMin(log.startTime, log.endTime);
               const blockClass = log.isAutoWork
-                ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800'
+                ? 'bg-violet-50/70 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800'
                 : log.isAutoSleep
-                  ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800'
+                  ? 'bg-violet-50/70 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800'
                   : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700';
               const prefixIcon = log.isAutoWork ? '💼 ' : log.isAutoSleep ? '🌙 ' : '';
               return `
@@ -2488,7 +2608,7 @@
                     </div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    <button onclick="openLogHourModal('${log.id}')" class="p-1.5 text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                    <button onclick="openLogHourModal('${log.id}')" class="p-1.5 text-slate-400 hover:text-violet-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
                     <button onclick="deleteHourlyLog('${log.id}')" class="p-1.5 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 </div>
@@ -2501,7 +2621,7 @@
               <h3 class="font-bold text-sm mb-3 text-slate-500">${state.settings.lang === 'ar' ? 'ساعات غير مسجلة (اضغط للإضافة السريعة)' : 'Untracked Hours (Tap to Fill)'}</h3>
               <div class="flex flex-wrap gap-2">
                 ${gaps.map(g => `
-                  <button onclick="openLogHourModal(null, '${g.s}', '${g.e}')" class="px-3 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 transition">
+                  <button onclick="openLogHourModal(null, '${g.s}', '${g.e}')" class="px-3 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-violet-500 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 transition">
                     + ${g.s} – ${g.e}
                   </button>
                 `).join('')}
@@ -2565,11 +2685,11 @@
             </div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <p class="text-[11px] text-slate-500">${state.settings.lang === 'ar' ? 'العمل الفعلي' : 'Actual Work'}</p>
-              <p class="text-lg font-extrabold mt-1 text-emerald-600">${minToHoursStr(m.workScheduledMin)}</p>
+              <p class="text-lg font-extrabold mt-1 text-violet-600">${minToHoursStr(m.workScheduledMin)}</p>
             </div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <p class="text-[11px] text-slate-500">${t('freeTime')}</p>
-              <p class="text-lg font-extrabold mt-1 text-blue-600">${minToHoursStr(m.remainingFreeMin)}</p>
+              <p class="text-lg font-extrabold mt-1 text-violet-600">${minToHoursStr(m.remainingFreeMin)}</p>
             </div>
           </div>
 
@@ -2603,7 +2723,7 @@
                 <input type="text" id="wk-notes" value="${escapeHtml(w.notes || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
               </div>
             </div>
-            <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="px-6 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </form>
         </div>
       `;
@@ -2621,21 +2741,21 @@
             <div>
               <div class="flex items-center gap-2">
                 <h2 class="text-xl font-bold">${t('navPrayers')}</h2>
-                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
+                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
                   ${pTimes._source === 'online' ? (state.settings.lang === 'ar' ? 'مواقيت أونلاين رسمية ✓' : 'Live Online Official Times ✓') : (state.settings.lang === 'ar' ? 'حساب فلكي أوفلاين' : 'Offline Astronomical Calc')}
                 </span>
               </div>
               <p class="text-xs text-slate-500 mt-0.5">🌙 ${formatHijriDate(state.selectedDate)} (${hijriSourceLabel(state.selectedDate)}) • ${state.settings.location.name}${pTimes.timezone ? ' • ' + escapeHtml(pTimes.timezone) : ''} • ${PRAYER_METHODS[state.settings.prayerMethod].name}</p>
             </div>
             <div class="flex items-center gap-2 text-xs font-bold">
-              <span class="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">${t('onTime')}: ${m.prayersOnTime}</span>
+              <span class="px-2.5 py-1 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">${t('onTime')}: ${m.prayersOnTime}</span>
               <span class="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">${t('delayed')}: ${m.prayersDelayed}</span>
             </div>
           </div>
 
           ${(() => { const np = nextPrayerInfo(state.selectedDate); const isAr = state.settings.lang === 'ar'; return `
           <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">⏳ ${isAr ? 'الصلاة القادمة' : 'Next'}: ${isAr ? np.prayer.ar : np.prayer.en} ${np.time}${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(np.diffMin) : ''}</span>
+            <span class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">⏳ ${isAr ? 'الصلاة القادمة' : 'Next'}: ${isAr ? np.prayer.ar : np.prayer.en} ${np.time}${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(np.diffMin) : ''}</span>
             ${pTimes.imsak ? `<span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800">${isAr ? 'الإمساك' : 'Imsak'} ${pTimes.imsak}</span>` : ''}
             ${pTimes.sunrise ? `<span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800">🌅 ${isAr ? 'الشروق' : 'Sunrise'} ${pTimes.sunrise}</span>` : ''}
             ${pTimes.midnight ? `<span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800">${isAr ? 'منتصف الليل' : 'Midnight'} ${pTimes.midnight}</span>` : ''}
@@ -2644,7 +2764,7 @@
           <div class="space-y-2.5">
             ${PRAYERS.map(p => {
               const rec = day.prayers?.[p.id] || { status: 'not_completed', completedAt: '' };
-              const statusBadge = rec.status === 'on_time' ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold">${t('onTime')}</span>`
+              const statusBadge = rec.status === 'on_time' ? `<span class="px-2.5 py-1 rounded-lg bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-bold">${t('onTime')}</span>`
                 : rec.status === 'delayed' ? `<span class="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold">${t('delayed')}</span>`
                 : rec.status === 'missed' ? `<span class="px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold">${t('missed')}</span>`
                 : `<span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-semibold">${t('notCompleted')}</span>`;
@@ -2653,11 +2773,11 @@
                 <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 class="font-bold text-base">${state.settings.lang === 'ar' ? p.ar : p.en}</h3>
-                    <p class="text-xs text-slate-500 tabular-nums">${t('adhanTime')}: <strong>${pTimes[p.id]}</strong> ${rec.completedAt ? ` • ${t('completedAt')}: <strong class="text-emerald-600">${rec.completedAt}</strong>` : ''}</p>
+                    <p class="text-xs text-slate-500 tabular-nums">${t('adhanTime')}: <strong>${pTimes[p.id]}</strong> ${rec.completedAt ? ` • ${t('completedAt')}: <strong class="text-violet-600">${rec.completedAt}</strong>` : ''}</p>
                   </div>
                   <div class="flex items-center gap-2">
                     ${statusBadge}
-                    <button onclick="quickMarkPrayer('${p.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">✓ ${state.settings.lang === 'ar' ? 'تسجيل الآن' : 'Mark Now'}</button>
+                    <button onclick="quickMarkPrayer('${p.id}')" class="px-3.5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">✓ ${state.settings.lang === 'ar' ? 'تسجيل الآن' : 'Mark Now'}</button>
                     <button onclick="openPrayerEditModal('${p.id}')" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700" title="${t('editTime')}">
                       <i data-lucide="pencil" class="w-4 h-4"></i>
                     </button>
@@ -2691,19 +2811,28 @@
             <label class="block text-xs font-semibold mb-1">الاسم بالعربية (اختياري)</label>
             <input type="text" id="nh-ar" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
           </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'التصنيف' : 'Category'}</label>
+              <select id="nh-category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                ${HABIT_CATEGORIES.map(c => `<option value="${c.id}">${state.settings.lang === 'ar' ? c.ar : c.en}</option>`).join('')}
+                <option value="__custom">${state.settings.lang === 'ar' ? 'تصنيف آخر…' : 'Custom…'}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'الفترة المفضلة' : 'Preferred Time'}</label>
+              <select id="nh-period" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                ${HABIT_PERIODS.map(per => `<option value="${per}">${habitPeriodLabel(per)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
           <div>
-            <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'الفترة المفضلة' : 'Preferred Time'}</label>
-            <select id="nh-period" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
-              <option value="morning">${t('morning')}</option>
-              <option value="afternoon">${t('afternoon')}</option>
-              <option value="evening">${t('evening')}</option>
-              <option value="night">${t('night')}</option>
-              <option value="anytime">${t('anytime')}</option>
-            </select>
+            <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'اسم التصنيف المخصص (عند اختيار «آخر»)' : 'Custom category name (if Custom)'}</label>
+            <input type="text" id="nh-category-custom" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
           </div>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </div>
         </form>
       `);
@@ -2711,7 +2840,9 @@
         e.preventDefault();
         const en = document.getElementById('nh-en').value.trim();
         const ar = document.getElementById('nh-ar').value.trim() || en;
-        state.habits.push({ id: 'h_' + Date.now(), en, ar, period: document.getElementById('nh-period').value });
+        let category = document.getElementById('nh-category').value;
+        if (category === '__custom') category = document.getElementById('nh-category-custom').value.trim() || 'personal';
+        state.habits.push({ id: 'h_' + Date.now(), en, ar, period: document.getElementById('nh-period').value, category });
         saveState();
         autoSyncIfEnabled();
         closeModal();
@@ -2726,10 +2857,42 @@
       renderCurrentView();
     };
 
+    window.setHabitCategoryFilter = function(cat) {
+      state.habitCategoryFilter = cat;
+      renderCurrentView();
+    };
+
+    function habitRowHtml(h, day) {
+      const rec = day.habits?.[h.id];
+      const done = !!rec?.completed;
+      return `
+        <div class="flex items-center justify-between p-3 rounded-xl border ${done ? 'bg-violet-50/70 dark:bg-violet-500/10 border-violet-200 dark:border-violet-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
+          <button onclick="toggleHabit('${h.id}')" class="flex items-center gap-3 flex-1 text-start min-w-0">
+            <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${done ? 'bg-violet-600 text-white' : 'border-2 border-slate-300 dark:border-slate-600'}">
+              ${done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold truncate ${done ? 'line-through text-slate-400' : ''}">${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}</p>
+              ${done && rec.completedAt ? `<p class="text-[11px] text-violet-600 dark:text-violet-300 tabular-nums">✓ ${rec.completedAt}${rec.notes ? ' • ' + escapeHtml(rec.notes) : ''}</p>` : ''}
+            </div>
+          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="openHabitEditModal('${h.id}')" class="p-1.5 text-slate-400 hover:text-violet-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+            <button onclick="deleteHabit('${h.id}')" class="p-1.5 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>`;
+    }
+
     function renderHabitsView(el) {
+      const isAr = state.settings.lang === 'ar';
       const day = getDayRecord(state.selectedDate);
       const m = computeDayMetrics(state.selectedDate);
-      const periods = ['morning', 'afternoon', 'evening', 'night', 'anytime'];
+      normalizeHabits(state.habits);
+      const presentCats = [...new Set(state.habits.map(h => h.category))];
+      const chipCats = ['all', ...HABIT_CATEGORIES.map(c => c.id), ...presentCats.filter(c => !HABIT_CATEGORIES.some(x => x.id === c))];
+      const filter = chipCats.includes(state.habitCategoryFilter) ? state.habitCategoryFilter : 'all';
+      const visible = filter === 'all' ? state.habits : state.habits.filter(h => h.category === filter);
+      const groups = groupHabits(visible);
 
       el.innerHTML = `
         <div class="space-y-5">
@@ -2738,42 +2901,24 @@
               <h2 class="text-xl font-bold">${t('navHabits')}</h2>
               <p class="text-xs text-slate-500">🌙 ${formatHijriDate(state.selectedDate)} • ${m.habitsDone}/${m.habitsTotal}</p>
             </div>
-            <button onclick="openAddHabitModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ ${t('add')}</button>
+            <button onclick="openAddHabitModal()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">+ ${isAr ? 'عادة جديدة' : 'New Habit'}</button>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            ${chipCats.map(cat => `
+              <button onclick="setHabitCategoryFilter('${escapeHtml(cat)}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold transition ${filter === cat ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500'}">${cat === 'all' ? (isAr ? 'الكل' : 'All') : escapeHtml(habitCategoryLabel(cat))}</button>
+            `).join('')}
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${periods.map(period => {
-              const list = state.habits.filter(h => h.period === period);
-              if (!list.length) return '';
-              return `
+            ${groups.length ? groups.map(g => `
                 <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
-                  <h3 class="font-bold text-xs uppercase tracking-wider text-emerald-600 mb-3">${t(period)}</h3>
+                  <h3 class="font-bold text-xs uppercase tracking-wider text-violet-600 dark:text-violet-300 mb-3">${escapeHtml(habitCategoryLabel(g.category))} - ${habitPeriodLabel(g.period)}</h3>
                   <div class="space-y-2">
-                    ${list.map(h => {
-                      const rec = day.habits?.[h.id];
-                      const done = !!rec?.completed;
-                      return `
-                        <div class="flex items-center justify-between p-3 rounded-xl border ${done ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
-                          <button onclick="toggleHabit('${h.id}')" class="flex items-center gap-3 flex-1 text-start">
-                            <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${done ? 'bg-emerald-500 text-white' : 'border-2 border-slate-300 dark:border-slate-600'}">
-                              ${done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
-                            </div>
-                            <div>
-                              <p class="text-sm font-semibold ${done ? 'line-through text-slate-400' : ''}">${state.settings.lang === 'ar' ? (h.ar || h.en) : h.en}</p>
-                              ${done && rec.completedAt ? `<p class="text-[11px] text-emerald-600 tabular-nums">✓ ${rec.completedAt}${rec.notes ? ' • ' + escapeHtml(rec.notes) : ''}</p>` : ''}
-                            </div>
-                          </button>
-                          <div class="flex items-center gap-1">
-                            <button onclick="openHabitEditModal('${h.id}')" class="p-1.5 text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                            <button onclick="deleteHabit('${h.id}')" class="p-1.5 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                          </div>
-                        </div>
-                      `;
-                    }).join('')}
+                    ${g.items.map(h => habitRowHtml(h, day)).join('')}
                   </div>
                 </div>
-              `;
-            }).join('')}
+              `).join('') : `<p class="text-xs text-slate-400 py-8 text-center">${isAr ? 'لا توجد عادات في هذا التصنيف.' : 'No habits in this category.'}</p>`}
           </div>
         </div>
       `;
@@ -2800,7 +2945,7 @@
         const times = calcPrayerTimes(info.date, state.settings.location, state.settings.prayerMethod, { fetch: withinFetch });
         const isPast = info.date < today;
         return `
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border ${f.completed ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-800' : info.forbidden ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border ${f.completed ? 'bg-violet-50/70 dark:bg-violet-500/10 border-violet-200 dark:border-violet-800' : info.forbidden ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
             <div class="min-w-0">
               <p class="text-sm font-bold">${info.date === today ? (isAr ? 'اليوم' : 'Today') + ' • ' : ''}${formatDisplayDate(info.date)}</p>
               <p class="text-[11px] text-slate-500">🌙 ${formatHijriDate(info.date)} • ${fastingInfoLabel(info)}${info.isFastingDay ? ` • ${isAr ? 'السحور قبل' : 'Suhoor before'} ${times.fajr} • ${isAr ? 'الإفطار' : 'Iftar'} ${times.maghrib}` : ''}</p>
@@ -2808,8 +2953,8 @@
             ${info.forbidden
               ? `<span class="px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold">${isAr ? 'لا صيام' : 'No fasting'}</span>`
               : `<div class="flex items-center gap-1.5">
-                   ${!isPast && !f.completed ? `<button onclick="toggleFastingPlanned('${info.date}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${f.planned ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600'}">${f.planned ? (isAr ? '✓ مخطط' : '✓ Planned') : (isAr ? 'أخطط للصيام' : 'Plan')}</button>` : ''}
-                   <button onclick="toggleFasting('${info.date}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${f.completed ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 border border-emerald-400'}">${f.completed ? (isAr ? '✓ صائم' : '✓ Fasted') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
+                   ${!isPast && !f.completed ? `<button onclick="toggleFastingPlanned('${info.date}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${f.planned ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600'}">${f.planned ? (isAr ? '✓ مخطط' : '✓ Planned') : (isAr ? 'أخطط للصيام' : 'Plan')}</button>` : ''}
+                   <button onclick="toggleFasting('${info.date}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${f.completed ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-violet-400'}">${f.completed ? (isAr ? '✓ صائم' : '✓ Fasted') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
                  </div>`}
           </div>`;
       };
@@ -2817,16 +2962,16 @@
       el.innerHTML = `
         <div class="space-y-5">
           <div>
-            <h2 class="text-xl font-bold flex items-center gap-2"><i data-lucide="moon" class="w-5 h-5 text-indigo-500"></i> ${t('navFasting')}</h2>
+            <h2 class="text-xl font-bold flex items-center gap-2"><i data-lucide="moon" class="w-5 h-5 text-violet-500"></i> ${t('navFasting')}</h2>
             <p class="text-xs text-slate-500 mt-0.5">🌙 ${formatHijriDate(state.selectedDate)} (${hijriSourceLabel(state.selectedDate)}) • ${isAr ? 'الاثنين والخميس والأيام البيض 13–15' : 'Mondays, Thursdays & White Days 13–15'}</p>
           </div>
 
           <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'سلسلة الصيام' : 'Fasting streak'}</p><p class="text-xl font-extrabold text-indigo-500">🔥 ${stats.streak}</p></div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'سلسلة الصيام' : 'Fasting streak'}</p><p class="text-xl font-extrabold text-violet-500">🔥 ${stats.streak}</p></div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'هذا الشهر' : 'This month'}</p><p class="text-xl font-extrabold">${stats.monthCompleted}</p></div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'اثنين/خميس' : 'Mon/Thu total'}</p><p class="text-xl font-extrabold">${stats.monThu}</p></div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'الأيام البيض' : 'White Days total'}</p><p class="text-xl font-extrabold">${stats.white}</p></div>
-            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'إجمالي أيام الصيام' : 'All fasts'}</p><p class="text-xl font-extrabold text-emerald-600">${stats.totalCompleted}</p></div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'إجمالي أيام الصيام' : 'All fasts'}</p><p class="text-xl font-extrabold text-violet-600">${stats.totalCompleted}</p></div>
           </div>
 
           ${selInfo.isFastingDay || selInfo.forbidden ? `
@@ -2915,8 +3060,8 @@
       const isAr = state.settings.lang === 'ar';
       openModal(isAr ? 'تسجيل قراءة قرآن (ربع حزب / قراءة إضافية)' : "Log Quran Reading (Rub' Hizb / Extra)", `
         <form id="quran-session-form" class="space-y-4">
-          <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs">
-            <p class="font-bold text-emerald-800 dark:text-emerald-300">
+          <div class="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-xs">
+            <p class="font-bold text-violet-800 dark:text-violet-300">
               ${isAr
                 ? `موضعك الحالي: الجزء ${qp.currentPos.juz} — الربع ${qp.currentPos.nextRubInJuz} من 8`
                 : `Current Position: Juz ${qp.currentPos.juz} — Rub' ${qp.currentPos.nextRubInJuz} of 8`}
@@ -2939,7 +3084,7 @@
                 [8, isAr ? '8 أرباع (جزء كامل)' : "8 Rub' (1 Juz)"],
                 [10, isAr ? '10 أرباع (جزء + ربعين إضافي)' : "10 Rub' (1 Juz + 2 Extra)"]
               ].map(([val, lbl]) => `
-                <button type="button" onclick="document.getElementById('qs-rubs').value=${val}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-[11px] font-bold">${lbl}</button>
+                <button type="button" onclick="document.getElementById('qs-rubs').value=${val}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-violet-100 dark:hover:bg-violet-900/40 text-[11px] font-bold">${lbl}</button>
               `).join('')}
             </div>
             <input type="number" id="qs-rubs" min="1" max="32" value="2" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold" />
@@ -2957,7 +3102,7 @@
 
           <div class="flex justify-end gap-2 pt-1">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </div>
         </form>
       `);
@@ -2989,7 +3134,7 @@
           </div>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </div>
         </form>
       `);
@@ -3038,16 +3183,16 @@
               <button onclick="openSetQuranPositionModal()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
                 ${isAr ? 'تحديد موضعي' : 'Set Position'}
               </button>
-              <button onclick="openLogQuranModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+              <button onclick="openLogQuranModal()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">
                 + ${isAr ? 'تسجيل قراءة (أرباع)' : "Log Reading (Rub')"}
               </button>
             </div>
           </div>
 
-          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800 space-y-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-violet-200 dark:border-violet-800 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">${isAr ? 'ورد اليوم المحدد' : "Today's Assigned Juz"}</span>
+                <span class="text-xs font-bold uppercase tracking-wider text-violet-600">${isAr ? 'ورد اليوم المحدد' : "Today's Assigned Juz"}</span>
                 <h3 class="text-lg font-extrabold mt-0.5">
                   ${isAr
                     ? `الجزء ${qp.currentPos.juz} — الربع ${qp.currentPos.nextRubInJuz} من 8`
@@ -3055,14 +3200,14 @@
                 </h3>
                 <p class="text-xs text-slate-500 mt-0.5">
                   ${isAr
-                    ? `مجموع اليوم: <strong>${qp.todayRubs}/${qp.targetRubs} أرباع</strong> (${+(qp.todayRubs / 8).toFixed(2)} جزء)${qp.extraRubs > 0 ? ` • <span class="text-emerald-600 font-bold">+${qp.extraRubs} أرباع إضافية مُرحَّلة لليوم التالي</span>` : ''}`
-                    : `Today's Total: <strong>${qp.todayRubs}/${qp.targetRubs} Rub'</strong> (${+(qp.todayRubs / 8).toFixed(2)} Juz)${qp.extraRubs > 0 ? ` • <span class="text-emerald-600 font-bold">+${qp.extraRubs} Extra Rub' carried over</span>` : ''}`}
+                    ? `مجموع اليوم: <strong>${qp.todayRubs}/${qp.targetRubs} أرباع</strong> (${+(qp.todayRubs / 8).toFixed(2)} جزء)${qp.extraRubs > 0 ? ` • <span class="text-violet-600 font-bold">+${qp.extraRubs} أرباع إضافية مُرحَّلة لليوم التالي</span>` : ''}`
+                    : `Today's Total: <strong>${qp.todayRubs}/${qp.targetRubs} Rub'</strong> (${+(qp.todayRubs / 8).toFixed(2)} Juz)${qp.extraRubs > 0 ? ` • <span class="text-violet-600 font-bold">+${qp.extraRubs} Extra Rub' carried over</span>` : ''}`}
                 </p>
               </div>
               <div class="flex flex-wrap gap-1.5">
-                <button onclick="quickAddQuranRub(1)" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+1 ${rubLabel}</button>
-                <button onclick="quickAddQuranRub(2)" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+2 ${rubLabel}</button>
-                <button onclick="quickAddQuranRub(4)" class="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">+4 ${rubLabel}</button>
+                <button onclick="quickAddQuranRub(1)" class="px-3 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">+1 ${rubLabel}</button>
+                <button onclick="quickAddQuranRub(2)" class="px-3 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">+2 ${rubLabel}</button>
+                <button onclick="quickAddQuranRub(4)" class="px-3 py-2 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold">+4 ${rubLabel}</button>
                 <button onclick="quickAddQuranRub(${qp.remainingInCurrentJuz})" class="px-3 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">${isAr ? `إتمام ج${qp.currentPos.juz}` : `Finish Juz ${qp.currentPos.juz}`}</button>
               </div>
             </div>
@@ -3075,7 +3220,7 @@
                 return `
                   <div class="p-2.5 rounded-xl border text-center ${
                     done
-                      ? 'bg-emerald-500 text-white border-emerald-500'
+                      ? 'bg-violet-500 text-white border-violet-500'
                       : isNext
                         ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-400 text-amber-700 dark:text-amber-300'
                         : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-400'
@@ -3090,7 +3235,7 @@
             <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
               <div class="flex items-center justify-between">
                 <h4 class="font-bold text-xs text-slate-500 uppercase">${isAr ? 'جلسات القراءة اليوم (مجمّعة تلقائياً)' : "Today's Reading Sittings (Auto-Collected)"}</h4>
-                <span class="text-xs font-bold text-emerald-600">${isAr ? 'الإجمالي الكلي:' : 'All-Time:'} ${+(totalRubsAllTime / 8).toFixed(2)} ${t('juz')}</span>
+                <span class="text-xs font-bold text-violet-600">${isAr ? 'الإجمالي الكلي:' : 'All-Time:'} ${+(totalRubsAllTime / 8).toFixed(2)} ${t('juz')}</span>
               </div>
               ${(q.sessions || []).length === 0 ? `
                 <p class="text-xs text-slate-400 py-2">${isAr ? 'لم تسجّل أي جلسة قراءة اليوم بعد. اضغط +1 ربع أو +2 ربع في أي وقت خلال اليوم.' : "No reading sittings logged today yet. Tap +1 Rub' or +2 Rub' whenever you read."}</p>
@@ -3099,7 +3244,7 @@
                   ${q.sessions.map(s => `
                     <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
                       <div class="flex flex-wrap items-center gap-2">
-                        <span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">⏱ ${s.time}</span>
+                        <span class="px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 font-bold tabular-nums">⏱ ${s.time}</span>
                         <span class="font-extrabold">+${s.rubs} ${rubLabel}</span>
                         ${s.rangeLabel ? `<span class="text-slate-500">• ${escapeHtml(s.rangeLabel)}</span>` : ''}
                         ${s.notes ? `<span class="text-slate-400">(${escapeHtml(s.notes)})</span>` : ''}
@@ -3121,10 +3266,10 @@
                 return `
                   <button onclick="toggleJuz(${n})" class="py-2.5 rounded-xl font-bold text-xs border transition ${
                     done
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                      ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
                       : isCurrent
                         ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-400 ring-2 ring-amber-400/30'
-                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-violet-400'
                   }">${n}</button>
                 `;
               }).join('')}
@@ -3194,8 +3339,8 @@
               <input type="text" id="sl-notes" value="${escapeHtml(sl.notes || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-sm font-bold text-indigo-500">${state.settings.lang === 'ar' ? 'المدة:' : 'Duration:'} ${durMin ? minToHoursStr(durMin) : '--'}</span>
-              <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+              <span class="text-sm font-bold text-violet-500">${state.settings.lang === 'ar' ? 'المدة:' : 'Duration:'} ${durMin ? minToHoursStr(durMin) : '--'}</span>
+              <button type="submit" class="px-6 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
             </div>
           </form>
 
@@ -3210,7 +3355,7 @@
         const ctx = document.getElementById('sleep-chart');
         activeCharts.push(new Chart(ctx, {
           type: 'bar',
-          data: { labels, datasets: [{ label: 'Hours', data, backgroundColor: '#6366f1', borderRadius: 8 }] },
+          data: { labels, datasets: [{ label: 'Hours', data, backgroundColor: '#363F72', borderRadius: 8 }] },
           options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
         }));
       }
@@ -3241,7 +3386,7 @@
             </div>
             <input type="url" id="lb-cover" placeholder="${isAr ? 'رابط صورة الغلاف (اختياري)' : 'Cover image URL (optional)'}" class="${inputCls}" />
             <input type="text" id="lb-notes" placeholder="${t('notes')}" class="${inputCls}" />
-            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </form>
         `);
         document.getElementById('lib-form').onsubmit = (e) => {
@@ -3283,7 +3428,7 @@
               <input type="text" id="lm-desc" placeholder="${isAr ? 'الوصف' : 'Description'}" class="${inputCls}" />
             </div>
             <input type="text" id="lm-notes" placeholder="${t('notes')}" class="${inputCls}" />
-            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('save')}</button>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
           </form>
         `);
         document.getElementById('lib-form').onsubmit = (e) => {
@@ -3337,14 +3482,14 @@
         <div class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-xl font-bold">${t('navLibrary')}</h2>
-            <button onclick="openAddLibraryModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ ${t('add')}</button>
+            <button onclick="openAddLibraryModal()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">+ ${t('add')}</button>
           </div>
 
-          <div class="bg-emerald-50 dark:bg-emerald-950/30 rounded-2xl p-4 border border-emerald-200 dark:border-emerald-800 space-y-2">
+          <div class="bg-violet-50 dark:bg-violet-950/30 rounded-2xl p-4 border border-violet-200 dark:border-violet-800 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-bold text-emerald-800 dark:text-emerald-300">✨ ${isAr ? 'اقتراحات لوقت الفراغ' : 'Free Time Recommendations'}</span>
+              <span class="text-xs font-bold text-violet-800 dark:text-violet-300">✨ ${isAr ? 'اقتراحات لوقت الفراغ' : 'Free Time Recommendations'}</span>
               <div class="flex gap-1.5">
-                ${[15, 30, 60, 120].map(m => `<button onclick="state.freeTimeFilter=${m}; renderCurrentView();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${state.freeTimeFilter === m ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800'}">${m}m</button>`).join('')}
+                ${[15, 30, 60, 120].map(m => `<button onclick="state.freeTimeFilter=${m}; renderCurrentView();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${state.freeTimeFilter === m ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800'}">${m}m</button>`).join('')}
               </div>
             </div>
             <p class="text-xs text-slate-600 dark:text-slate-300">
@@ -3388,14 +3533,14 @@
                       ${b.notes ? `<p class="text-[11px] text-slate-400 mt-1">${escapeHtml(b.notes)}</p>` : ''}
                     </div>
                   </div>
-                  <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${pct}%"></div></div>
+                  <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-violet-500" style="width:${pct}%"></div></div>
                   <div class="flex items-center justify-between text-xs">
                     <span>${b.currentPage} / ${b.totalPages} (${pct}%)</span>
                     <span class="flex items-center gap-1.5">
                       <select onchange="const bObj=state.library.books.find(x=>x.id==='${b.id}'); bObj.status=this.value; if(this.value==='completed') bObj.currentPage=bObj.totalPages; saveState(); renderCurrentView();" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold">
                         ${['want', 'reading', 'completed', 'on_hold'].map(st => `<option value="${st}" ${(b.status || 'reading') === st ? 'selected' : ''}>${bookStatusLabel(st)}</option>`).join('')}
                       </select>
-                      <button onclick="const bObj=state.library.books.find(x=>x.id==='${b.id}'); bObj.currentPage=Math.min(bObj.totalPages, bObj.currentPage+10); if(bObj.currentPage>=bObj.totalPages) bObj.status='completed'; else if(bObj.status==='want') bObj.status='reading'; saveState(); renderCurrentView();" class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold">+10 ${isAr ? 'صفحات' : 'Pages'}</button>
+                      <button onclick="const bObj=state.library.books.find(x=>x.id==='${b.id}'); bObj.currentPage=Math.min(bObj.totalPages, bObj.currentPage+10); if(bObj.currentPage>=bObj.totalPages) bObj.status='completed'; else if(bObj.status==='want') bObj.status='reading'; saveState(); renderCurrentView();" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 font-bold">+10 ${isAr ? 'صفحات' : 'Pages'}</button>
                     </span>
                   </div>
                 </div>
@@ -3407,10 +3552,10 @@
                   <p class="text-xs text-slate-500">${escapeHtml(item.category || '')}${item.type ? ' • ' + escapeHtml(item.type) : ''}${item.platform ? ' • ' + escapeHtml(item.platform) : ''} • ${item.durationMin}m</p>
                   ${item.description ? `<p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(item.description)}</p>` : ''}
                   ${item.notes ? `<p class="text-[11px] text-slate-400">${escapeHtml(item.notes)}</p>` : ''}
-                  ${item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener" class="text-[11px] text-emerald-600 hover:underline">${isAr ? 'فتح الرابط' : 'Open Link'} ↗</a>` : ''}
+                  ${item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener" class="text-[11px] text-violet-600 hover:underline">${isAr ? 'فتح الرابط' : 'Open Link'} ↗</a>` : ''}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button onclick="const it=state.library['${tab}'].find(x=>x.id==='${item.id}'); it.done=!it.done; saveState(); renderCurrentView();" class="p-2 rounded-xl ${item.done ? 'bg-emerald-500 text-white' : 'bg-slate-100 dark:bg-slate-800'}"><i data-lucide="check" class="w-4 h-4"></i></button>
+                  <button onclick="const it=state.library['${tab}'].find(x=>x.id==='${item.id}'); it.done=!it.done; saveState(); renderCurrentView();" class="p-2 rounded-xl ${item.done ? 'bg-violet-500 text-white' : 'bg-slate-100 dark:bg-slate-800'}"><i data-lucide="check" class="w-4 h-4"></i></button>
                   <button onclick="state.library['${tab}']=state.library['${tab}'].filter(x=>x.id!=='${item.id}'); saveState(); renderCurrentView();" class="p-2 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>
               </div>
@@ -3467,7 +3612,7 @@
         const diff = a - b;
         if (!diff) return '';
         const sign = diff > 0 ? '+' : '−';
-        return ` <span class="text-[10px] font-bold ${diff > 0 ? 'text-emerald-600' : 'text-rose-500'}">(${sign}${fmt(Math.abs(diff))})</span>`;
+        return ` <span class="text-[10px] font-bold ${diff > 0 ? 'text-violet-600' : 'text-rose-500'}">(${sign}${fmt(Math.abs(diff))})</span>`;
       };
       const row = (label, curVal, prevVal, fmt) => `
         <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0 text-xs">
@@ -3514,11 +3659,11 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <p class="text-[11px] text-slate-500">${t('productiveHours')}</p>
-              <p class="text-lg font-extrabold text-emerald-600">${minToHoursStr(m.productiveMin)}</p>
+              <p class="text-lg font-extrabold text-violet-600">${minToHoursStr(m.productiveMin)}</p>
             </div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <p class="text-[11px] text-slate-500">${state.settings.lang === 'ar' ? 'ساعات العمل' : 'Work Hours'}</p>
-              <p class="text-lg font-extrabold text-blue-600">${minToHoursStr(m.workMin)}</p>
+              <p class="text-lg font-extrabold text-violet-600">${minToHoursStr(m.workMin)}</p>
             </div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <p class="text-[11px] text-slate-500">${state.settings.lang === 'ar' ? 'الوقت الضائع' : 'Wasted Time'}</p>
@@ -3599,7 +3744,7 @@
             data: {
               labels: wLabels,
               datasets: [
-                { label: state.settings.lang === 'ar' ? 'إنتاجية (ساعات)' : 'Productive (h)', data: wProd, backgroundColor: '#059669', borderRadius: 6 },
+                { label: state.settings.lang === 'ar' ? 'إنتاجية (ساعات)' : 'Productive (h)', data: wProd, backgroundColor: '#5E548E', borderRadius: 6 },
                 { label: state.settings.lang === 'ar' ? 'وقت ضائع (ساعات)' : 'Wasted (h)', data: wWasted, backgroundColor: '#e11d48', borderRadius: 6 }
               ]
             },
@@ -3662,7 +3807,7 @@
             const d = i + 1;
             const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             const st = statusFn(ds);
-            const cls = st === 'complete' ? 'bg-emerald-500 text-white'
+            const cls = st === 'complete' ? 'bg-violet-500 text-white'
               : st === 'partial' ? 'bg-amber-400 text-white'
               : st === 'missed' ? 'bg-rose-500 text-white'
               : 'bg-slate-100 dark:bg-slate-800 text-slate-500';
@@ -3711,7 +3856,7 @@
               const s = computeMonthlyStreakFor(ym, tr.fn);
               const p = computeMonthlyStreakFor(prevYm, tr.fn);
               return `
-                <button onclick="state.streakSelectedTracker='${tr.id}'; renderCurrentView();" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border ${tr.id === selected.id ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800'}">
+                <button onclick="state.streakSelectedTracker='${tr.id}'; renderCurrentView();" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border ${tr.id === selected.id ? 'border-violet-500 ring-2 ring-violet-500/20' : 'border-slate-200 dark:border-slate-800'}">
                   <div class="flex justify-between items-center">
                     <span class="font-bold text-sm">${tr.name}</span>
                     <span class="text-xs font-extrabold text-amber-500">🔥 ${s.current}d</span>
@@ -3734,7 +3879,7 @@
                       <span>${t('week')} ${w.weekNum} (${w.startDay}–${w.endDay})</span>
                       <strong>${w.completed}/${w.total} (${pct}%)</strong>
                     </div>
-                    <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${pct}%"></div></div>
+                    <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-violet-500" style="width:${pct}%"></div></div>
                   </div>
                 `;
               }).join('')}
@@ -3766,7 +3911,7 @@
             </div>
             <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
               <h3 class="font-bold text-sm">${formatDisplayDate(state.selectedDate)}</h3>
-              <p class="text-emerald-600 font-semibold">🌙 ${formatHijriDate(state.selectedDate)}</p>
+              <p class="text-violet-600 font-semibold">🌙 ${formatHijriDate(state.selectedDate)}</p>
               <p>${t('dailyProgress')}: <strong>${m.progressPct}%</strong></p>
               <p>${t('navPrayers')}: <strong>${m.prayersDone}/5</strong></p>
               <p>${t('navHabits')}: <strong>${m.habitsDone}/${m.habitsTotal}</strong></p>
@@ -3774,7 +3919,7 @@
               <p>${t('productiveHours')}: <strong>${minToHoursStr(m.productiveMin)}</strong></p>
               ${(() => { const fi = getFastingInfo(state.selectedDate); return (fi.isFastingDay || fi.forbidden || m.fastingDone) ? `<p>🌙 ${t('navFasting')}: <strong>${fastingInfoLabel(fi)}${m.fastingDone ? ' ✓' : ''}</strong></p>` : ''; })()}
               <p class="text-[10px] text-slate-400">🌙 = ${state.settings.lang === 'ar' ? 'يوم صيام' : 'fasting day'} • ✓ = ${state.settings.lang === 'ar' ? 'تم الصيام' : 'fasted'}</p>
-              <button onclick="openView('dashboard')" class="w-full mt-2 py-2 rounded-xl bg-emerald-600 text-white font-bold">${state.settings.lang === 'ar' ? 'فتح وتعديل هذا اليوم' : 'Open & Edit This Day'}</button>
+              <button onclick="openView('dashboard')" class="w-full mt-2 py-2 rounded-xl bg-violet-600 text-white font-bold">${state.settings.lang === 'ar' ? 'فتح وتعديل هذا اليوم' : 'Open & Edit This Day'}</button>
             </div>
           </div>
         </div>
@@ -3798,9 +3943,9 @@
           </div>
 
           <!-- Two-Way Google Drive & Google Sheets Sync -->
-          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800 space-y-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-violet-200 dark:border-violet-800 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="font-bold text-sm flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+              <h3 class="font-bold text-sm flex items-center gap-2 text-violet-700 dark:text-violet-400">
                 <i data-lucide="cloud" class="w-4 h-4"></i>
                 ${isAr ? 'مزامنة Google Drive و Google Sheets (حفظ وتحميل)' : 'Two-Way Google Drive & Sheets Sync'}
               </h3>
@@ -3810,7 +3955,7 @@
               </span>
             </div>
 
-            <div class="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-800 dark:text-blue-200 leading-relaxed">
+            <div class="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-[11px] text-violet-800 dark:text-violet-200 leading-relaxed">
               <strong>${isAr ? 'مهم لربط الهاتف بالموقع:' : 'Phone ↔ Website Note:'}</strong>
               ${isAr
                 ? 'الموقع والهاتف لكل منهما ذاكرة منفصلة، لذلك يجب وضع نفس رابط Web App (الذي ينتهي بـ <code>/exec</code>) على الجهازين — أو اضغط زر <strong>نسخ رابط ربط الهاتف</strong> وأرسله لنفسك لتفتحه على الهاتف بضغطة واحدة.'
@@ -3824,7 +3969,7 @@
               </div>
               <div class="flex items-end">
                 <label class="flex items-center gap-2 p-2.5 w-full rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer">
-                  <input type="checkbox" ${s.autoSyncSheets ? 'checked' : ''} onchange="state.settings.autoSyncSheets=this.checked; saveState(false); if(this.checked) smartBackgroundSync(true);" class="accent-emerald-600" />
+                  <input type="checkbox" ${s.autoSyncSheets ? 'checked' : ''} onchange="state.settings.autoSyncSheets=this.checked; saveState(false); if(this.checked) smartBackgroundSync(true);" class="accent-violet-600" />
                   <span>${isAr ? 'مزامنة تلقائية عند كل تعديل' : 'Auto-sync on every change'}</span>
                 </label>
               </div>
@@ -3833,21 +3978,21 @@
                 <input type="url" id="st-script-url" value="${escapeHtml(s.googleScriptUrl || '')}" onchange="state.settings.googleScriptUrl=this.value.trim(); state.lastSyncError=''; state.lastSyncCheckMsg=''; saveState(false); renderCurrentView(); if(validateScriptUrl(state.settings.googleScriptUrl).ok) smartBackgroundSync(true);" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border ${s.googleScriptUrl && !urlCheck.ok ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
                 ${s.googleScriptUrl && !urlCheck.ok ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">⚠ ${escapeHtml(urlCheck.msg)}</p>` : ''}
                 ${state.lastSyncError ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1.5 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">✗ ${escapeHtml(state.lastSyncError)}</p>` : ''}
-                ${!state.lastSyncError && state.lastSyncCheckMsg ? `<p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mt-1.5 p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">✓ ${escapeHtml(state.lastSyncCheckMsg)}</p>` : ''}
+                ${!state.lastSyncError && state.lastSyncCheckMsg ? `<p class="text-[11px] font-semibold text-violet-700 dark:text-violet-300 mt-1.5 p-2 rounded-lg bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800">✓ ${escapeHtml(state.lastSyncCheckMsg)}</p>` : ''}
               </div>
             </div>
 
             <div class="flex flex-wrap gap-2">
-              <button onclick="syncToGoogleSheetsNow(false)" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <button onclick="syncToGoogleSheetsNow(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> ${t('syncSheets')}
               </button>
-              <button onclick="loadFromGoogleDrive(false)" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <button onclick="loadFromGoogleDrive(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> ${t('loadDrive')}
               </button>
               <button onclick="testDriveConnection()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="activity" class="w-3.5 h-3.5"></i> ${t('testConn')}
               </button>
-              <button onclick="copyPhoneConnectLink()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <button onclick="copyPhoneConnectLink()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="link" class="w-3.5 h-3.5"></i> ${t('copyPhoneLink')}
               </button>
               <button onclick="openGoogleSheetsSetupGuide()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
@@ -3871,7 +4016,7 @@
           <!-- Prayer Times, Hijri, Quran & General Preferences -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
             <h3 class="font-bold text-sm flex items-center gap-2">
-              <i data-lucide="sliders" class="w-4 h-4 text-emerald-500"></i>
+              <i data-lucide="sliders" class="w-4 h-4 text-violet-500"></i>
               ${isAr ? 'إعدادات الصلاة والهجري والقرآن' : 'Prayer Times, Hijri & Quran Settings'}
             </h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -3918,45 +4063,45 @@
                 <i data-lucide="bell-ring" class="w-4 h-4 text-amber-500"></i>
                 ${isAr ? 'الإشعارات والتذكيرات التلقائية' : 'Notifications & Reminders'}
               </h3>
-              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${('Notification' in window && Notification.permission === 'granted') ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${('Notification' in window && Notification.permission === 'granted') ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
                 ${('Notification' in window && Notification.permission === 'granted') ? (isAr ? 'مفعّلة ✓' : 'Allowed ✓') : (isAr ? 'غير مفعّلة' : 'Not enabled')}
               </span>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-semibold">
               <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
-                <input type="checkbox" ${s.hourlyReminders ? 'checked' : ''} onchange="state.settings.hourlyReminders=this.checked; saveState();" class="accent-emerald-600" />
+                <input type="checkbox" ${s.hourlyReminders ? 'checked' : ''} onchange="state.settings.hourlyReminders=this.checked; saveState();" class="accent-violet-600" />
                 <span>${isAr ? 'تذكير كل ساعة (ماذا فعلت؟)' : 'Hourly reminder ("What did you do?")'}</span>
               </label>
               <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
-                <input type="checkbox" ${s.prayerReminders !== false ? 'checked' : ''} onchange="state.settings.prayerReminders=this.checked; saveState();" class="accent-emerald-600" />
+                <input type="checkbox" ${s.prayerReminders !== false ? 'checked' : ''} onchange="state.settings.prayerReminders=this.checked; saveState();" class="accent-violet-600" />
                 <span>${isAr ? 'تذكيرات أوقات الصلاة' : 'Prayer-time reminders'}</span>
               </label>
               <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
-                <input type="checkbox" ${s.bedtimeReminders !== false ? 'checked' : ''} onchange="state.settings.bedtimeReminders=this.checked; saveState();" class="accent-emerald-600" />
+                <input type="checkbox" ${s.bedtimeReminders !== false ? 'checked' : ''} onchange="state.settings.bedtimeReminders=this.checked; saveState();" class="accent-violet-600" />
                 <span>${isAr ? 'تذكير قبل موعد النوم بـ 30 دقيقة' : 'Bedtime reminder (30m before)'}</span>
               </label>
               <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
-                <input type="checkbox" ${s.dailyReviewReminder !== false ? 'checked' : ''} onchange="state.settings.dailyReviewReminder=this.checked; saveState();" class="accent-emerald-600" />
+                <input type="checkbox" ${s.dailyReviewReminder !== false ? 'checked' : ''} onchange="state.settings.dailyReviewReminder=this.checked; saveState();" class="accent-violet-600" />
                 <span>${isAr ? 'تذكير المراجعة اليومية' : 'Daily review reminder'}</span>
               </label>
               <label class="sm:col-span-2 flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
-                <input type="checkbox" ${s.skipRemindersDuringWork ? 'checked' : ''} onchange="state.settings.skipRemindersDuringWork=this.checked; saveState();" class="accent-emerald-600" />
+                <input type="checkbox" ${s.skipRemindersDuringWork ? 'checked' : ''} onchange="state.settings.skipRemindersDuringWork=this.checked; saveState();" class="accent-violet-600" />
                 <span>${isAr ? 'إيقاف تذكير كل ساعة أثناء فترة العمل' : 'Skip hourly reminders during work shift'}</span>
               </label>
-              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 cursor-pointer">
-                <input type="checkbox" ${s.fastingReminders !== false ? 'checked' : ''} onchange="state.settings.fastingReminders=this.checked; saveState();" class="accent-indigo-600" />
+              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 cursor-pointer">
+                <input type="checkbox" ${s.fastingReminders !== false ? 'checked' : ''} onchange="state.settings.fastingReminders=this.checked; saveState();" class="accent-violet-600" />
                 <span>🌙 ${isAr ? 'تذكير الصيام في الليلة السابقة (اثنين/خميس/أيام بيض)' : 'Fasting reminder the evening before (Mon/Thu/White Days)'}</span>
               </label>
-              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 cursor-pointer">
-                <input type="checkbox" ${s.fastingIftarReminder !== false ? 'checked' : ''} onchange="state.settings.fastingIftarReminder=this.checked; saveState();" class="accent-indigo-600" />
-                <span>🌙 ${isAr ? 'تذكير وقت الإفطار (المغرب) في يوم الصيام' : 'Iftar (Maghrib) reminder on fasting days'}</span>
+              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 cursor-pointer">
+                <input type="checkbox" ${s.fastingIftarReminder !== false ? 'checked' : ''} onchange="state.settings.fastingIftarReminder=this.checked; saveState();" class="accent-violet-600" />
+                <span>🌙 ${isAr ? 'تذكير قبل الإفطار بربع ساعة في يوم الصيام' : 'Reminder 15 minutes before iftar on fasting days'}</span>
               </label>
-              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 cursor-pointer">
-                <input type="checkbox" ${s.fastingSuhoorReminder ? 'checked' : ''} onchange="state.settings.fastingSuhoorReminder=this.checked; saveState();" class="accent-indigo-600" />
+              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 cursor-pointer">
+                <input type="checkbox" ${s.fastingSuhoorReminder ? 'checked' : ''} onchange="state.settings.fastingSuhoorReminder=this.checked; saveState();" class="accent-violet-600" />
                 <span>🌙 ${isAr ? 'تذكير السحور قبل الفجر بـ 30 دقيقة' : 'Suhoor reminder 30m before Fajr'}</span>
               </label>
-              <div class="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
+              <div class="p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800">
                 <label class="block text-[11px] font-semibold mb-1">🌙 ${isAr ? 'وقت تذكير الليلة السابقة' : 'Evening-before reminder time'}</label>
                 <input type="time" value="${s.fastingReminderTime || '20:00'}" onchange="state.settings.fastingReminderTime=this.value || '20:00'; saveState();" class="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs" />
               </div>
@@ -3981,6 +4126,10 @@
               </div>
             </div>
 
+            ${!('Notification' in window) || Notification.permission !== 'granted' ? `
+            <p class="text-[11px] leading-relaxed rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 p-3">
+              ${isAr ? '⚠️ الإشعارات غير مفعّلة على هذا الجهاز — لن تصلك تذكيرات الأذان والصيام خارج التطبيق. فعّلها من الزر بالأسفل. ملاحظة: التذكيرات تعمل أثناء فتح التطبيق أو عند العودة إليه خلال 10 دقائق من وقتها؛ الإشعار المضمون والتطبيق مغلق تماماً يحتاج خادم Push.' : '⚠️ Notifications are not enabled on this device — adhan/fasting reminders will not reach you outside the app. Enable them below. Note: reminders fire while the app is open or when you return within 10 minutes of their time; guaranteed delivery with the app fully closed needs a Push server.'}
+            </p>` : ''}
             <div class="flex flex-wrap gap-2">
               <button onclick="requestNotificationPermission()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">
                 ${isAr ? 'تفعيل الإشعارات' : 'Enable Notifications'}
@@ -3996,7 +4145,7 @@
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-bold text-sm">${isAr ? 'تثبيت التطبيق والتحديث التلقائي والنسخ الاحتياطي' : 'Phone App, Live Updates & Backups'}</h3>
-              <button onclick="checkForAppUpdate()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+              <button onclick="checkForAppUpdate()" class="px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> ${t('checkUpdate')}
               </button>
             </div>
@@ -4006,13 +4155,13 @@
                 : 'Live GitHub auto-updates are enabled via Service Worker v5. Whenever you push an edit to GitHub Pages and reopen the app, it fetches the fresh build automatically without clearing your logs or Google Drive link.'}
             </p>
             <div class="flex flex-wrap gap-2.5">
-              <button onclick="triggerInstallPWA()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <button onclick="triggerInstallPWA()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="smartphone" class="w-4 h-4"></i> ${t('installApp')} / APK
               </button>
-              <button onclick="downloadApkSupportFile('manifest')" class="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+              <button onclick="downloadApkSupportFile('manifest')" class="px-4 py-2 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold">
                 ⬇ manifest.json
               </button>
-              <button onclick="downloadApkSupportFile('sw')" class="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+              <button onclick="downloadApkSupportFile('sw')" class="px-4 py-2 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold">
                 ⬇ sw.js (v5)
               </button>
               <button onclick="shareToGoogleDrive()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('driveBackup')}</button>
@@ -4183,9 +4332,9 @@ function jsonOut(obj) {
             <li>Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong> → Deploy → Authorize access.</li>
             <li>Copy the URL ending in <strong><code>/exec</code></strong> and paste it into <strong>Settings &amp; Drive</strong> on <strong>both</strong> your website and your phone (or tap <strong>Copy Phone Link</strong>).</li>
           </ol>
-          <textarea id="gas-code-box" readonly rows="10" class="w-full p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[10px] leading-relaxed border border-slate-700">${escapeHtml(scriptCode)}</textarea>
+          <textarea id="gas-code-box" readonly rows="10" class="w-full p-3 rounded-xl bg-slate-900 text-violet-300 font-mono text-[10px] leading-relaxed border border-slate-700">${escapeHtml(scriptCode)}</textarea>
           <div class="flex justify-end gap-2">
-            <button type="button" onclick="copyAppsScriptCode()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Copy Script</button>
+            <button type="button" onclick="copyAppsScriptCode()" class="px-4 py-2 rounded-xl bg-violet-600 text-white font-bold">Copy Script</button>
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Close</button>
           </div>
         </div>
@@ -4428,7 +4577,7 @@ function jsonOut(obj) {
       if (hadLocalData) snapshotLocalBackup('before-cloud-apply');
       const merged = mergeFullState(fullState, preferCloud);
       state.settings = merged.settings;
-      if (merged.habits.length) state.habits = merged.habits;
+      if (merged.habits.length) state.habits = normalizeHabits(merged.habits);
       state.days = merged.days;
       state.library = merged.library;
       // Regenerate auto work/sleep timeline blocks from merged records.
@@ -4732,8 +4881,8 @@ function jsonOut(obj) {
         try {
           const data = JSON.parse(reader.result);
           snapshotLocalBackup('before-import');
-          if (data.settings) state.settings = { ...state.settings, ...data.settings, googleScriptUrl: state.settings.googleScriptUrl, autoSyncSheets: state.settings.autoSyncSheets };
-          if (Array.isArray(data.habits) && data.habits.length) state.habits = data.habits;
+          if (data.settings) state.settings = preserveDeviceSettings(data.settings);
+          if (Array.isArray(data.habits) && data.habits.length) state.habits = normalizeHabits(data.habits);
           if (data.days && typeof data.days === 'object') state.days = data.days;
           if (data.library && typeof data.library === 'object') {
             state.library = {
@@ -4855,7 +5004,7 @@ function jsonOut(obj) {
             ${quickCats.map(id => {
               const c = getCat(id);
               return `
-                <button type="button" onclick="quickLogLastHour('${id}')" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-500 text-xs font-bold text-start transition active:scale-95">
+                <button type="button" onclick="quickLogLastHour('${id}')" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-violet-500 text-xs font-bold text-start transition active:scale-95">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
                   <span class="truncate">${getCatLabel(id)}</span>
                 </button>
@@ -4864,7 +5013,7 @@ function jsonOut(obj) {
           </div>
           <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'لاحقاً' : 'Later'}</button>
-            <button type="button" onclick="closeModal(); setSelectedDate(getTodayStr()); openLogHourModal(null, '${prevStart}', '${prevEnd}');" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">${isAr ? 'إضافة تفاصيل / وقت مخصص' : 'Add Details / Custom Time'}</button>
+            <button type="button" onclick="closeModal(); setSelectedDate(getTodayStr()); openLogHourModal(null, '${prevStart}', '${prevEnd}');" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'إضافة تفاصيل / وقت مخصص' : 'Add Details / Custom Time'}</button>
           </div>
         </div>
       `);
@@ -4885,14 +5034,52 @@ function jsonOut(obj) {
       }
     };
 
+    // Catch-up reminders: browsers throttle/sleep timers in background,
+    // so exact-minute matching silently drops reminders (e.g. an adhan
+    // while the phone was asleep). A reminder is due if its time was
+    // within the last `windowMin` minutes and it has not fired yet.
+    const REMINDER_CATCHUP_MIN = 10;
+    function reminderDue(nowMin, targetMin, windowMin) {
+      const w = windowMin == null ? REMINDER_CATCHUP_MIN : windowMin;
+      const diff = (nowMin - targetMin + 1440) % 1440;
+      return diff <= w ? diff : -1;
+    }
+    const FIRED_REMINDERS_KEY = 'myday_fired_reminders_v1';
     const firedReminderKeys = new Set();
+    function loadFiredReminders() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(FIRED_REMINDERS_KEY) || '{}');
+        const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+        Object.keys(raw).forEach(k => { if (raw[k] > cutoff) firedReminderKeys.add(k); });
+      } catch (e) {}
+    }
+    loadFiredReminders();
+    function persistFiredReminder(key) {
+      try {
+        const raw = JSON.parse(localStorage.getItem(FIRED_REMINDERS_KEY) || '{}');
+        raw[key] = Date.now();
+        const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+        Object.keys(raw).forEach(k => { if (raw[k] <= cutoff) delete raw[k]; });
+        localStorage.setItem(FIRED_REMINDERS_KEY, JSON.stringify(raw));
+      } catch (e) {}
+    }
     function shouldFireOnce(key) {
       if (firedReminderKeys.has(key)) return false;
+      const granted = ('Notification' in window) && Notification.permission === 'granted';
+      if (granted) {
+        // Persist so reopening the app does not re-fire the same reminder.
+        firedReminderKeys.add(key);
+        persistFiredReminder(key);
+        return true;
+      }
+      // No notification permission: still show the in-app toast once per
+      // session, but do NOT permanently consume the reminder — if the
+      // user enables notifications within the catch-up window it can
+      // still fire for real.
       try {
         if (sessionStorage.getItem('myday_rem_' + key)) return false;
         sessionStorage.setItem('myday_rem_' + key, '1');
-      } catch (e) {}
-      firedReminderKeys.add(key);
+      } catch (e) { firedReminderKeys.add(key); }
       return true;
     }
 
@@ -4908,7 +5095,7 @@ function jsonOut(obj) {
         const todayRec = state.days[todayStr];
         const inWork = todayRec?.work?.isWorkingDay === true && isIntervalInSpan(nowMin, todayRec.work.startTime, todayRec.work.endTime);
 
-        if (s.hourlyReminders && now.getMinutes() === 0 && !inQuiet && !(s.skipRemindersDuringWork && inWork)) {
+        if (s.hourlyReminders && now.getMinutes() <= REMINDER_CATCHUP_MIN && !inQuiet && !(s.skipRemindersDuringWork && inWork)) {
           if (shouldFireOnce(`hourly_${todayStr}_${now.getHours()}`)) {
             sendAppNotification(
               isAr ? `تذكير ${APP_NAME} الساعي` : `${APP_NAME} Hourly Check-In`,
@@ -4925,11 +5112,14 @@ function jsonOut(obj) {
         if (s.prayerReminders !== false) {
           const pTimes = calcPrayerTimes(todayStr, s.location, s.prayerMethod);
           PRAYERS.forEach(p => {
-            if (pTimes[p.id] === nowHHMM && shouldFireOnce(`prayer_${todayStr}_${p.id}`)) {
+            const lateMin = reminderDue(nowMin, timeToMin(pTimes[p.id]));
+            if (lateMin >= 0 && shouldFireOnce(`prayer_${todayStr}_${p.id}`)) {
               const pName = isAr ? p.ar : p.en;
               sendAppNotification(
                 isAr ? `حان وقت صلاة ${pName}` : `${pName} Prayer Time`,
-                isAr ? `الأذان الآن (${pTimes[p.id]}). اضغط لتسجيل الصلاة في وقتها.` : `Adhan is at ${pTimes[p.id]}. Tap to mark it on time.`,
+                lateMin === 0
+                  ? (isAr ? `الأذان الآن (${pTimes[p.id]}). اضغط لتسجيل الصلاة في وقتها.` : `Adhan is now (${pTimes[p.id]}). Tap to mark it on time.`)
+                  : (isAr ? `أذّن ${pName} من ${lateMin} دقيقة (${pTimes[p.id]}).` : `${pName} adhan was ${lateMin} min ago (${pTimes[p.id]}).`),
                 'hondas-day-prayer-' + p.id, 'prayer-' + p.id
               );
               showToast(isAr ? `🕌 حان وقت صلاة ${pName} (${pTimes[p.id]})` : `🕌 ${pName} time (${pTimes[p.id]})`, 'info');
@@ -4939,7 +5129,7 @@ function jsonOut(obj) {
 
         if (s.bedtimeReminders !== false && s.bedtimeTarget) {
           const bedRemindMin = (timeToMin(s.bedtimeTarget) - 30 + 1440) % 1440;
-          if (nowMin === bedRemindMin && shouldFireOnce(`bedtime_${todayStr}`)) {
+          if (reminderDue(nowMin, bedRemindMin) >= 0 && shouldFireOnce(`bedtime_${todayStr}`)) {
             sendAppNotification(
               isAr ? 'اقترب موعد النوم' : 'Bedtime in 30 Minutes',
               isAr ? `موعد نومك المفضل هو ${s.bedtimeTarget}. ابدأ أذكار النوم والاستعداد.` : `Your target bedtime is ${s.bedtimeTarget}. Start winding down.`,
@@ -4950,7 +5140,7 @@ function jsonOut(obj) {
         }
 
         // Fasting: evening-before advance reminder (only then, never daily).
-        if (s.fastingReminders !== false && nowHHMM === (s.fastingReminderTime || '20:00')) {
+        if (s.fastingReminders !== false && reminderDue(nowMin, timeToMin(s.fastingReminderTime || '20:00')) >= 0) {
           const tomorrow = addDaysStr(todayStr, 1);
           const tInfo = getFastingInfo(tomorrow);
           const tRec = state.days[tomorrow]?.fasting;
@@ -4972,7 +5162,7 @@ function jsonOut(obj) {
         const todayFast = getFastingInfo(todayStr);
         if (todayFast.isFastingDay) {
           const fTimes = calcPrayerTimes(todayStr, s.location, s.prayerMethod);
-          if (s.fastingSuhoorReminder && nowMin === (timeToMin(fTimes.fajr) - 30 + 1440) % 1440 &&
+          if (s.fastingSuhoorReminder && reminderDue(nowMin, (timeToMin(fTimes.fajr) - 30 + 1440) % 1440) >= 0 &&
               shouldFireOnce(`fasting_suhoor_${todayStr}`)) {
             sendAppNotification(
               isAr ? '🌙 وقت السحور' : '🌙 Suhoor time',
@@ -4980,18 +5170,21 @@ function jsonOut(obj) {
               'hondas-day-fasting-suhoor', 'fasting'
             );
           }
-          if (s.fastingIftarReminder !== false && nowHHMM === fTimes.maghrib &&
+          const iftarMinBefore = Number(s.fastingIftarReminderMinBefore ?? 15);
+          const iftarLate = reminderDue(nowMin, (timeToMin(fTimes.maghrib) - iftarMinBefore + 1440) % 1440);
+          if (s.fastingIftarReminder !== false && iftarLate >= 0 &&
               shouldFireOnce(`fasting_iftar_${todayStr}`)) {
+            const remain = Math.max(0, iftarMinBefore - iftarLate);
             sendAppNotification(
-              isAr ? '🌙 وقت الإفطار' : '🌙 Iftar time',
-              isAr ? `أذان المغرب ${fTimes.maghrib} — تقبل الله صيامك.` : `Maghrib ${fTimes.maghrib} — may Allah accept your fast.`,
+              isAr ? '🌙 اقترب وقت الإفطار' : '🌙 Iftar is soon',
+              isAr ? `باقي ${remain} دقيقة على أذان المغرب (${fTimes.maghrib}) — تقبل الله صيامك.` : `${remain} minutes to Maghrib (${fTimes.maghrib}) — may Allah accept your fast.`,
               'hondas-day-fasting-iftar', 'fasting'
             );
-            showToast(isAr ? '🌙 وقت الإفطار، تقبل الله' : '🌙 Iftar time — may Allah accept it', 'info');
+            showToast(isAr ? `🌙 باقي ${remain} دقيقة على الإفطار` : `🌙 ${remain} minutes to iftar`, 'info');
           }
         }
 
-        if (s.dailyReviewReminder !== false && nowHHMM === (s.dailyReviewTime || '22:00') && !inQuiet) {
+        if (s.dailyReviewReminder !== false && reminderDue(nowMin, timeToMin(s.dailyReviewTime || '22:00')) >= 0 && !inQuiet) {
           if (shouldFireOnce(`review_${todayStr}`)) {
             sendAppNotification(
               isAr ? 'وقت المراجعة اليومية' : 'Time for Your Daily Review',

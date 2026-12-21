@@ -175,5 +175,52 @@ check('merge preserves device-local settings',
   merged.settings.googleScriptUrl.includes('LOCAL'));
 check('merge adopts newer cloud settings', merged.settings.prayerOnTimeThreshold === 20);
 
+
+console.log('Design identity (violet, no green)');
+check('no emerald/teal palette left', !/emerald|teal-|#059669|#10b981|#14b8a6/i.test(html));
+check('lavender milk + violet navy present', html.includes('#F7F4EF') && html.includes('#231942') && html.includes('#101828') && html.includes('#6941C6') && html.includes('#B692F6'));
+check('manifest theme violet', manifest.theme_color === '#231942' && manifest.background_color === '#101828');
+check('icons exact sizes', icon192.join('x') === '192x192' && icon512.join('x') === '512x512');
+
+console.log('Habit categories');
+const habitLogic = extract('const HABIT_CATEGORIES', 'const I18N = {');
+const habitSandbox = { state: { settings: { lang: 'ar' } }, console };
+vm.createContext(habitSandbox);
+vm.runInContext(habitLogic + '\nthis.normalizeHabits=normalizeHabits;this.groupHabits=groupHabits;this.habitsForCurrentPeriod=habitsForCurrentPeriod;this.habitCategoryLabel=habitCategoryLabel;this.habitPeriodLabel=habitPeriodLabel;', habitSandbox);
+const migrated = habitSandbox.normalizeHabits([
+  { id: 'h_morning_adhkar', en: 'Morning Adhkar', ar: 'أذكار الصباح', period: 'morning' },
+  { id: 'h_gym', en: 'Gym', period: 'day', category: 'health' },
+  { id: 'h_read', en: 'Reading', period: 'night', category: 'learning' }
+]);
+check('legacy habits migrate to religious', migrated[0].category === 'religious');
+const groups = habitSandbox.groupHabits(migrated);
+check('habits group by category-period', groups.length === 3 && groups[0].category === 'religious' && groups[1].category === 'health');
+check('group heading labels ar', habitSandbox.habitCategoryLabel('religious') === 'دينية' && habitSandbox.habitPeriodLabel('evening') === 'المساء' && habitSandbox.habitPeriodLabel('day') === 'النهار');
+check('current-period filter (evening)', habitSandbox.habitsForCurrentPeriod(
+  [{ id: 'a', period: 'evening' }, { id: 'b', period: 'morning' }, { id: 'c', period: 'anytime' }],
+  new Date(2026, 11, 21, 18, 0)).map(h => h.id).join() === 'a,c');
+check('current-period filter (day includes afternoon)', habitSandbox.habitsForCurrentPeriod(
+  [{ id: 'a', period: 'afternoon' }, { id: 'b', period: 'day' }, { id: 'c', period: 'night' }],
+  new Date(2026, 11, 21, 13, 0)).map(h => h.id).join() === 'a,b');
+
+console.log('Per-device theme/language');
+check('device-local settings list', html.includes("const DEVICE_LOCAL_SETTINGS = ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets']"));
+check('import/restore preserve device settings', (html.match(/preserveDeviceSettings\(/g) || []).length >= 3);
+check('cloud merge preserves theme+lang', /lang: state\.settings\.lang,\s*\n\s*theme: state\.settings\.theme/.test(html));
+
+console.log('Reminder catch-up');
+const remLogic = extract('const REMINDER_CATCHUP_MIN', 'const FIRED_REMINDERS_KEY');
+const remSandbox = { console };
+vm.createContext(remSandbox);
+vm.runInContext(remLogic + '\nthis.reminderDue=reminderDue;', remSandbox);
+const rd = remSandbox.reminderDue;
+check('exact minute due', rd(14 * 60 + 45, 14 * 60 + 45) === 0);
+check('7 min late still due (Asr catch-up)', rd(14 * 60 + 52, 14 * 60 + 45) === 7);
+check('11 min late not due', rd(14 * 60 + 56, 14 * 60 + 45) === -1);
+check('before time not due', rd(14 * 60 + 44, 14 * 60 + 45) === -1);
+check('midnight wrap due', rd(5, 23 * 60 + 58) === 7);
+check('fired keys persisted in localStorage', html.includes("localStorage.setItem(FIRED_REMINDERS_KEY"));
+check('no exact-minute prayer matching', !html.includes('pTimes[p.id] === nowHHMM'));
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');
 process.exit(failures ? 1 : 0);
