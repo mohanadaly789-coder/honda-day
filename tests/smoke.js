@@ -56,7 +56,9 @@ function extract(startMarker, endMarker) {
 }
 const logic = [
   extract('const HIJRI_MONTHS_EN', '// Offline Astronomical Fallback'),
-  extract('function mergeDayRecords', 'function applyCloudData')
+  extract('function tsMs(v)', 'function getDayRecord'),
+  extract('function mergeDayRecords', 'async function fetchCloudPayload'),
+  extract('const BACKUP_INTERVAL_MS', 'window.testDriveConnection')
 ].join('\n');
 const sandbox = {
   console,
@@ -69,7 +71,29 @@ const sandbox = {
     },
     habits: [{ id: 'h1', en: 'Local habit' }],
     days: {},
-    library: { media: [], playlists: [], books: [] }
+    library: { media: [], playlists: [], books: [] },
+    updatedAt: '', settingsUpdatedAt: '', lastBackupAt: '', syncDirty: false
+  },
+  DEVICE_LOCAL_SETTINGS: ['theme', 'lang', 'googleScriptUrl', 'autoSyncSheets', 'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret'],
+  preserveDeviceSettings: (incoming) => ({ ...sandbox.state.settings, ...(incoming || {}),
+    theme: sandbox.state.settings.theme, lang: sandbox.state.settings.lang,
+    googleScriptUrl: sandbox.state.settings.googleScriptUrl, autoSyncSheets: sandbox.state.settings.autoSyncSheets }),
+  normalizeHabits: (h) => h,
+  getDayRecord: (ds) => sandbox.state.days[ds],
+  syncWorkBlockToTimeline: () => {}, syncSleepBlockToTimeline: () => {},
+  snapshotLocalBackup: () => null,
+  getCurrentHHMM: () => '15:50',
+  applyThemeAndLang: () => {}, renderCurrentView: () => {},
+  updateCloudPill: () => {}, autoSyncIfEnabled: () => {}, syncPushPrefsDebounced: () => {},
+  schedulePushBackCalls: 0,
+  STORAGE_KEY: 'myday_app_state_v3', BACKUP_ROTATION_KEY: 'myday_backup_snapshots_v1',
+  window: {}, navigator: { onLine: true }, document: { getElementById: () => null },
+  showToast: () => {}, readLiveSettingsInputs: () => {},
+  validateScriptUrl: () => ({ ok: true }), escapeHtml: (x) => String(x || ''),
+  localStorage: {
+    _m: {},
+    getItem(k) { return this._m[k] ?? null; },
+    setItem(k, v) { this._m[k] = String(v); }
   },
   prayerCache: {},
   PRAYERS: ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].map(id => ({ id })),
@@ -78,6 +102,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(logic, sandbox);
+sandbox.schedulePushBack = () => { sandbox.schedulePushBackCalls++; };
 
 console.log('Fasting logic (known Hijri dates, Umm al-Qura)');
 const F = (ds) => sandbox.getFastingInfo(ds);
@@ -174,6 +199,183 @@ check('merge preserves device-local settings',
   merged.settings.lang === 'en' && merged.settings.theme === 'light' &&
   merged.settings.googleScriptUrl.includes('LOCAL'));
 check('merge adopts newer cloud settings', merged.settings.prayerOnTimeThreshold === 20);
+
+
+console.log('Sync hardening v6.2 (stale laptop incident)');
+const T_OLD = '2026-12-20T10:00:00.000Z';
+const T_NEW = '2026-12-21T12:00:00.000Z';
+const T_NEWER = '2026-12-21T13:00:00.000Z';
+function mkDay(over) {
+  return {
+    work: { isWorkingDay: null, startTime: '09:00', endTime: '17:00', breakMin: 30, location: '', notes: '' },
+    hourlyLogs: [], prayers: {}, habits: {},
+    quran: { completedJuz: [], sessions: [], partialPages: 0, notes: '' },
+    sleep: { bedtime: '', wakeTime: '', quality: 4, notes: '' },
+    reflection: { accomplished: '', better: '', wasted: '', tomorrow: '' },
+    fasting: { planned: false, completed: false, type: [], notes: '', completedAt: '' },
+    ...(over || {})
+  };
+}
+// Phone (cloud): today fresh, work 13:00-21:00, fajr done, dhuhr not yet.
+const phoneCloud = {
+  settings: { prayerOnTimeThreshold: 15 },
+  settingsUpdatedAt: T_NEW, dataUpdatedAt: T_NEW,
+  habits: [], library: { media: [], playlists: [], books: [] },
+  days: {
+    '2026-12-21': mkDay({
+      updatedAt: T_NEW,
+      work: { isWorkingDay: true, startTime: '13:00', endTime: '21:00', breakMin: 30, location: '', notes: '' },
+      sleep: { bedtime: '23:30', wakeTime: '06:30', quality: 4, notes: '' },
+      prayers: { fajr: { status: 'on_time', completedAt: '05:10' }, dhuhr: { status: 'not_completed', completedAt: '' } },
+      habits: { h1: { completed: false, completedAt: '', notes: '' } },
+      hourlyLogs: [{ id: 'phone1', startTime: '13:00', endTime: '14:00', description: 'phone log', updatedAt: T_NEW }]
+    }),
+    '2026-12-20': mkDay({ updatedAt: T_OLD, prayers: { fajr: { status: 'delayed', completedAt: '06:00' } } })
+  }
+};
+// Stale laptop: old copy of today with yesterday-ish completions + old shift.
+sandbox.state.days = {
+  '2026-12-21': mkDay({
+    updatedAt: T_OLD,
+    work: { isWorkingDay: true, startTime: '09:00', endTime: '17:00', breakMin: 30, location: '', notes: '' },
+    sleep: { bedtime: '22:00', wakeTime: '05:00', quality: 4, notes: '' },
+    prayers: { dhuhr: { status: 'on_time', completedAt: '12:00' } },
+    habits: { h1: { completed: true, completedAt: '07:00', notes: '' } },
+    hourlyLogs: [{ id: 'stale1', startTime: '09:00', endTime: '10:00', description: 'stale log', updatedAt: T_OLD }]
+  })
+};
+sandbox.state.updatedAt = T_NEWER; // bumped by a settings change (the incident)
+sandbox.state.settingsUpdatedAt = '';
+sandbox.state.habits = []; sandbox.state.library = { media: [], playlists: [], books: [] };
+check('stale laptop is not genuinely newer', sandbox.hasGenuinelyNewerLocal(phoneCloud, T_NEW, T_NEW) === false);
+let res = sandbox.applyCloudData(JSON.parse(JSON.stringify(phoneCloud)), T_NEW, 'https://x/exec');
+check('stale laptop adopts cloud wholesale, no push-back',
+  res.replaced === true && res.genuinelyNewerLocal === false && sandbox.schedulePushBackCalls === 0 && sandbox.state.syncDirty === false);
+check('yesterday completions do not leak into today',
+  sandbox.state.days['2026-12-21'].prayers.dhuhr.status === 'not_completed' &&
+  sandbox.state.days['2026-12-21'].habits.h1.completed === false);
+check('stale work/sleep do not overwrite phone',
+  sandbox.state.days['2026-12-21'].work.startTime === '13:00' &&
+  sandbox.state.days['2026-12-21'].sleep.bedtime === '23:30');
+check('stale-only log discarded with cloud adoption',
+  sandbox.state.days['2026-12-21'].hourlyLogs.map(l => l.id).join() === 'phone1');
+
+// Genuinely newer local edit merges + pushes back; per-day resolution both ways.
+sandbox.state.days['2026-12-21'] = mkDay({
+  updatedAt: T_NEWER,
+  work: { isWorkingDay: false, startTime: '13:00', endTime: '21:00', breakMin: 30, location: '', notes: '' },
+  prayers: { fajr: { status: 'on_time', completedAt: '05:10' }, asr: { status: 'on_time', completedAt: '14:45' } },
+  hourlyLogs: [{ id: 'phone1', startTime: '13:00', endTime: '14:00', description: 'phone log', updatedAt: T_NEW },
+               { id: 'lap1', startTime: '15:00', endTime: '16:00', description: 'new laptop log', updatedAt: T_NEWER }]
+});
+sandbox.state.days['2026-12-20'] = mkDay({ updatedAt: T_OLD });
+sandbox.state.updatedAt = T_NEWER;
+check('genuinely newer local detected', sandbox.hasGenuinelyNewerLocal(phoneCloud, T_NEW, T_NEW) === true);
+res = sandbox.applyCloudData(JSON.parse(JSON.stringify(phoneCloud)), T_NEW, 'https://x/exec');
+check('genuine merge pushes back', res.genuinelyNewerLocal === true && sandbox.schedulePushBackCalls === 1 && sandbox.state.syncDirty === true);
+check('newer local day wins scalars, union keeps logs',
+  sandbox.state.days['2026-12-21'].work.isWorkingDay === false &&
+  sandbox.state.days['2026-12-21'].hourlyLogs.length === 2 &&
+  sandbox.state.days['2026-12-21'].prayers.asr.status === 'on_time');
+check('older local day still takes cloud version',
+  sandbox.state.days['2026-12-20'].prayers.fajr.status === 'delayed');
+
+// Replace-with-cloud explicit.
+sandbox.state.days = { '2026-12-21': mkDay({ updatedAt: T_NEWER, reflection: { accomplished: 'local only', better: '', wasted: '', tomorrow: '' } }) };
+res = sandbox.applyCloudData(JSON.parse(JSON.stringify(phoneCloud)), T_NEW, 'https://x/exec', { replace: true });
+check('replace-with-cloud discards even newer local', res.replaced === true &&
+  sandbox.state.days['2026-12-21'].reflection.accomplished === '' && sandbox.state.syncDirty === false);
+
+// Legacy state without any timestamps still merges (completed-wins).
+sandbox.state.days = { '2026-12-21': mkDay({ prayers: { fajr: { status: 'on_time', completedAt: '05:10' } } }) };
+sandbox.state.updatedAt = ''; sandbox.state.settingsUpdatedAt = '';
+const legacyCloud = { settings: {}, habits: [], library: { media: [], playlists: [], books: [] },
+  days: { '2026-12-21': mkDay({ prayers: { dhuhr: { status: 'delayed', completedAt: '13:00' } } }) } };
+const legacyMerged = sandbox.mergeFullState(legacyCloud, true, '');
+check('legacy merge keeps both completions',
+  legacyMerged.days['2026-12-21'].prayers.fajr.status === 'on_time' &&
+  legacyMerged.days['2026-12-21'].prayers.dhuhr.status === 'delayed');
+
+// Tombstones: deletion propagates, re-created log survives.
+const tombLocal = mkDay({ updatedAt: T_NEWER, hourlyLogs: [], deletedLogIds: { gone1: T_NEWER } });
+const tombCloud = mkDay({ updatedAt: T_NEW, hourlyLogs: [{ id: 'gone1', startTime: '09:00', endTime: '10:00', description: 'deleted', updatedAt: T_OLD }] });
+check('tombstone deletes cloud log', sandbox.mergeDayRecords(tombLocal, tombCloud, false).hourlyLogs.length === 0);
+const readded = mkDay({ updatedAt: T_NEWER, hourlyLogs: [{ id: 'gone1', startTime: '09:00', endTime: '10:00', description: 'readded', updatedAt: '2026-12-21T14:00:00.000Z' }] });
+check('log edited after deletion survives', sandbox.mergeDayRecords(readded, tombLocal, false).hourlyLogs.length === 1);
+
+// saveState diff-stamping: settings-only change must not bump data clock.
+sandbox.state.days = { '2026-12-21': mkDay({ updatedAt: T_OLD }) };
+sandbox.state.settings = { ...sandbox.state.settings, prayerOnTimeThreshold: 15 };
+sandbox.state.updatedAt = T_OLD; sandbox.state.settingsUpdatedAt = T_OLD; sandbox.state.syncDirty = false;
+sandbox.refreshDiffSnapshot();
+sandbox.state.settings.prayerOnTimeThreshold = 20;
+sandbox.saveState();
+check('settings change stamps settings clock only',
+  sandbox.state.updatedAt === T_OLD && sandbox.state.settingsUpdatedAt > T_OLD &&
+  sandbox.state.days['2026-12-21'].updatedAt === T_OLD);
+sandbox.state.settings.theme = 'dark'; sandbox.state.settings.lang = 'ar';
+const beforeTheme = sandbox.state.settingsUpdatedAt;
+sandbox.saveState();
+check('theme/lang change stamps nothing', sandbox.state.settingsUpdatedAt === beforeTheme && sandbox.state.updatedAt === T_OLD);
+sandbox.state.days['2026-12-21'].prayers = { fajr: { status: 'on_time', completedAt: '05:10' } };
+sandbox.saveState();
+check('day mutation stamps that day + data clock',
+  sandbox.state.days['2026-12-21'].updatedAt > T_OLD && sandbox.state.updatedAt === sandbox.state.days['2026-12-21'].updatedAt);
+// Deleting a log records a tombstone via the diff.
+sandbox.state.days['2026-12-21'].hourlyLogs = [{ id: 'del1', startTime: '09:00', endTime: '10:00', description: 'x' }];
+sandbox.saveState();
+sandbox.state.days['2026-12-21'].hourlyLogs = [];
+sandbox.saveState();
+check('log deletion records tombstone', !!sandbox.state.days['2026-12-21'].deletedLogIds?.del1);
+// Viewing a new empty day does not dirty data.
+sandbox.state.days['2026-12-22'] = mkDay({});
+const dataTsBefore = sandbox.state.updatedAt;
+sandbox.saveState();
+check('empty new day does not stamp/dirty', sandbox.state.updatedAt === dataTsBefore && !sandbox.state.days['2026-12-22'].updatedAt);
+
+// Backups: rotation, prune, 6h schedule, restore selection.
+check('backup due after 6h', sandbox.shouldCreateBackup('2026-12-21T00:00:00.000Z', Date.parse('2026-12-21T06:00:00.000Z')) === true);
+check('backup not due before 6h', sandbox.shouldCreateBackup('2026-12-21T00:00:00.000Z', Date.parse('2026-12-21T05:59:00.000Z')) === false);
+check('backup due when never backed up', sandbox.shouldCreateBackup('', Date.now()) === true);
+const manyBackups = Array.from({ length: 12 }, (_, i) => ({ savedAt: new Date(Date.UTC(2026, 11, 21, i)).toISOString(), reason: 'auto' }));
+const prunedLocal = sandbox.pruneBackupList(manyBackups, 8);
+check('local backup rotation keeps newest 8', prunedLocal.length === 8 && prunedLocal[0].savedAt === manyBackups[11].savedAt);
+check('cloud backup prune keeps 28', sandbox.pruneBackupList(
+  Array.from({ length: 40 }, (_, i) => ({ timestamp: new Date(Date.UTC(2026, 11, 1) + i * 3600e3).toISOString() })), 28).length === 28);
+sandbox.localStorage._m = {};
+sandbox.createLocalDatedBackup('test');
+const localList = sandbox.readLocalBackups();
+check('local dated backup stored + selectable', localList.length === 1 && localList[0].reason === 'test' && !!localList[0].payload.days);
+
+// Stale-save guard (client mirror).
+check('guard rejects empty over stored', sandbox.staleSaveReason({ days: {}, dataUpdatedAt: T_NEWER }, phoneCloud) === 'empty');
+check('guard rejects older days', sandbox.staleSaveReason(
+  { days: { '2026-12-21': mkDay({ updatedAt: T_OLD }) }, dataUpdatedAt: T_OLD }, phoneCloud) === 'older-days');
+check('guard rejects fewer days', sandbox.staleSaveReason(
+  { days: { '2026-12-21': mkDay({ updatedAt: T_NEW }) }, dataUpdatedAt: T_NEW }, phoneCloud) === 'fewer-days');
+check('guard allows genuine newer save', sandbox.staleSaveReason(
+  { days: { '2026-12-21': mkDay({ updatedAt: T_NEWER }), '2026-12-20': mkDay({ updatedAt: T_OLD }) }, dataUpdatedAt: T_NEWER }, phoneCloud) === '');
+check('guard allows first save to empty cloud', sandbox.staleSaveReason({ days: {}, dataUpdatedAt: '' }, { days: {} }) === '');
+
+// Apps Script template: guard + backups present, logic runs standalone.
+const scriptTpl = extract('const scriptCode = `', '`;\n      openModal');
+check('script v6.2 with backups tab + guard',
+  scriptTpl.includes('MyDay_Backups') && scriptTpl.includes('staleSaveReason_') &&
+  scriptTpl.includes('pre-overwrite') && scriptTpl.includes("action === 'backups'"));
+const gasSandbox = { console };
+vm.createContext(gasSandbox);
+vm.runInContext(scriptTpl.replace('const scriptCode = `', '').replace(/`;$/, '') +
+  '\nthis.staleSaveReason_=staleSaveReason_;', gasSandbox);
+check('server guard rejects stale save', gasSandbox.staleSaveReason_(
+  { days: { '2026-12-21': { updatedAt: T_OLD } }, dataUpdatedAt: T_OLD },
+  { days: { '2026-12-21': { updatedAt: T_NEW }, '2026-12-20': { updatedAt: T_OLD } }, dataUpdatedAt: T_NEW }) === 'older-days');
+check('server guard allows newer save', gasSandbox.staleSaveReason_(
+  { days: { '2026-12-21': { updatedAt: T_NEWER }, '2026-12-20': { updatedAt: T_OLD } }, dataUpdatedAt: T_NEWER },
+  { days: { '2026-12-21': { updatedAt: T_NEW }, '2026-12-20': { updatedAt: T_OLD } }, dataUpdatedAt: T_NEW }) === '');
+check('replace button + backup UI present',
+  html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
+  html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
+check('version v6.2 + SW cache v9', html.includes("APP_VERSION = '2026.12.21-v6.2'") && sw.includes('hondas-day-v9'));
 
 
 console.log('Design identity (violet, no green)');

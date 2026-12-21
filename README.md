@@ -14,19 +14,31 @@ Both devices must use the **same** Apps Script `/exec` URL (Settings &
 Drive, or "Copy Phone Link" and open it once on the phone). Sync is
 **near-realtime, not instant push**: changes upload ~1s after they are made,
 and Drive is checked on open, on return to the app, on reconnect, and every
-minute while open. Conflicting edits from both devices are **merged**
-(days/library/habits unioned, completed prayers/habits/fasts win) instead of
-silently overwriting, and a local backup snapshot is taken before any cloud
-apply or JSON import (Settings → Restore Local Backup). Known merge limit:
-deleting a library item or hourly log on one device does not delete it on
-the other (union merge). Language, theme and the sync URL are device-local
-and are never overwritten by another device.
+minute while open. Every day record carries its own `updatedAt`, settings
+have a separate clock, and conflicting edits resolve **per day** — a
+settings/theme/language change can never make stale data look newer.
+Auto-sync always pull-merges first and pushes back only genuinely newer
+local changes; a stale device adopts the cloud copy instead of mixing its
+old records in (Settings also has "Replace this device with cloud copy").
+Hourly-log deletions propagate via per-day tombstones (90 days); deleting
+a library item still does not propagate (union merge). Language, theme and
+the sync URL are device-local and are never overwritten by another device.
+
+**Backups:** a dated backup is created automatically every 6 hours while
+the app is open — local rotation keeps the last 8, cloud (`MyDay_Backups`
+tab) keeps the last 28 (~7 days) — plus a snapshot before every cloud
+overwrite. Settings lists local + cloud backups with one-tap restore and
+"Backup now". Honest limit: backups only run while the app is opened at
+least once per 6-hour window; if it stays closed longer, the backup
+happens at the next open.
 
 The Apps Script code is in the app under Settings → Setup Guide & Script.
 Sheet tabs stay `MyDay` and `MyDay_CloudDB`, so existing data keeps working.
-Script v5 adds a lock, a version/conflict check and a Fasting summary
-column; redeploy it as a **new version** to get those, old app versions
-remain compatible.
+Script v6.2 adds the lock, conflict check, Fasting column, the
+`MyDay_Backups` tab and a **stale-save guard** (an older/emptier device
+cannot overwrite the stored copy unless the user explicitly force-saves
+after the in-app warning); redeploy it as a **new version** (same `/exec`
+URL) to get those, old app versions remain compatible.
 
 ## Prayer times & Hijri date (online + offline)
 

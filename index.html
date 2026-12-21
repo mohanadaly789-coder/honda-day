@@ -209,13 +209,14 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = "Honda's Day";
-    const APP_VERSION = '2026.12.21-v6.1';
-    const SW_CACHE_NAME = 'hondas-day-v8';
+    const APP_VERSION = '2026.12.21-v6.2';
+    const SW_CACHE_NAME = 'hondas-day-v9';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
     const PRAYER_CACHE_KEY = 'myday_prayer_cache_v1';
     const BACKUP_SNAPSHOT_KEY = 'myday_backup_snapshot_v1';
+    const BACKUP_ROTATION_KEY = 'myday_backup_snapshots_v1';
     const DEVICE_ID_KEY = 'myday_device_id_v1';
 
     const CATEGORIES = [
@@ -425,6 +426,8 @@
       lastSyncError: '',
       lastSyncCheckMsg: '',
       updatedAt: '',
+      settingsUpdatedAt: '',
+      lastBackupAt: '',
       isSyncing: false,
       syncDirty: false,
       lastCloudUpdatedAt: '',
@@ -506,12 +509,15 @@
           if (parsed.lastSyncedAtISO) state.lastSyncedAtISO = parsed.lastSyncedAtISO;
           state.syncDirty = !!parsed.syncDirty;
           if (parsed.updatedAt) state.updatedAt = parsed.updatedAt;
+          if (parsed.settingsUpdatedAt) state.settingsUpdatedAt = parsed.settingsUpdatedAt;
+          if (parsed.lastBackupAt) state.lastBackupAt = parsed.lastBackupAt;
         }
         const pRaw = localStorage.getItem(PRAYER_CACHE_KEY);
         if (pRaw) prayerCache = JSON.parse(pRaw);
       } catch (e) {
         console.warn('Could not load saved state:', e);
       }
+      refreshDiffSnapshot();
     }
 
     function getDeviceId() {
@@ -532,7 +538,7 @@
           reason: reason || 'manual',
           payload: {
             settings: state.settings, habits: state.habits, days: state.days,
-            library: state.library, updatedAt: state.updatedAt,
+            library: state.library, updatedAt: state.updatedAt, settingsUpdatedAt: state.settingsUpdatedAt,
             lastSyncedAt: state.lastSyncedAt, lastCloudUpdatedAt: state.lastCloudUpdatedAt
           }
         };
@@ -555,6 +561,8 @@
         if (Array.isArray(d.habits) && d.habits.length) state.habits = normalizeHabits(d.habits);
         if (d.days) state.days = d.days;
         if (d.library) state.library = { media: d.library.media || [], playlists: d.library.playlists || [], books: d.library.books || [] };
+        if (d.updatedAt) state.updatedAt = d.updatedAt;
+        if (d.settingsUpdatedAt) state.settingsUpdatedAt = d.settingsUpdatedAt;
         saveState();
         applyThemeAndLang();
         renderCurrentView();
@@ -562,11 +570,148 @@
       } catch (e) { showToast('Restore failed', 'error'); }
     };
 
+    // --- Sync hardening (v6.2) -------------------------------------------
+    // state.updatedAt is the DATA timestamp only. Settings have their own
+    // settingsUpdatedAt, and every day record carries its own updatedAt.
+    // A settings/theme/language change can therefore never make stale day
+    // data look "newer" than the cloud (the laptop/phone scramble incident).
+    function tsMs(v) {
+      const n = v ? Date.parse(v) : NaN;
+      return Number.isFinite(n) ? n : 0;
+    }
+    function dayContentJson(day) {
+      if (!day || typeof day !== 'object') return '';
+      const clone = { ...day };
+      delete clone.updatedAt;
+      return JSON.stringify(clone);
+    }
+    function isEmptyDayRecord(day) {
+      if (!day || typeof day !== 'object') return true;
+      const q = day.quran || {}, f = day.fasting || {}, w = day.work || {}, sl = day.sleep || {}, r = day.reflection || {};
+      return !(day.hourlyLogs || []).length
+        && !Object.keys(day.prayers || {}).length
+        && !Object.keys(day.habits || {}).length
+        && !(q.completedJuz || []).length && !(q.sessions || []).length && !(q.partialPages > 0) && !q.notes
+        && (w.isWorkingDay === null || w.isWorkingDay === undefined) && !w.notes && !w.location
+        && !sl.bedtime && !sl.wakeTime && !sl.notes
+        && !r.accomplished && !r.better && !r.wasted && !r.tomorrow
+        && !f.planned && !f.completed && !f.notes
+        && !Object.keys(day.deletedLogIds || {}).length;
+    }
+    function syncedSettingsJson() {
+      const out = { ...state.settings };
+      DEVICE_LOCAL_SETTINGS.forEach(k => delete out[k]);
+      return JSON.stringify(out);
+    }
+    function itemsJsonById(items) {
+      const map = {};
+      (items || []).forEach(it => {
+        if (!it || !it.id) return;
+        const clone = { ...it };
+        delete clone.updatedAt;
+        map[it.id] = JSON.stringify(clone);
+      });
+      return map;
+    }
+    // Snapshot of what was last persisted, used to detect exactly which
+    // days/items changed since. Refreshed on EVERY persist (including
+    // saveState(false) after a cloud apply), so applying cloud data can
+    // never make the next save stamp every day as freshly edited.
+    let lastSavedDiff = null;
+    function refreshDiffSnapshot() {
+      const days = {}, logIds = {};
+      Object.keys(state.days || {}).forEach(ds => {
+        days[ds] = dayContentJson(state.days[ds]);
+        logIds[ds] = (state.days[ds].hourlyLogs || []).filter(l => l && l.id && !l.isAutoWork && !l.isAutoSleep).map(l => l.id);
+      });
+      lastSavedDiff = {
+        days, logIds,
+        settings: syncedSettingsJson(),
+        habits: itemsJsonById(state.habits),
+        library: {
+          media: itemsJsonById(state.library?.media),
+          playlists: itemsJsonById(state.library?.playlists),
+          books: itemsJsonById(state.library?.books)
+        }
+      };
+    }
+    const TOMBSTONE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+    function pruneTombstones(day, nowMs) {
+      if (!day || !day.deletedLogIds) return;
+      Object.keys(day.deletedLogIds).forEach(id => {
+        if (nowMs - tsMs(day.deletedLogIds[id]) > TOMBSTONE_MAX_AGE_MS) delete day.deletedLogIds[id];
+      });
+      if (!Object.keys(day.deletedLogIds).length) delete day.deletedLogIds;
+    }
+    // Detect real changes vs the last persisted snapshot, stamp the days /
+    // items that actually changed, and record tombstones for deleted logs.
+    // Returns { dataChanged, settingsChanged }.
+    function stampChangedData(nowIso) {
+      if (!lastSavedDiff) refreshDiffSnapshot();
+      const nowMs = tsMs(nowIso) || Date.now();
+      let dataChanged = false;
+      const dates = new Set([...Object.keys(lastSavedDiff.days), ...Object.keys(state.days || {})]);
+      dates.forEach(ds => {
+        const day = state.days[ds];
+        if (!day) { dataChanged = true; return; } // a day was removed
+        // Tombstones: non-auto logs that existed at last save and are gone.
+        const prevIds = lastSavedDiff.logIds[ds] || [];
+        if (prevIds.length) {
+          const curIds = new Set((day.hourlyLogs || []).map(l => l && l.id));
+          prevIds.forEach(id => {
+            if (!curIds.has(id)) {
+              day.deletedLogIds = day.deletedLogIds || {};
+              if (!day.deletedLogIds[id]) day.deletedLogIds[id] = nowIso;
+            }
+          });
+        }
+        pruneTombstones(day, nowMs);
+        const before = lastSavedDiff.days[ds];
+        const after = dayContentJson(day);
+        if (before === after) return;
+        // A brand-new empty day (created just by viewing a date) is not data.
+        if (before === undefined && isEmptyDayRecord(day)) return;
+        // Stamp changed logs individually so same-id merge conflicts and
+        // tombstone-vs-readd resolve by recency.
+        const prevLogs = {};
+        try { (JSON.parse(before || '{}').hourlyLogs || []).forEach(l => { if (l && l.id) prevLogs[l.id] = JSON.stringify({ ...l, updatedAt: undefined }); }); } catch (e) {}
+        (day.hourlyLogs || []).forEach(l => {
+          if (!l || !l.id || l.isAutoWork || l.isAutoSleep) return;
+          if (prevLogs[l.id] !== JSON.stringify({ ...l, updatedAt: undefined })) l.updatedAt = nowIso;
+        });
+        day.updatedAt = nowIso;
+        dataChanged = true;
+      });
+      const stampItems = (items, prevMap) => {
+        let changed = false;
+        const seen = new Set();
+        (items || []).forEach(it => {
+          if (!it || !it.id) return;
+          seen.add(it.id);
+          const clone = { ...it };
+          delete clone.updatedAt;
+          if (prevMap[it.id] !== JSON.stringify(clone)) { it.updatedAt = nowIso; changed = true; }
+        });
+        Object.keys(prevMap).forEach(id => { if (!seen.has(id)) changed = true; });
+        return changed;
+      };
+      if (stampItems(state.habits, lastSavedDiff.habits)) dataChanged = true;
+      ['media', 'playlists', 'books'].forEach(tab => {
+        if (stampItems(state.library?.[tab], lastSavedDiff.library[tab])) dataChanged = true;
+      });
+      const settingsChanged = syncedSettingsJson() !== lastSavedDiff.settings;
+      return { dataChanged, settingsChanged };
+    }
+
     function saveState(markDirty = true) {
       try {
+        let dataChanged = false, settingsChanged = false;
         if (markDirty) {
-          state.updatedAt = new Date().toISOString();
-          state.syncDirty = true;
+          const nowIso = new Date().toISOString();
+          ({ dataChanged, settingsChanged } = stampChangedData(nowIso));
+          if (dataChanged) state.updatedAt = nowIso;
+          if (settingsChanged) state.settingsUpdatedAt = nowIso;
+          if (dataChanged || settingsChanged) state.syncDirty = true;
         }
         const payload = {
           settings: state.settings,
@@ -577,13 +722,16 @@
           lastSyncedAtISO: state.lastSyncedAtISO,
           lastCloudUpdatedAt: state.lastCloudUpdatedAt,
           syncDirty: state.syncDirty,
-          updatedAt: state.updatedAt
+          updatedAt: state.updatedAt,
+          settingsUpdatedAt: state.settingsUpdatedAt,
+          lastBackupAt: state.lastBackupAt
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        refreshDiffSnapshot();
         updateCloudPill();
-        // Every real change schedules a debounced push, even if the caller
-        // forgot autoSyncIfEnabled() (settings toggles, inline handlers...).
-        if (markDirty) {
+        // Only a real data/settings change schedules a sync. Device-local
+        // changes (theme, language, push fields) never upload anything.
+        if (markDirty && (dataChanged || settingsChanged)) {
           try { autoSyncIfEnabled(); } catch (e) {}
           try { syncPushPrefsDebounced(); } catch (e) {}
         }
@@ -3995,6 +4143,9 @@
               <button onclick="loadFromGoogleDrive(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> ${t('loadDrive')}
               </button>
+              <button onclick="replaceLocalWithCloud()" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="replace" class="w-3.5 h-3.5"></i> ${isAr ? 'استبدال بيانات هذا الجهاز بنسخة السحابة' : 'Replace this device with cloud copy'}
+              </button>
               <button onclick="testDriveConnection()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="activity" class="w-3.5 h-3.5"></i> ${t('testConn')}
               </button>
@@ -4017,6 +4168,29 @@
                 : 'Sync is near-realtime: changes upload ~1s after you make them, and Drive is checked on open, on return to the app, and every minute while open. It is not instant push — phone and website must use the same /exec URL. Conflicting edits from both devices are merged (never silently overwritten), with a local backup snapshot taken first.'}
               ${state.lastSyncedAtISO ? `<br>${isAr ? 'آخر مزامنة ناجحة' : 'Last successful sync'}: <strong>${new Date(state.lastSyncedAtISO).toLocaleString()}</strong>${state.syncDirty ? (isAr ? ' • توجد تعديلات بانتظار الرفع' : ' • changes waiting to upload') : ''}` : ''}
             </p>
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold">${isAr ? 'نسخ احتياطية مؤرخة' : 'Dated backups'}</span>
+                <button onclick="backupNow()" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold">${isAr ? 'نسخة احتياطية الآن' : 'Backup now'}</button>
+                <button onclick="loadCloudBackupList()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض النسخ السحابية' : 'Show cloud backups'}</button>
+                ${state.lastBackupAt ? `<span class="text-[11px] text-slate-400">${isAr ? 'آخر نسخة' : 'Last backup'}: ${new Date(state.lastBackupAt).toLocaleString()}</span>` : ''}
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">${isAr
+                ? 'تُنشأ نسخة تلقائياً كل 6 ساعات أثناء فتح التطبيق (محلية: آخر 8، سحابية: آخر 28). لو لم يُفتح التطبيق لأكثر من 6 ساعات، تُنشأ النسخة عند أول فتح بعدها — لا تعمل في الخلفية والتطبيق مقفول.'
+                : 'A backup is created automatically every 6 hours while the app is open (local: last 8, cloud: last 28). If the app stays closed longer than 6 hours, the backup happens at the next open — it cannot run while fully closed.'}</p>
+              <div>
+                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? 'على هذا الجهاز' : 'On this device'}</p>
+                ${readLocalBackups().length ? readLocalBackups().map((b, i) => `
+                  <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                    <span class="text-[11px] font-semibold">${new Date(b.savedAt).toLocaleString()} <span class="text-slate-400">(${escapeHtml(b.reason || '')})</span></span>
+                    <button onclick="restoreLocalDatedBackup(${i})" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
+                  </div>`).join('') : `<p class="text-[11px] text-slate-400">${isAr ? 'لا توجد نسخ محلية بعد' : 'No local backups yet'}</p>`}
+              </div>
+              <div>
+                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? 'على السحابة' : 'In the cloud'}</p>
+                <div id="cloud-backup-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض النسخ السحابية" للتحميل' : 'Tap "Show cloud backups" to load'}</p></div>
+              </div>
+            </div>
           </div>
 
           <!-- Prayer Times, Hijri, Quran & General Preferences -->
@@ -4278,15 +4452,21 @@
       const urlInput = document.getElementById('st-script-url');
       const emailInput = document.getElementById('st-email');
       if (urlInput) state.settings.googleScriptUrl = urlInput.value.trim();
-      if (emailInput) state.settings.userEmail = emailInput.value.trim();
+      if (emailInput && state.settings.userEmail !== emailInput.value.trim()) {
+        state.settings.userEmail = emailInput.value.trim();
+        state.settingsUpdatedAt = new Date().toISOString();
+        state.syncDirty = true;
+      }
       saveState(false);
     }
 
     window.openGoogleSheetsSetupGuide = function() {
-      const scriptCode = `// Honda's Day sync script v5 — same MyDay / MyDay_CloudDB tabs as before.
-// Adds a lock (no torn writes), a version check (conflict instead of
-// silently overwriting a newer save from another device), and a Fasting
-// summary column. Old app versions keep working with this script.
+      const scriptCode = `// Honda's Day sync script v6.2 — same MyDay / MyDay_CloudDB tabs,
+// plus MyDay_Backups (dated backups, last 28 kept). Adds a stale-save
+// guard: a device whose data looks older/emptier than the stored copy
+// cannot overwrite it unless it explicitly sends force:true (manual
+// save after the in-app warning). Before every overwrite the previous
+// payload is kept as a dated backup. Old app versions keep working.
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -4296,15 +4476,23 @@ function doPost(e) {
     if (!ss) {
       return jsonOut({ status: 'error', message: 'Script is not attached to a Sheet. Open your Sheet -> Extensions -> Apps Script.' });
     }
-
+    if (body.action === 'backup') {
+      var bts = appendBackup_(ss, body.fullState || {}, body.reason || 'auto');
+      return jsonOut({ status: 'ok', backupTimestamp: bts });
+    }
     var dbCheck = ss.getSheetByName('MyDay_CloudDB');
     var currentTs = dbCheck ? String(dbCheck.getRange('B1').getValue() || '') : '';
+    var current = readCurrentPayload_(dbCheck);
     if (body.baseUpdatedAt && currentTs && currentTs !== body.baseUpdatedAt && !body.force) {
-      var curCount = dbCheck ? Math.max(1, Number(dbCheck.getRange('C1').getValue()) || 1) : 1;
-      var curRaw = dbCheck ? dbCheck.getRange(1, 1, curCount, 1).getValues().map(function(r) { return String(r[0] || ''); }).join('') : '';
-      return jsonOut({ status: 'conflict', updatedAt: currentTs, data: curRaw ? JSON.parse(curRaw) : null });
+      return jsonOut({ status: 'conflict', updatedAt: currentTs, data: current });
     }
-
+    var staleReason = body.force ? '' : staleSaveReason_(body.fullState || {}, current);
+    if (staleReason) {
+      return jsonOut({ status: 'stale', reason: staleReason, updatedAt: currentTs, data: current });
+    }
+    if (current && current.days && Object.keys(current.days).length) {
+      appendBackup_(ss, current, 'pre-overwrite');
+    }
     var sheet = ss.getSheetByName('MyDay') || ss.insertSheet('MyDay');
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(['Date','Hijri','Email','Progress%','Prayers','Habits','QuranJuz','ProductiveMin','SleepMin','WorkDay','UpdatedAt','Fasting']);
@@ -4318,7 +4506,6 @@ function doPost(e) {
     var idx = dates.indexOf(s.date);
     if (idx > 0) sheet.getRange(idx + 1, 1, 1, rowVals.length).setValues([rowVals]);
     else sheet.appendRow(rowVals);
-
     var db = ss.getSheetByName('MyDay_CloudDB') || ss.insertSheet('MyDay_CloudDB');
     var json = JSON.stringify(body.fullState);
     var chunks = [];
@@ -4333,11 +4520,8 @@ function doPost(e) {
     if (oldCount > chunks.length) {
       db.getRange(chunks.length + 1, 1, oldCount - chunks.length, 1).clearContent();
     }
-    // Timestamp + chunk count are written last, under the lock, so readers
-    // never observe a half-written database.
     db.getRange('B1').setValue(ts);
     db.getRange('C1').setValue(chunks.length);
-
     return jsonOut({ status: 'ok', updatedAt: ts });
   } catch (err) {
     return jsonOut({ status: 'error', message: String(err && err.message ? err.message : err) });
@@ -4354,16 +4538,23 @@ function doGet(e) {
     if (!ss) {
       return jsonOut({ status: 'error', message: 'Script is not attached to a Sheet. Open your Sheet -> Extensions -> Apps Script.' });
     }
+    var action = e && e.parameter ? e.parameter.action : '';
+    if (action === 'backups') {
+      return jsonOut({ status: 'ok', backups: listBackups_(ss) });
+    }
+    if (action === 'backup') {
+      var found = readBackup_(ss, String(e.parameter.ts || ''));
+      if (!found) return jsonOut({ status: 'error', message: 'Backup not found' });
+      return jsonOut({ status: 'ok', timestamp: found.timestamp, reason: found.reason, data: found.data });
+    }
     var db = ss.getSheetByName('MyDay_CloudDB');
     if (!db || db.getLastRow() === 0) {
       return jsonOut({ status: 'empty', updatedAt: '' });
     }
     var updatedAt = String(db.getRange('B1').getValue() || '');
-    var chunkCount = Math.max(1, Number(db.getRange('C1').getValue()) || 1);
-    var vals = db.getRange(1, 1, chunkCount, 1).getValues().map(function(r) { return String(r[0] || ''); });
-    var raw = vals.join('');
-    if (!raw) return jsonOut({ status: 'empty', updatedAt: '' });
-    return jsonOut({ status: 'ok', updatedAt: updatedAt, data: JSON.parse(raw) });
+    var data = readCurrentPayload_(db);
+    if (!data) return jsonOut({ status: 'empty', updatedAt: updatedAt });
+    return jsonOut({ status: 'ok', updatedAt: updatedAt, data: data });
   } catch (err) {
     return jsonOut({ status: 'error', message: String(err && err.message ? err.message : err) });
   } finally {
@@ -4371,12 +4562,88 @@ function doGet(e) {
   }
 }
 
+function readCurrentPayload_(db) {
+  if (!db) return null;
+  var count = Math.max(0, Number(db.getRange('C1').getValue()) || 0);
+  if (!count) return null;
+  var raw = db.getRange(1, 1, count, 1).getValues().map(function(r) { return String(r[0] || ''); }).join('');
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (err) { return null; }
+}
+
+function tsMs_(v) {
+  var n = v ? Date.parse(v) : NaN;
+  return isFinite(n) ? n : 0;
+}
+function maxDayTs_(days) {
+  var m = 0;
+  Object.keys(days || {}).forEach(function(ds) {
+    var t = tsMs_(days[ds] && days[ds].updatedAt);
+    if (t > m) m = t;
+  });
+  return m;
+}
+// A save is stale when it would replace stored data with an empty,
+// older, or smaller copy. Mirrored in the app for the manual-save warning.
+function staleSaveReason_(incoming, current) {
+  if (!current || !current.days || typeof current.days !== 'object') return '';
+  var curDays = Object.keys(current.days).length;
+  var incDays = Object.keys((incoming && incoming.days) || {}).length;
+  if (!curDays) return '';
+  if (!incDays) return 'empty';
+  var curMax = maxDayTs_(current.days), incMax = maxDayTs_(incoming.days);
+  var curDataTs = tsMs_(current.dataUpdatedAt), incDataTs = tsMs_(incoming.dataUpdatedAt);
+  if (incMax && curMax && incMax < curMax && incDataTs <= curDataTs) return 'older-days';
+  if (incDays < curDays && incDataTs <= curDataTs) return 'fewer-days';
+  return '';
+}
+
+// MyDay_Backups rows: [timestamp, reason, chunkCount, chunk1, chunk2, ...]
+// Newest last; pruned to the last 28 (about 7 days at one per 6 hours,
+// plus pre-overwrite snapshots).
+function appendBackup_(ss, payload, reason) {
+  var sheet = ss.getSheetByName('MyDay_Backups') || ss.insertSheet('MyDay_Backups');
+  if (sheet.getLastRow() === 0) sheet.appendRow(['Timestamp', 'Reason', 'Chunks']);
+  var json = JSON.stringify(payload || {});
+  var chunks = [];
+  for (var i = 0; i < json.length; i += 45000) chunks.push(json.slice(i, i + 45000));
+  var ts = new Date().toISOString();
+  sheet.appendRow([ts, reason || 'auto', chunks.length].concat(chunks));
+  var excess = (sheet.getLastRow() - 1) - 28;
+  if (excess > 0) sheet.deleteRows(2, excess);
+  return ts;
+}
+function listBackups_(ss) {
+  var sheet = ss.getSheetByName('MyDay_Backups');
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+  return rows.map(function(r) {
+    return { timestamp: String(r[0] instanceof Date ? r[0].toISOString() : r[0]), reason: String(r[1] || '') };
+  }).reverse();
+}
+function readBackup_(ss, ts) {
+  var sheet = ss.getSheetByName('MyDay_Backups');
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  var lastRow = sheet.getLastRow();
+  var meta = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
+  for (var i = meta.length - 1; i >= 0; i--) {
+    var rowTs = String(meta[i][0] instanceof Date ? meta[i][0].toISOString() : meta[i][0]);
+    if (rowTs === ts) {
+      var count = Math.max(1, Number(meta[i][2]) || 1);
+      var chunks = sheet.getRange(i + 2, 4, 1, count).getValues()[0];
+      var raw = chunks.map(function(c) { return String(c || ''); }).join('');
+      return { timestamp: rowTs, reason: String(meta[i][1] || ''), data: JSON.parse(raw) };
+    }
+  }
+  return null;
+}
+
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }`;
       openModal('Two-Way Google Drive & Sheets Sync Setup', `
         <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
-          <p><strong>Note:</strong> Sheet tabs stay named <code>MyDay</code> &amp; <code>MyDay_CloudDB</code> so your existing Drive data continues syncing without interruption.</p>
+          <p><strong>Note:</strong> Sheet tabs stay named <code>MyDay</code> &amp; <code>MyDay_CloudDB</code> so your existing Drive data continues syncing without interruption. Script v6.2 adds the <code>MyDay_Backups</code> tab, dated backups and a stale-save guard — if you deployed an older script, replace the code and deploy a <strong>New version</strong> (same /exec URL) to enable them.</p>
           <ol class="list-decimal ps-5 space-y-1">
             <li>Open <strong>sheets.google.com</strong> and open your existing Sheet.</li>
             <li>Click <strong>Extensions → Apps Script</strong>, replace everything with the code below, and press Save.</li>
@@ -4439,13 +4706,14 @@ function jsonOut(obj) {
       }
     };
 
-    function buildSyncPayload() {
+    function buildSyncPayload(force = false) {
       const ds = state.selectedDate;
       const day = getDayRecord(ds);
       const m = computeDayMetrics(ds);
-      const ts = state.updatedAt || new Date().toISOString();
+      const ts = [state.updatedAt, state.settingsUpdatedAt].filter(Boolean).sort().pop() || new Date().toISOString();
       return {
         updatedAt: ts,
+        force: !!force,
         baseUpdatedAt: state.lastCloudUpdatedAt || '',
         deviceId: getDeviceId(),
         appVersion: APP_VERSION,
@@ -4466,7 +4734,9 @@ function jsonOut(obj) {
           settings: state.settings,
           habits: state.habits,
           days: state.days,
-          library: state.library
+          library: state.library,
+          dataUpdatedAt: state.updatedAt || '',
+          settingsUpdatedAt: state.settingsUpdatedAt || ''
         }
       };
     }
@@ -4478,8 +4748,24 @@ function jsonOut(obj) {
       clearTimeout(autoSyncTimer);
       autoSyncTimer = setTimeout(() => {
         autoSyncTimer = null;
-        syncToGoogleSheetsNow(true);
+        // Pull-merge first, always. Blind-pushing local state is how a
+        // stale device overwrites the good copy. applyCloudData pushes
+        // back only genuinely newer local changes; if the cloud is empty
+        // or unreachable-but-dirty, loadFromGoogleDrive falls through to
+        // a direct save.
+        loadFromGoogleDrive(true);
       }, 900);
+    }
+    // Direct push-back after a pull-merge proved local changes are
+    // genuinely newer than the cloud. Bypasses autoSyncIfEnabled so we
+    // don't pull again in a loop.
+    let pushBackTimer = null;
+    function schedulePushBack() {
+      clearTimeout(pushBackTimer);
+      pushBackTimer = setTimeout(() => {
+        pushBackTimer = null;
+        syncToGoogleSheetsNow(true);
+      }, 400);
     }
 
     // Last-resort flush when the tab/app is being hidden or closed.
@@ -4501,14 +4787,19 @@ function jsonOut(obj) {
       } catch (e) {}
     }
 
-// --- Merge (never silently overwrite newer local data) ---
-    // Days/library/habits are unioned; conflicting records prefer the side
-    // with the newer updatedAt, except completed prayers/habits/fasts always
-    // beat incomplete ones. Deletions of library items/logs do not propagate
-    // (union merge) — documented in README. Device-local settings (language,
-    // theme, sync URL) are never overwritten by another device.
-    function mergeDayRecords(localDay, cloudDay, preferCloud) {
+// --- Merge (per-day timestamps; never silently overwrite newer data) ---
+    // Each day record carries updatedAt; scalar conflicts for a day resolve
+    // by THAT day's timestamp, not by a whole-state clock. Completed
+    // prayers/habits/fasts beat incomplete ones only when the completing
+    // side is at least as new (legacy records without timestamps keep the
+    // old completed-wins behaviour). Hourly-log deletions propagate via
+    // per-day tombstones (deletedLogIds, pruned after 90 days). Device-
+    // local settings (language, theme, sync URL, push) are never
+    // overwritten by another device.
+    function mergeDayRecords(localDay, cloudDay, preferCloudLegacy) {
       const L = localDay || {}, C = cloudDay || {};
+      const lTs = tsMs(L.updatedAt), cTs = tsMs(C.updatedAt);
+      const preferCloud = cTs > lTs || (cTs === lTs && !!preferCloudLegacy);
       const pick = (lv, cv) => {
         const lEmpty = lv === undefined || lv === null || lv === '' ||
           (typeof lv === 'object' && !Array.isArray(lv) && Object.values(lv).every(v => v === '' || v === null || v === false || (Array.isArray(v) && !v.length)));
@@ -4519,52 +4810,81 @@ function jsonOut(obj) {
         if (JSON.stringify(lv) === JSON.stringify(cv)) return lv;
         return preferCloud ? cv : lv;
       };
-      const unionById = (a, b) => {
+      // Tombstones: union, newest deletion time per id wins.
+      const tombstones = {};
+      [L.deletedLogIds, C.deletedLogIds].forEach(src => {
+        Object.keys(src || {}).forEach(id => {
+          if (!tombstones[id] || tsMs(src[id]) > tsMs(tombstones[id])) tombstones[id] = src[id];
+        });
+      });
+      const unionLogs = (a, b) => {
         const map = new Map();
         (a || []).forEach(item => { if (item && item.id) map.set(item.id, item); });
         (b || []).forEach(item => {
           if (!item || !item.id) return;
           if (!map.has(item.id)) map.set(item.id, item);
           else if (JSON.stringify(map.get(item.id)) !== JSON.stringify(item)) {
-            map.set(item.id, preferCloud ? item : map.get(item.id));
+            const lItemTs = tsMs(map.get(item.id).updatedAt), cItemTs = tsMs(item.updatedAt);
+            if (cItemTs > lItemTs || (cItemTs === lItemTs && preferCloud)) map.set(item.id, item);
           }
         });
-        return Array.from(map.values());
+        return Array.from(map.values()).filter(item => {
+          const delTs = tsMs(tombstones[item.id]);
+          // A log re-created/edited after its deletion survives.
+          return !delTs || tsMs(item.updatedAt) > delTs;
+        });
       };
       const merged = { ...L, ...C };
       merged.work = pick(L.work, C.work);
       merged.sleep = pick(L.sleep, C.sleep);
       merged.reflection = pick(L.reflection, C.reflection);
-      merged.hourlyLogs = unionById(L.hourlyLogs, C.hourlyLogs)
+      merged.hourlyLogs = unionLogs(L.hourlyLogs, C.hourlyLogs)
         .sort((a, b) => timeToMin(a.startTime) - timeToMin(b.startTime));
+      if (Object.keys(tombstones).length) merged.deletedLogIds = tombstones;
+      else delete merged.deletedLogIds;
+      pruneTombstones(merged, Date.now());
       merged.prayers = {};
       PRAYERS.forEach(p => {
         const lp = L.prayers?.[p.id], cp = C.prayers?.[p.id];
         const lDone = lp && (lp.status === 'on_time' || lp.status === 'delayed');
         const cDone = cp && (cp.status === 'on_time' || cp.status === 'delayed');
-        if (lDone && !cDone) merged.prayers[p.id] = lp;
-        else if (cDone && !lDone) merged.prayers[p.id] = cp;
+        if (lDone && !cDone && lTs >= cTs) merged.prayers[p.id] = lp;
+        else if (cDone && !lDone && cTs >= lTs) merged.prayers[p.id] = cp;
         else if (lp || cp) merged.prayers[p.id] = pick(lp, cp);
       });
       merged.habits = {};
       const habitIds = new Set([...Object.keys(L.habits || {}), ...Object.keys(C.habits || {})]);
       habitIds.forEach(id => {
         const lh = L.habits?.[id], ch = C.habits?.[id];
-        if (lh?.completed && !ch?.completed) merged.habits[id] = lh;
-        else if (ch?.completed && !lh?.completed) merged.habits[id] = ch;
+        if (lh?.completed && !ch?.completed && lTs >= cTs) merged.habits[id] = lh;
+        else if (ch?.completed && !lh?.completed && cTs >= lTs) merged.habits[id] = ch;
         else if (lh || ch) merged.habits[id] = pick(lh, ch);
       });
       const lq = L.quran || {}, cq = C.quran || {};
+      const unionSessions = (a, b) => {
+        const map = new Map();
+        (a || []).forEach(item => { if (item && item.id) map.set(item.id, item); });
+        (b || []).forEach(item => { if (item && item.id && !map.has(item.id)) map.set(item.id, item); });
+        return Array.from(map.values());
+      };
       merged.quran = {
-        completedJuz: Array.from(new Set([...(lq.completedJuz || []), ...(cq.completedJuz || [])])).sort((a, b) => a - b),
-        sessions: unionById(lq.sessions, cq.sessions),
-        partialPages: Math.max(Number(lq.partialPages) || 0, Number(cq.partialPages) || 0),
+        // Un-checking a Juz on the newer device must not be resurrected
+        // by the older copy; equal/legacy timestamps keep the union.
+        completedJuz: (lTs === cTs
+          ? Array.from(new Set([...(lq.completedJuz || []), ...(cq.completedJuz || [])]))
+          : [...((preferCloud ? cq : lq).completedJuz || [])]).sort((a, b) => a - b),
+        sessions: unionSessions(lq.sessions, cq.sessions),
+        partialPages: lTs === cTs
+          ? Math.max(Number(lq.partialPages) || 0, Number(cq.partialPages) || 0)
+          : (Number((preferCloud ? cq : lq).partialPages) || 0),
         notes: pick(lq.notes, cq.notes) || ''
       };
       const lf = L.fasting || {}, cf = C.fasting || {};
-      if (lf.completed && !cf.completed) merged.fasting = lf;
-      else if (cf.completed && !lf.completed) merged.fasting = cf;
-      else {
+      if (lf.completed && !cf.completed && lTs >= cTs) merged.fasting = lf;
+      else if (cf.completed && !lf.completed && cTs >= lTs) merged.fasting = cf;
+      else if (lTs !== cTs) {
+        merged.fasting = { ...(preferCloud ? cf : lf) };
+      } else {
         merged.fasting = {
           planned: !!(lf.planned || cf.planned),
           completed: !!(lf.completed || cf.completed),
@@ -4573,10 +4893,13 @@ function jsonOut(obj) {
           completedAt: lf.completedAt || cf.completedAt || ''
         };
       }
+      const maxTs = Math.max(lTs, cTs);
+      if (maxTs) merged.updatedAt = new Date(maxTs).toISOString();
+      else delete merged.updatedAt;
       return merged;
     }
 
-    function mergeFullState(cloudState, preferCloud) {
+    function mergeFullState(cloudState, preferCloudLegacy, cloudSettingsUpdatedAt) {
       const unionById = (a, b) => {
         const map = new Map();
         (a || []).forEach(item => { if (item && item.id) map.set(item.id, item); });
@@ -4584,7 +4907,8 @@ function jsonOut(obj) {
           if (!item || !item.id) return;
           if (!map.has(item.id)) map.set(item.id, item);
           else if (JSON.stringify(map.get(item.id)) !== JSON.stringify(item)) {
-            map.set(item.id, preferCloud ? item : map.get(item.id));
+            const lItemTs = tsMs(map.get(item.id).updatedAt), cItemTs = tsMs(item.updatedAt);
+            if (cItemTs > lItemTs || (cItemTs === lItemTs && preferCloudLegacy)) map.set(item.id, item);
           }
         });
         return Array.from(map.values());
@@ -4592,11 +4916,14 @@ function jsonOut(obj) {
       const days = {};
       const dates = new Set([...Object.keys(state.days || {}), ...Object.keys(cloudState.days || {})]);
       dates.forEach(ds => {
-        days[ds] = mergeDayRecords(state.days[ds], cloudState.days?.[ds], preferCloud);
+        days[ds] = mergeDayRecords(state.days[ds], cloudState.days?.[ds], preferCloudLegacy);
       });
+      // Settings resolve by their own timestamp, never by the data clock.
+      const lSetTs = tsMs(state.settingsUpdatedAt), cSetTs = tsMs(cloudSettingsUpdatedAt);
+      const preferCloudSettings = cSetTs > lSetTs || (cSetTs === lSetTs && !!preferCloudLegacy);
       const settings = {
         ...state.settings,
-        ...(preferCloud ? (cloudState.settings || {}) : {}),
+        ...(preferCloudSettings ? (cloudState.settings || {}) : {}),
         // Device-local: never let another device change these.
         lang: state.settings.lang,
         theme: state.settings.theme,
@@ -4607,7 +4934,7 @@ function jsonOut(obj) {
         pushTestSecret: state.settings.pushTestSecret || '',
         userEmail: state.settings.userEmail || cloudState.settings?.userEmail || ''
       };
-      if (!preferCloud && cloudState.settings) {
+      if (!preferCloudSettings && cloudState.settings) {
         // Still adopt cloud-only settings keys we don't have yet.
         Object.keys(cloudState.settings).forEach(k => {
           if (state.settings[k] === undefined) settings[k] = cloudState.settings[k];
@@ -4615,6 +4942,7 @@ function jsonOut(obj) {
       }
       return {
         settings,
+        settingsUpdatedAt: [state.settingsUpdatedAt, cloudSettingsUpdatedAt].filter(Boolean).sort().pop() || '',
         habits: unionById(state.habits, cloudState.habits),
         days,
         library: {
@@ -4625,14 +4953,70 @@ function jsonOut(obj) {
       };
     }
 
-    function applyCloudData(fullState, cloudUpdatedAt, url) {
-      const localUpdatedAt = state.updatedAt || '';
-      const preferCloud = !localUpdatedAt || (cloudUpdatedAt && cloudUpdatedAt >= localUpdatedAt);
+    // Is there any local change that is genuinely newer than the cloud?
+    // Stale local-only records (old or legacy timestamps) do NOT count:
+    // they must never be pushed back over the good cloud copy.
+    function hasGenuinelyNewerLocal(cloudState, cloudDataUpdatedAt, cloudSettingsUpdatedAt) {
+      const cloudDataTs = tsMs(cloudDataUpdatedAt);
+      if (tsMs(state.settingsUpdatedAt) > tsMs(cloudSettingsUpdatedAt)) return true;
+      for (const ds of Object.keys(state.days || {})) {
+        const lDay = state.days[ds];
+        const lTs = tsMs(lDay?.updatedAt);
+        if (!lTs) continue;
+        const cDay = cloudState.days?.[ds];
+        if (!cDay) {
+          if (lTs > cloudDataTs && !isEmptyDayRecord(lDay)) return true;
+        } else if (lTs > tsMs(cDay.updatedAt)) return true;
+      }
+      const itemNewer = (localItems, cloudItems) => {
+        const cloudById = {};
+        (cloudItems || []).forEach(it => { if (it && it.id) cloudById[it.id] = it; });
+        return (localItems || []).some(it => {
+          if (!it || !it.id) return false;
+          const lTs = tsMs(it.updatedAt);
+          if (!lTs) return false;
+          const c = cloudById[it.id];
+          return c ? lTs > tsMs(c.updatedAt) : lTs > cloudDataTs;
+        });
+      };
+      if (itemNewer(state.habits, cloudState.habits)) return true;
+      for (const tab of ['media', 'playlists', 'books']) {
+        if (itemNewer(state.library?.[tab], cloudState.library?.[tab])) return true;
+      }
+      return false;
+    }
+
+    function applyCloudData(fullState, cloudUpdatedAt, url, opts = {}) {
+      const cloudDataUpdatedAt = fullState.dataUpdatedAt || cloudUpdatedAt || '';
+      const cloudSettingsUpdatedAt = fullState.settingsUpdatedAt || '';
+      const preferCloudLegacy = !state.updatedAt || tsMs(cloudDataUpdatedAt) >= tsMs(state.updatedAt);
       const hadLocalData = Object.keys(state.days || {}).length > 0;
-      if (hadLocalData) snapshotLocalBackup('before-cloud-apply');
-      const merged = mergeFullState(fullState, preferCloud);
+      if (hadLocalData) snapshotLocalBackup(opts.replace ? 'before-replace-with-cloud' : 'before-cloud-apply');
+      const genuinelyNewerLocal = !opts.replace &&
+        hasGenuinelyNewerLocal(fullState, cloudDataUpdatedAt, cloudSettingsUpdatedAt);
+      let merged;
+      if (opts.replace || !genuinelyNewerLocal) {
+        // Nothing local is genuinely newer: adopt the cloud copy as-is.
+        // Merging stale local records in is exactly what scrambled the
+        // laptop; a local backup snapshot was taken above either way.
+        merged = {
+          settings: preserveDeviceSettings(fullState.settings || {}),
+          settingsUpdatedAt: cloudSettingsUpdatedAt || state.settingsUpdatedAt || '',
+          habits: fullState.habits || [],
+          days: JSON.parse(JSON.stringify(fullState.days || {})),
+          library: {
+            media: fullState.library?.media || [],
+            playlists: fullState.library?.playlists || [],
+            books: fullState.library?.books || []
+          }
+        };
+        merged.settings.userEmail = state.settings.userEmail || fullState.settings?.userEmail || '';
+      } else {
+        merged = mergeFullState(fullState, preferCloudLegacy, cloudSettingsUpdatedAt);
+      }
       state.settings = merged.settings;
-      if (merged.habits.length) state.habits = normalizeHabits(merged.habits);
+      state.settingsUpdatedAt = merged.settingsUpdatedAt || state.settingsUpdatedAt || '';
+      if (Array.isArray(merged.habits)) state.habits = normalizeHabits(merged.habits);
       state.days = merged.days;
       state.library = merged.library;
       // Regenerate auto work/sleep timeline blocks from merged records.
@@ -4642,28 +5026,254 @@ function jsonOut(obj) {
         syncSleepBlockToTimeline(ds);
       });
       if (cloudUpdatedAt) state.lastCloudUpdatedAt = cloudUpdatedAt;
-      const mergedDiffersFromCloud =
-        JSON.stringify({ habits: state.habits, days: state.days, library: state.library }) !==
-        JSON.stringify({ habits: fullState.habits || [], days: fullState.days || {}, library: fullState.library || { media: [], playlists: [], books: [] } });
       state.lastSyncedAt = getCurrentHHMM();
       state.lastSyncedAtISO = new Date().toISOString();
       state.lastSyncError = '';
-      if (mergedDiffersFromCloud) {
-        // Local-only changes survived the merge: push them back so the
-        // other device receives them too.
-        state.updatedAt = new Date().toISOString();
+      if (genuinelyNewerLocal) {
+        // Local changes are genuinely newer: keep them dirty and push
+        // the merged result back so the other device converges.
+        const latestDayTs = Object.values(state.days).reduce((m, d) => Math.max(m, tsMs(d?.updatedAt)), 0);
+        const dataTs = Math.max(tsMs(state.updatedAt), tsMs(cloudDataUpdatedAt), latestDayTs);
+        if (dataTs) state.updatedAt = new Date(dataTs).toISOString();
         state.syncDirty = true;
         saveState(false);
-        autoSyncIfEnabled();
+        schedulePushBack();
       } else {
-        if (cloudUpdatedAt) state.updatedAt = cloudUpdatedAt;
+        if (cloudDataUpdatedAt) state.updatedAt = cloudDataUpdatedAt;
         state.syncDirty = false;
         saveState(false);
       }
       applyThemeAndLang();
       renderCurrentView();
-      return { mergedDiffersFromCloud, preferCloud };
+      return { mergedDiffersFromCloud: genuinelyNewerLocal, genuinelyNewerLocal, preferCloud: preferCloudLegacy, replaced: !!opts.replace || !genuinelyNewerLocal };
     }
+
+    async function fetchCloudPayload(url) {
+      const sep = url.includes('?') ? '&' : '?';
+      const res = await fetch(`${url}${sep}t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+      const text = await res.text();
+      if (text.trim().startsWith('<')) {
+        throw new Error(state.settings.lang === 'ar'
+          ? 'أعاد Google صفحة تسجيل دخول أو خطأ. اضبط Who has access على Anyone.'
+          : 'Google returned an HTML login/error page. Set deployment "Who has access" to "Anyone".');
+      }
+      const raw = JSON.parse(text);
+      if (raw.status === 'error') throw new Error(raw.message || 'Apps Script doGet error');
+      const payload = raw.status === 'ok' && raw.data ? raw.data : raw;
+      return { payload, cloudUpdatedAt: raw.updatedAt || '', raw };
+    }
+
+    // For a stale secondary device: discard local data and take the cloud
+    // copy wholesale (local backup snapshot + device settings preserved).
+    window.replaceLocalWithCloud = async function() {
+      readLiveSettingsInputs();
+      const url = state.settings.googleScriptUrl;
+      const isAr = state.settings.lang === 'ar';
+      const check = validateScriptUrl(url);
+      if (!check.ok) {
+        state.lastSyncError = check.msg || (isAr ? 'أضف رابط Apps Script أولاً' : 'Please paste your Apps Script Web App URL first');
+        showToast(state.lastSyncError, 'error');
+        if (state.currentView === 'settings') renderCurrentView();
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast(isAr ? 'لا يوجد اتصال إنترنت' : 'Offline — cannot load from Drive right now', 'info');
+        return;
+      }
+      if (!window.confirm(isAr
+        ? 'استبدال بيانات هذا الجهاز بالكامل بنسخة السحابة؟ سيتم حفظ نسخة احتياطية محلية من البيانات الحالية أولاً، وتبقى إعدادات الجهاز (اللغة/المظهر/رابط المزامنة) كما هي.'
+        : 'Replace ALL data on this device with the cloud copy? A local backup snapshot of the current data is saved first, and device settings (language/theme/sync URL) stay as they are.')) return;
+      state.isSyncing = true;
+      updateCloudPill();
+      try {
+        const { payload, cloudUpdatedAt } = await fetchCloudPayload(url);
+        if (payload && payload.days && typeof payload.days === 'object') {
+          applyCloudData(payload, cloudUpdatedAt, url, { replace: true });
+          state.lastSyncCheckMsg = isAr
+            ? `تم استبدال بيانات الجهاز بنسخة السحابة: ${state.lastSyncedAt}`
+            : `Replaced this device with the cloud copy at ${state.lastSyncedAt}`;
+          saveState(false);
+          showToast(isAr ? 'تم الاستبدال بنسخة السحابة ✓' : 'Replaced with the cloud copy ✓');
+        } else {
+          showToast(isAr ? 'لا توجد نسخة محفوظة في Drive بعد — اضغط حفظ أولاً' : 'No saved cloud backup found yet — tap Save first', 'info');
+        }
+      } catch (err) {
+        state.lastSyncError = err.message === 'Failed to fetch'
+          ? (isAr ? 'تعذر التحميل من Drive (تأكد من صلاحية Anyone ورابط /exec).' : 'Could not load from Drive — verify "Who has access: Anyone" and your /exec URL.')
+          : err.message;
+        saveState(false);
+        showToast(isAr ? 'فشل الاستبدال من السحابة' : 'Replace from cloud failed', 'error');
+        if (state.currentView === 'settings') renderCurrentView();
+      } finally {
+        state.isSyncing = false;
+        updateCloudPill();
+      }
+    };
+
+    // --- Dated backups (local rotation + cloud) & stale-save guard -----
+    const BACKUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+    const LOCAL_BACKUP_KEEP = 8;
+    const CLOUD_BACKUP_KEEP = 28; // ~7 days at one backup per 6h (server prunes)
+    function shouldCreateBackup(lastBackupAt, nowMs) {
+      const last = tsMs(lastBackupAt);
+      return !last || (nowMs - last) >= BACKUP_INTERVAL_MS;
+    }
+    function pruneBackupList(list, keep) {
+      return [...(list || [])]
+        .sort((a, b) => tsMs(b.savedAt || b.timestamp) - tsMs(a.savedAt || a.timestamp))
+        .slice(0, keep);
+    }
+    function readLocalBackups() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(BACKUP_ROTATION_KEY) || '[]');
+        return Array.isArray(raw) ? raw : [];
+      } catch (e) { return []; }
+    }
+    function currentBackupPayload() {
+      return {
+        settings: state.settings, habits: state.habits, days: state.days,
+        library: state.library, dataUpdatedAt: state.updatedAt || '',
+        settingsUpdatedAt: state.settingsUpdatedAt || ''
+      };
+    }
+    function createLocalDatedBackup(reason) {
+      try {
+        const entry = { savedAt: new Date().toISOString(), reason: reason || 'auto', payload: currentBackupPayload() };
+        const list = pruneBackupList([entry, ...readLocalBackups()], LOCAL_BACKUP_KEEP);
+        localStorage.setItem(BACKUP_ROTATION_KEY, JSON.stringify(list));
+        return entry;
+      } catch (e) { console.warn('Local dated backup failed:', e); return null; }
+    }
+    // Mirror of the Apps Script guard: would this save look stale/empty
+    // compared with what is already stored? Returns a reason or ''.
+    function staleSaveReason(incoming, current) {
+      if (!current || !current.days || typeof current.days !== 'object') return '';
+      const curDays = Object.keys(current.days).length;
+      const incDays = Object.keys(incoming?.days || {}).length;
+      if (!curDays) return '';
+      if (!incDays) return 'empty';
+      const maxDayTs = (days) => Object.values(days || {}).reduce((m, d) => Math.max(m, tsMs(d?.updatedAt)), 0);
+      const curMax = maxDayTs(current.days), incMax = maxDayTs(incoming.days);
+      const curDataTs = tsMs(current.dataUpdatedAt), incDataTs = tsMs(incoming.dataUpdatedAt);
+      if (incMax && curMax && incMax < curMax && incDataTs <= curDataTs) return 'older-days';
+      if (incDays < curDays && incDataTs <= curDataTs) return 'fewer-days';
+      return '';
+    }
+    let backupInFlight = false;
+    async function createDatedBackup(reason, opts = {}) {
+      const entry = createLocalDatedBackup(reason);
+      const url = state.settings.googleScriptUrl;
+      let cloudOk = false;
+      if (url && validateScriptUrl(url).ok && navigator.onLine) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST', redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'backup', reason: reason || 'auto', fullState: currentBackupPayload() })
+          });
+          const json = JSON.parse(await res.text());
+          cloudOk = json.status === 'ok';
+        } catch (e) { /* local backup still counts; cloud retries next window */ }
+      }
+      if (entry && (cloudOk || !url)) {
+        state.lastBackupAt = entry.savedAt;
+        saveState(false);
+      }
+      return { entry, cloudOk };
+    }
+    // Runs while the app is open (checked on load + every 15 min + after
+    // sync). Honest limit: if the app is not opened for >6h, the backup
+    // happens at the next open, not in the background.
+    async function maybeAutoBackup() {
+      if (backupInFlight) return;
+      if (!shouldCreateBackup(state.lastBackupAt, Date.now())) return;
+      if (!Object.keys(state.days || {}).length) return;
+      backupInFlight = true;
+      try { await createDatedBackup('auto-6h'); }
+      finally { backupInFlight = false; }
+    }
+    window.backupNow = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const { entry, cloudOk } = await createDatedBackup('manual');
+      showToast(entry
+        ? (isAr ? `تم إنشاء نسخة احتياطية${cloudOk ? ' (محلية + سحابية)' : ' محلية'} ✓` : `Backup created${cloudOk ? ' (local + cloud)' : ' (local)'} ✓`)
+        : (isAr ? 'فشل إنشاء النسخة الاحتياطية' : 'Backup failed'), entry ? 'success' : 'error');
+      if (state.currentView === 'settings') renderCurrentView();
+    };
+    function applyRestoredBackup(payload, label) {
+      const isAr = state.settings.lang === 'ar';
+      if (!window.confirm(isAr
+        ? `استعادة النسخة الاحتياطية (${label})؟ ستصبح هي البيانات الحالية وتتم مزامنتها، وسيتم حفظ نسخة من الحالي أولاً.`
+        : `Restore this backup (${label})? It becomes the current data and will sync; your current data is snapshotted first.`)) return false;
+      snapshotLocalBackup('before-backup-restore');
+      createLocalDatedBackup('before-restore');
+      const nowIso = new Date().toISOString();
+      if (payload.settings) state.settings = preserveDeviceSettings(payload.settings);
+      if (Array.isArray(payload.habits) && payload.habits.length) state.habits = normalizeHabits(payload.habits);
+      if (payload.days && typeof payload.days === 'object') state.days = JSON.parse(JSON.stringify(payload.days));
+      if (payload.library) state.library = { media: payload.library.media || [], playlists: payload.library.playlists || [], books: payload.library.books || [] };
+      // A restore is an explicit rollback: stamp it as current so the
+      // next pull-merge does not immediately undo it.
+      Object.values(state.days).forEach(d => { if (d && typeof d === 'object') d.updatedAt = nowIso; });
+      state.updatedAt = nowIso;
+      state.settingsUpdatedAt = nowIso;
+      state.syncDirty = true;
+      saveState(false);
+      refreshDiffSnapshot();
+      applyThemeAndLang();
+      renderCurrentView();
+      schedulePushBack();
+      showToast(isAr ? 'تمت استعادة النسخة الاحتياطية ✓' : 'Backup restored ✓');
+      return true;
+    }
+    window.restoreLocalDatedBackup = function(index) {
+      const list = readLocalBackups();
+      const entry = list[index];
+      if (!entry) return;
+      applyRestoredBackup(entry.payload || {}, new Date(entry.savedAt).toLocaleString());
+    };
+    window.loadCloudBackupList = async function() {
+      readLiveSettingsInputs();
+      const url = state.settings.googleScriptUrl;
+      const isAr = state.settings.lang === 'ar';
+      const box = document.getElementById('cloud-backup-list');
+      if (!box) return;
+      if (!validateScriptUrl(url).ok) {
+        box.innerHTML = `<p class="text-[11px] text-rose-500">${isAr ? 'أضف رابط المزامنة أولاً' : 'Add the sync URL first'}</p>`;
+        return;
+      }
+      box.innerHTML = `<p class="text-[11px] text-slate-400">${isAr ? 'جاري التحميل...' : 'Loading...'}</p>`;
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}action=backups&t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+        const json = JSON.parse(await res.text());
+        if (json.status !== 'ok' || !Array.isArray(json.backups)) throw new Error(json.message || 'backups unavailable — redeploy the updated Apps Script');
+        if (!json.backups.length) {
+          box.innerHTML = `<p class="text-[11px] text-slate-400">${isAr ? 'لا توجد نسخ سحابية بعد' : 'No cloud backups yet'}</p>`;
+          return;
+        }
+        box.innerHTML = json.backups.map(b => `
+          <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+            <span class="text-[11px] font-semibold">${new Date(b.timestamp).toLocaleString()} <span class="text-slate-400">(${escapeHtml(b.reason || '')})</span></span>
+            <button onclick="restoreCloudBackup('${escapeHtml(b.timestamp)}')" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
+          </div>`).join('');
+      } catch (err) {
+        box.innerHTML = `<p class="text-[11px] text-rose-500">${escapeHtml(err.message || String(err))}</p>`;
+      }
+    };
+    window.restoreCloudBackup = async function(timestamp) {
+      const url = state.settings.googleScriptUrl;
+      const isAr = state.settings.lang === 'ar';
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}action=backup&ts=${encodeURIComponent(timestamp)}&t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+        const json = JSON.parse(await res.text());
+        if (json.status !== 'ok' || !json.data) throw new Error(json.message || 'backup not found');
+        applyRestoredBackup(json.data, new Date(timestamp).toLocaleString());
+      } catch (err) {
+        showToast((isAr ? 'فشل استعادة النسخة السحابية: ' : 'Cloud backup restore failed: ') + err.message, 'error');
+      }
+    };
 
     window.testDriveConnection = async function() {
       readLiveSettingsInputs();
@@ -4732,7 +5342,7 @@ function jsonOut(obj) {
       }
     };
 
-    window.syncToGoogleSheetsNow = async function(silent = false, isConflictRetry = false) {
+    window.syncToGoogleSheetsNow = async function(silent = false, isConflictRetry = false, force = false) {
       readLiveSettingsInputs();
       const url = state.settings.googleScriptUrl;
       const isAr = state.settings.lang === 'ar';
@@ -4751,6 +5361,26 @@ function jsonOut(obj) {
         return;
       }
 
+      if (!silent && !force && !isConflictRetry) {
+        // Manual save from a stale/emptier device must never silently
+        // corrupt the cloud copy: compare first, warn, require explicit
+        // confirmation to force.
+        try {
+          const { payload } = await fetchCloudPayload(url);
+          const reason = payload && payload.days ? staleSaveReason(currentBackupPayload(), payload) : '';
+          if (reason) {
+            const proceed = window.confirm(isAr
+              ? 'تحذير: بيانات هذا الجهاز تبدو أقدم أو أقل من نسخة السحابة. الحفظ الآن قد يستبدل النسخة الأحدث. هل تريد الحفظ بالقوة رغم ذلك؟'
+              : 'Warning: this device looks older/emptier than the cloud copy. Saving now could replace newer data. Force save anyway?');
+            if (!proceed) {
+              showToast(isAr ? 'تم إلغاء الحفظ — نسخة السحابة محفوظة' : 'Save cancelled — cloud copy kept', 'info');
+              return;
+            }
+            force = true;
+          }
+        } catch (e) { /* comparison is best-effort; server guard still applies */ }
+      }
+
       state.isSyncing = true;
       updateCloudPill();
       try {
@@ -4758,7 +5388,7 @@ function jsonOut(obj) {
           method: 'POST',
           redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(buildSyncPayload())
+          body: JSON.stringify(buildSyncPayload(force))
         });
         const text = await res.text();
         if (text.trim().startsWith('<')) {
@@ -4771,13 +5401,20 @@ function jsonOut(obj) {
         if (json.status === 'error') {
           throw new Error(json.message || 'Apps Script doPost error');
         }
-        if (json.status === 'conflict' && json.data && !isConflictRetry) {
-          // Another device saved first: merge its data with ours, then retry
-          // once on top of the new cloud version instead of overwriting it.
+        if ((json.status === 'conflict' || json.status === 'stale') && json.data && !isConflictRetry) {
+          // Another device saved first (or the server rejected this save
+          // as stale): merge its data with ours, then retry once ONLY if
+          // local changes are genuinely newer. Otherwise the cloud copy
+          // has already been adopted and there is nothing to push.
           state.isSyncing = false;
-          applyCloudData(json.data, json.updatedAt || '', url);
+          const mergeResult = applyCloudData(json.data, json.updatedAt || '', url);
           clearTimeout(autoSyncTimer); autoSyncTimer = null;
-          await syncToGoogleSheetsNow(silent, true);
+          clearTimeout(pushBackTimer); pushBackTimer = null;
+          if (mergeResult.genuinelyNewerLocal) {
+            await syncToGoogleSheetsNow(silent, true);
+          } else if (!silent) {
+            showToast(isAr ? 'تم الاحتفاظ بنسخة السحابة الأحدث — لم يتم الكتابة فوقها' : 'Kept the newer cloud copy — it was not overwritten', 'info');
+          }
           return;
         }
         if (json.updatedAt) state.lastCloudUpdatedAt = json.updatedAt;
@@ -4829,23 +5466,11 @@ function jsonOut(obj) {
       state.isSyncing = true;
       updateCloudPill();
       try {
-        const sep = url.includes('?') ? '&' : '?';
-        const res = await fetch(`${url}${sep}t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
-        const text = await res.text();
-        if (text.trim().startsWith('<')) {
-          throw new Error(isAr
-            ? 'أعاد Google صفحة تسجيل دخول أو خطأ. اضبط Who has access على Anyone.'
-            : 'Google returned an HTML login/error page. Set deployment "Who has access" to "Anyone".');
-        }
-        const raw = JSON.parse(text);
-        if (raw.status === 'error') {
-          throw new Error(raw.message || 'Apps Script doGet error');
-        }
-        const payload = raw.status === 'ok' && raw.data ? raw.data : raw;
-        const cloudUpdatedAt = raw.updatedAt || '';
+        const { payload, cloudUpdatedAt } = await fetchCloudPayload(url);
 
         if (payload && payload.days && typeof payload.days === 'object') {
           if (cloudUpdatedAt && cloudUpdatedAt === state.lastCloudUpdatedAt && !state.syncDirty) {
+            // Nothing changed on either side.
             state.lastSyncedAt = getCurrentHHMM();
             state.lastSyncedAtISO = new Date().toISOString();
             state.lastSyncError = '';
@@ -4861,6 +5486,11 @@ function jsonOut(obj) {
             : `Last successful Drive sync at ${state.lastSyncedAt}`;
           saveState(false);
           if (!silent) showToast(isAr ? 'تم تحميل أحدث البيانات من Google Drive ✓' : 'Loaded latest data from Google Drive ✓');
+        } else if (state.syncDirty) {
+          // Cloud is empty but we have unsynced changes: first save.
+          state.isSyncing = false;
+          await syncToGoogleSheetsNow(silent);
+          return;
         } else if (!silent) {
           showToast(isAr ? 'لا توجد نسخة محفوظة في Drive بعد — اضغط حفظ أولاً' : 'No saved cloud backup found yet — tap Save first', 'info');
         }
@@ -4887,8 +5517,8 @@ function jsonOut(obj) {
       if (!state.settings.autoSyncSheets || !state.settings.googleScriptUrl || !navigator.onLine) return;
       if (!validateScriptUrl(state.settings.googleScriptUrl).ok) return;
       lastResumeSyncMs = now;
-      // Pull-merge first; applyCloudData pushes back if local-only changes
-      // survived the merge, so both directions converge.
+      // Pull-merge first; applyCloudData pushes back only genuinely
+      // newer local changes, so both directions converge safely.
       loadFromGoogleDrive(true);
     }
 
@@ -4917,7 +5547,9 @@ function jsonOut(obj) {
         settings: state.settings,
         habits: state.habits,
         days: state.days,
-        library: state.library
+        library: state.library,
+        dataUpdatedAt: state.updatedAt || '',
+        settingsUpdatedAt: state.settingsUpdatedAt || ''
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
       const a = document.createElement('a');
@@ -4946,6 +5578,10 @@ function jsonOut(obj) {
               books: data.library.books || []
             };
           }
+          // Explicit restore: imported data becomes current. saveState's
+          // diff stamps changed days as freshly edited so the restore is
+          // not immediately undone by the next pull-merge.
+          if (data.settingsUpdatedAt) state.settingsUpdatedAt = data.settingsUpdatedAt;
           saveState();
           applyThemeAndLang();
           renderCurrentView();
@@ -5467,6 +6103,9 @@ function jsonOut(obj) {
       setInterval(() => {
         if (document.visibilityState === 'visible') smartBackgroundSync(true);
       }, 60000);
+      setInterval(() => {
+        if (document.visibilityState === 'visible') maybeAutoBackup();
+      }, 15 * 60 * 1000);
     }
 
     function handleDeepLinkAction(action) {
@@ -5503,6 +6142,7 @@ function jsonOut(obj) {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         smartBackgroundSync();
+        maybeAutoBackup();
         refreshOnlinePrayerAndHijri();
       } else {
         flushSyncOnPageHide();
@@ -5568,6 +6208,9 @@ function jsonOut(obj) {
       }
       // If a previous session ended with unsynced changes, push them now.
       if (state.syncDirty) autoSyncIfEnabled();
+      // Dated backup if the last one is older than 6 hours (delayed so
+      // the startup pull-merge lands first).
+      setTimeout(() => maybeAutoBackup(), 8000);
     });
   </script>
 
