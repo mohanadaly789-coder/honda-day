@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.7 + SW cache v14', html.includes("APP_VERSION = '2026.12.24-v6.7'") && sw.includes('daily-tracker-v14'));
+check('version v6.8 + SW cache v15', html.includes("APP_VERSION = '2026.12.24-v6.8'") && sw.includes('daily-tracker-v15'));
 
 
 console.log('Design identity (violet, no green)');
@@ -734,7 +734,7 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
 // Dynamic gaps: logged to 15:30, next log 16:30 -> 15:30-16:00, 16:00-16:30.
 {
   const gapLogic = extract('function timeToMin', 'function calcDurationMin') +
-    extract('// Dynamic unlogged gaps', 'window.quickMarkPrayer');
+    extract('// All unlogged gaps', 'window.quickMarkPrayer');
   const gs = { console, state: { days: {}, monthSummaries: {}, settings: { lang: 'en' } },
     getTodayStr: () => '2026-12-24', getCurrentHHMM: () => '18:00' };
   vm.createContext(gs);
@@ -743,16 +743,41 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
     { startTime: '14:00', endTime: '15:30' },
     { startTime: '16:30', endTime: '17:00' }
   ], { endMin: 18 * 60 });
-  check('gap from actual logging end 15:30-16:30', gaps[0].start === '15:30' && gaps[0].end === '16:30');
+  check('leading gap before first log 00:00-14:00', gaps[0].start === '00:00' && gaps[0].end === '14:00');
+  check('gap from actual logging end 15:30-16:30', gaps[1].start === '15:30' && gaps[1].end === '16:30');
   check('gap blocks 15:30-16:00 + 16:00-16:30',
-    gaps[0].blocks.map(b => b.start + '-' + b.end).join() === '15:30-16:00,16:00-16:30');
-  check('trailing gap to now', gaps[1].start === '17:00' && gaps[1].end === '18:00');
-  check('no logs -> no fake fixed gaps', gs.computeUnloggedGaps([], { endMin: 600 }).length === 0);
+    gaps[1].blocks.map(b => b.start + '-' + b.end).join() === '15:30-16:00,16:00-16:30');
+  check('trailing gap to now', gaps[2].start === '17:00' && gaps[2].end === '18:00');
+  check('no logs -> one gap from midnight to now',
+    JSON.stringify(gs.computeUnloggedGaps([], { endMin: 600 }).map(g => g.start + '-' + g.end)) === '["00:00-10:00"]');
+  // Mohanad screenshot day: logged 12-13, 13-14, now 14:23.
+  const shot = gs.computeUnloggedGaps([
+    { startTime: '12:00', endTime: '13:00' }, { startTime: '13:00', endTime: '14:00' }
+  ], { endMin: 14 * 60 + 23 });
+  check('screenshot day gaps 00:00-12:00 + 14:00-14:23',
+    shot.map(g => g.start + '-' + g.end).join() === '00:00-12:00,14:00-14:23');
+  check('gap total matches header (12h23m, future excluded)',
+    shot.reduce((s, g) => s + g.minutes, 0) === 743);
+  check('long gap blocks anchored 00:00,00:30...',
+    shot[0].blocks.length === 24 && shot[0].blocks[1].start === '00:30');
   const overnight = gs.computeUnloggedGaps([
     { startTime: '23:00', endTime: '06:00' }, { startTime: '07:00', endTime: '08:00' }
   ], { endMin: 1440 });
   check('overnight sleep not a gap', overnight[0].start === '06:00' && overnight[0].end === '07:00');
-  check('hourly UI whole-gap fill', html.includes('Fill whole gap') && html.includes('unloggedGapsForDate'));
+  check('past day trailing gap to midnight', overnight[overnight.length - 1].end === '23:00');
+  // Date-level: future excluded, today capped at now, header total = gap sum.
+  gs.state.days = {
+    '2026-12-24': { hourlyLogs: [{ startTime: '12:00', endTime: '14:00' }] },
+    '2026-12-25': { hourlyLogs: [] },
+    '2026-12-23': { hourlyLogs: [{ startTime: '12:00', endTime: '14:00' }] }
+  };
+  vm.runInContext('this.unloggedGapsForDate=unloggedGapsForDate;this.unloggedMinutesForDate=unloggedMinutesForDate;', gs);
+  check('future day has no unlogged gaps', gs.unloggedGapsForDate('2026-12-25').length === 0);
+  check('today capped at now 18:00', gs.unloggedGapsForDate('2026-12-24').map(g => g.start + '-' + g.end).join() === '00:00-12:00,14:00-18:00');
+  check('past day full-day gaps', gs.unloggedMinutesForDate('2026-12-23') === 1320);
+  check('header total = sum of shown gaps',
+    gs.unloggedMinutesForDate('2026-12-24') === gs.unloggedGapsForDate('2026-12-24').reduce((s, g) => s + g.minutes, 0));
+  check('hourly UI whole-gap fill + grouped rows', html.includes('Fill whole gap') && html.includes('unloggedGapsForDate') && html.includes('<details'));
   check('no fixed 6-23 gap loop', !html.includes('for (let h = 6; h < 23; h++)'));
 }
 // Prayer place + per-prayer streak + dashboard edit.

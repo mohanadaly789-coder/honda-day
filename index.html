@@ -235,7 +235,7 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.7';
+    const APP_VERSION = '2026.12.24-v6.8';
     const SW_CACHE_NAME = 'daily-tracker-v13';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
@@ -1998,10 +1998,12 @@
       return (Math.max(sMin, lStart) < Math.min(eMin, 1440)) || (Math.max(sMin, 0) < Math.min(eMin, lEnd));
     }
 
-    // Dynamic unlogged gaps: computed from where logging actually ends,
-    // not fixed clock hours. Logged to 15:30 with next log at 16:30 ->
-    // gap 15:30-16:30, offered as 15:30-16:00 + 16:00-16:30 blocks
-    // (anchored at the gap start) plus one whole-gap fill.
+    // All unlogged gaps for the day up to endMin (now for today, 1440
+    // for past days): before the first log, between logs, and after the
+    // last log. Blocks are 30 min anchored at each gap start (logged to
+    // 15:30 -> 15:30-16:00, 16:00-16:30) plus one whole-gap fill.
+    // Future time is never a gap. Sleep/work blocks are logs, so they
+    // count as covered; overnight logs wrap past midnight.
     function computeUnloggedGaps(logs, opts = {}) {
       const intervals = [];
       (logs || []).forEach(l => {
@@ -2010,7 +2012,6 @@
         if (b > a) intervals.push([a, b]);
         else if (b < a) { intervals.push([a, 1440]); if (b > 0) intervals.push([0, b]); }
       });
-      if (!intervals.length) return [];
       intervals.sort((x, y) => x[0] - y[0]);
       const merged = [];
       intervals.forEach(iv => {
@@ -2018,29 +2019,35 @@
         if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]);
         else merged.push([...iv]);
       });
-      const endLimit = opts.endMin != null ? opts.endMin : 1440;
+      const endLimit = Math.max(0, Math.min(1440, opts.endMin != null ? opts.endMin : 1440));
       const gaps = [];
-      for (let i = 0; i < merged.length; i++) {
-        const gapStart = merged[i][1];
-        const gapEnd = i + 1 < merged.length ? merged[i + 1][0] : endLimit;
-        if (gapEnd - gapStart >= 5 && gapStart < endLimit) {
-          const end = Math.min(gapEnd, endLimit);
-          const blocks = [];
-          for (let t = gapStart; t < end; t += 30) {
-            blocks.push({ start: minToHHMM(t), end: minToHHMM(Math.min(t + 30, end)) });
-          }
-          gaps.push({ start: minToHHMM(gapStart), end: minToHHMM(end), minutes: end - gapStart, blocks });
+      const addGap = (gapStart, gapEnd) => {
+        const end = Math.min(gapEnd, endLimit);
+        if (end - gapStart < 5 || gapStart >= endLimit) return;
+        const blocks = [];
+        for (let t = gapStart; t < end; t += 30) {
+          blocks.push({ start: minToHHMM(t), end: minToHHMM(Math.min(t + 30, end)) });
         }
+        gaps.push({ start: minToHHMM(gapStart), end: minToHHMM(end), minutes: end - gapStart, blocks });
+      };
+      if (!merged.length) { addGap(0, endLimit); return gaps; }
+      addGap(0, merged[0][0]);
+      for (let i = 0; i < merged.length; i++) {
+        addGap(merged[i][1], i + 1 < merged.length ? merged[i + 1][0] : endLimit);
       }
       return gaps;
     }
     function unloggedGapsForDate(dateStr) {
       const day = state.days[dateStr];
       if (!day) return [];
-      const isToday = dateStr === getTodayStr();
+      const today = getTodayStr();
+      if (dateStr > today) return []; // future: nothing unlogged yet
+      const isToday = dateStr === today;
       const nowMin = timeToMin(getCurrentHHMM());
-      return computeUnloggedGaps(day.hourlyLogs || [], { endMin: isToday ? nowMin : 1440 })
-        .filter(g => !isToday || timeToMin(g.start) < nowMin);
+      return computeUnloggedGaps(day.hourlyLogs || [], { endMin: isToday ? nowMin : 1440 });
+    }
+    function unloggedMinutesForDate(dateStr) {
+      return unloggedGapsForDate(dateStr).reduce((s, g) => s + g.minutes, 0);
     }
 
     window.quickMarkPrayer = function(prayerId, dateStr = null) {
@@ -2844,7 +2851,7 @@
               </div>
               <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
                 <span>${state.settings.lang === 'ar' ? 'المسجّل' : 'Tracked'}: <strong>${minToHoursStr(m.trackedMin)}</strong></span>
-                <span>${state.settings.lang === 'ar' ? 'غير مسجّل' : 'Untracked'}: <strong>${minToHoursStr(m.untrackedMin)}</strong></span>
+                <span>${state.settings.lang === 'ar' ? 'غير مسجّل' : 'Untracked'}: <strong>${minToHoursStr(unloggedMinutesForDate(state.selectedDate))}</strong></span>
               </div>
             </div>
           </div>
@@ -2940,7 +2947,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-xl font-bold">${t('navHourly')}</h2>
-              <p class="text-xs text-slate-500">${state.settings.lang === 'ar' ? 'المسجّل' : 'Tracked'}: ${minToHoursStr(m.trackedMin)} • ${state.settings.lang === 'ar' ? 'غير مسجّل' : 'Untracked'}: ${minToHoursStr(m.untrackedMin)}</p>
+              <p class="text-xs text-slate-500">${state.settings.lang === 'ar' ? 'المسجّل' : 'Tracked'}: ${minToHoursStr(m.trackedMin)} • ${state.settings.lang === 'ar' ? 'غير مسجّل' : 'Untracked'}: ${minToHoursStr(gaps.reduce((s, g) => s + g.minutes, 0))}</p>
             </div>
             <div class="flex items-center gap-2">
               <button onclick="repeatLastActivity()" class="px-3.5 py-2 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold">↻ ${state.settings.lang === 'ar' ? 'تكرار آخر نشاط' : 'Repeat last activity'}</button>
@@ -2984,18 +2991,26 @@
 
           ${gaps.length ? `
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
-              <h3 class="font-bold text-sm mb-1 text-slate-500">${state.settings.lang === 'ar' ? 'وقت غير مسجّل (من آخر تسجيل)' : 'Unlogged Time (from where logging ends)'}</h3>
-              <p class="text-[11px] text-slate-400 mb-3">${state.settings.lang === 'ar' ? 'اضغط بلوك نص ساعة أو املأ الفجوة كلها مرة واحدة.' : 'Tap a 30-minute block, or fill the whole gap at once.'}</p>
+              <h3 class="font-bold text-sm mb-1 text-slate-500">${state.settings.lang === 'ar' ? 'وقت غير مسجّل' : 'Unlogged Time'} (${minToHoursStr(gaps.reduce((s, g) => s + g.minutes, 0))})</h3>
+              <p class="text-[11px] text-slate-400 mb-3">${state.settings.lang === 'ar' ? 'كل الفجوات من أول اليوم لحد دلوقتي. املأ الفجوة كلها مرة واحدة، أو افتحها واختار بلوك نص ساعة.' : 'Every gap from the start of the day until now. Fill a whole gap at once, or expand it and pick a 30-minute block.'}</p>
               <div class="space-y-2.5">
-                ${gaps.map(g => `
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-[11px] font-bold text-slate-400 tabular-nums">${g.start} – ${g.end}</span>
-                    ${g.blocks.map(b => `
-                      <button onclick="openLogHourModal(null, '${b.start}', '${b.end}')" class="px-3 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-violet-500 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 transition">
-                        + ${b.start} – ${b.end}
-                      </button>`).join('')}
-                    ${g.blocks.length > 1 ? `<button onclick="openLogHourModal(null, '${g.start}', '${g.end}')" class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold tabular-nums">${state.settings.lang === 'ar' ? 'املأ الكل' : 'Fill whole gap'} ${g.start} – ${g.end}</button>` : ''}
-                  </div>
+                ${gaps.map((g, gi) => `
+                  <details ${gi === gaps.length - 1 ? 'open' : ''} class="rounded-xl border ${gi === gaps.length - 1 ? 'border-violet-300 dark:border-violet-700 bg-violet-50/50 dark:bg-violet-500/10' : 'border-slate-200 dark:border-slate-700'} p-2.5">
+                    <summary class="flex flex-wrap items-center gap-2 cursor-pointer list-none">
+                      <span class="text-xs font-bold tabular-nums">${g.start} – ${g.end}</span>
+                      <span class="text-[11px] font-semibold text-slate-400">(${minToHoursStr(g.minutes)})</span>
+                      ${gi === gaps.length - 1 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-600 text-white">${state.settings.lang === 'ar' ? 'الأحدث' : 'Latest'}</span>` : ''}
+                      <span class="flex-1"></span>
+                      <button onclick="event.preventDefault(); event.stopPropagation(); openLogHourModal(null, '${g.start}', '${g.end}')" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold tabular-nums">${state.settings.lang === 'ar' ? 'املأ الكل' : 'Fill whole gap'}</button>
+                      <span class="text-[11px] font-semibold text-violet-600">${state.settings.lang === 'ar' ? 'بلوكات ▾' : 'Blocks ▾'}</span>
+                    </summary>
+                    <div class="flex flex-wrap gap-1.5 pt-2.5">
+                      ${g.blocks.map(b => `
+                        <button onclick="openLogHourModal(null, '${b.start}', '${b.end}')" class="px-2.5 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-violet-500 text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 transition">
+                          + ${b.start} – ${b.end}
+                        </button>`).join('')}
+                    </div>
+                  </details>
                 `).join('')}
               </div>
             </div>
