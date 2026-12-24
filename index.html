@@ -235,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.5';
-    const SW_CACHE_NAME = 'daily-tracker-v12';
+    const APP_VERSION = '2026.12.24-v6.6';
+    const SW_CACHE_NAME = 'daily-tracker-v13';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -4975,125 +4975,32 @@
 
           ${accountCardHtml(isAr)}
 
-          <!-- Two-Way Google Drive & Google Sheets Sync (fallback) -->
-          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-violet-200 dark:border-violet-800 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="font-bold text-sm flex items-center gap-2 text-violet-700 dark:text-violet-400">
-                <i data-lucide="cloud" class="w-4 h-4"></i>
-                ${isAr ? 'مزامنة Google Drive و Google Sheets (حفظ وتحميل)' : 'Two-Way Google Drive & Sheets Sync'}
-              </h3>
-              <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                <span class="w-2 h-2 rounded-full ${badge.dot}"></span>
-                ${badge.text}
-              </span>
-            </div>
+          <!-- Safety backup (simple) -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="font-bold text-sm">${isAr ? 'نسخة احتياطية للأمان' : 'Safety backup'}</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">${isAr ? 'نسخة من بياناتك محفوظة على درايفك، عشان ترجعلها لو حصل أي حاجة.' : 'A copy of your data saved to your Drive, so you can restore it if anything happens.'}${state.lastBackupAt ? ` ${isAr ? 'آخر نسخة' : 'Last backup'}: ${new Date(state.lastBackupAt).toLocaleString()}` : ''}</p>
+            <button onclick="backupNow()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'اعمل نسخة احتياطية دلوقتي' : 'Back up now'}</button>
+          </div>
 
-            <div class="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-[11px] text-violet-800 dark:text-violet-200 leading-relaxed">
-              <strong>${isAr ? 'مهم لربط الهاتف بالموقع:' : 'Phone ↔ Website Note:'}</strong>
-              ${isAr
-                ? 'الموقع والهاتف لكل منهما ذاكرة منفصلة، لذلك يجب وضع نفس رابط Web App (الذي ينتهي بـ <code>/exec</code>) على الجهازين — أو اضغط زر <strong>نسخ رابط ربط الهاتف</strong> وأرسله لنفسك لتفتحه على الهاتف بضغطة واحدة.'
-                : 'Your phone and computer browser do not share local storage automatically. Paste the exact same <code>/exec</code> Web App URL on <strong>both</strong> devices — or tap <strong>Copy Phone Link</strong> and open it once on your phone to connect in one tap.'}
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold mb-1">${isAr ? 'البريد الإلكتروني (Gmail)' : 'Connected Gmail / Email'}</label>
-                <input type="email" id="st-email" value="${escapeHtml(s.userEmail || '')}" onchange="state.settings.userEmail=this.value.trim(); saveState(false);" placeholder="you@gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
-              </div>
-              <div class="flex items-end">
-                <label class="flex items-center gap-2 p-2.5 w-full rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer">
-                  <input type="checkbox" ${s.autoSyncSheets ? 'checked' : ''} onchange="state.settings.autoSyncSheets=this.checked; saveState(false); if(this.checked) smartBackgroundSync(true);" class="accent-violet-600" />
-                  <span>${isAr ? 'مزامنة تلقائية عند كل تعديل' : 'Auto-sync on every change'}</span>
-                </label>
-              </div>
-              <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold mb-1">${isAr ? 'رابط Google Apps Script Web App (ينتهي بـ /exec)' : 'Google Apps Script Web App URL (must end in /exec)'}</label>
-                <input type="url" id="st-script-url" value="${escapeHtml(s.googleScriptUrl || '')}" onchange="state.settings.googleScriptUrl=this.value.trim(); state.lastSyncError=''; state.lastSyncCheckMsg=''; saveState(false); renderCurrentView(); if(validateScriptUrl(state.settings.googleScriptUrl).ok) smartBackgroundSync(true);" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border ${s.googleScriptUrl && !urlCheck.ok ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
-                ${s.googleScriptUrl && !urlCheck.ok ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">⚠ ${escapeHtml(urlCheck.msg)}</p>` : ''}
-                ${state.lastSyncError ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1.5 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">✗ ${escapeHtml(state.lastSyncError)}</p>` : ''}
-                ${!state.lastSyncError && state.lastSyncCheckMsg ? `<p class="text-[11px] font-semibold text-violet-700 dark:text-violet-300 mt-1.5 p-2 rounded-lg bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800">✓ ${escapeHtml(state.lastSyncCheckMsg)}</p>` : ''}
-              </div>
-            </div>
-
+          <!-- Data (simple) -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="font-bold text-sm">${isAr ? 'بياناتك' : 'Your data'}</h3>
             <div class="flex flex-wrap gap-2">
-              <button onclick="syncToGoogleSheetsNow(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> ${t('syncSheets')}
-              </button>
-              <button onclick="loadFromGoogleDrive(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> ${t('loadDrive')}
-              </button>
-              <button onclick="replaceLocalWithCloud()" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="replace" class="w-3.5 h-3.5"></i> ${isAr ? 'استبدال بيانات هذا الجهاز بنسخة السحابة' : 'Replace this device with cloud copy'}
-              </button>
-              <button onclick="testDriveConnection()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="activity" class="w-3.5 h-3.5"></i> ${t('testConn')}
-              </button>
-              <button onclick="copyPhoneConnectLink()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="link" class="w-3.5 h-3.5"></i> ${t('copyPhoneLink')}
-              </button>
-              <button onclick="openGoogleSheetsSetupGuide()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'شرح الإعداد وكود السكربت' : 'Setup Guide & Script'}
-              </button>
-              <button onclick="exportCSV()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'تصدير CSV' : 'Export CSV'}
-              </button>
-              <button onclick="restoreBackupSnapshot()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'استعادة النسخة الاحتياطية المحلية' : 'Restore Local Backup'}
-              </button>
+              <button onclick="exportJSON()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تنزيل نسخة من بياناتي' : 'Download a copy of my data'}</button>
+              <label class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer">
+                ${isAr ? 'استيراد نسخة' : 'Import a copy'}
+                <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+              </label>
+              <button onclick="triggerInstallPWA()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تثبيت التطبيق على الموبايل' : 'Install app on phone'}</button>
+              <button onclick="checkForAppUpdate()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'التحقق من تحديث' : 'Check for update'}</button>
             </div>
-            <p class="text-[11px] text-slate-400 leading-relaxed">
-              ${isAr
-                ? 'المزامنة شبه فورية: تُرفع التعديلات بعد ثانية تقريباً، ويُفحص Drive عند الفتح والعودة للتطبيق وكل دقيقة أثناء الفتح. ليست دفعاً لحظياً (Push) — يجب أن يستخدم الهاتف والموقع نفس رابط /exec. عند تعارض تعديلات الجهازين يتم الدمج دون حذف، مع نسخة احتياطية محلية قبل أي استبدال.'
-                : 'Sync is near-realtime: changes upload ~1s after you make them, and Drive is checked on open, on return to the app, and every minute while open. It is not instant push — phone and website must use the same /exec URL. Conflicting edits from both devices are merged (never silently overwritten), with a local backup snapshot taken first.'}
-              ${state.lastSyncedAtISO ? `<br>${isAr ? 'آخر مزامنة ناجحة' : 'Last successful sync'}: <strong>${new Date(state.lastSyncedAtISO).toLocaleString()}</strong>${state.syncDirty ? (isAr ? ' • توجد تعديلات بانتظار الرفع' : ' • changes waiting to upload') : ''}` : ''}
-            </p>
-            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs font-bold">${isAr ? 'نسخ احتياطية مؤرخة' : 'Dated backups'}</span>
-                <button onclick="backupNow()" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold">${isAr ? 'نسخة احتياطية الآن' : 'Backup now'}</button>
-                <button onclick="loadCloudBackupList()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض النسخ السحابية' : 'Show cloud backups'}</button>
-                ${state.lastBackupAt ? `<span class="text-[11px] text-slate-400">${isAr ? 'آخر نسخة' : 'Last backup'}: ${new Date(state.lastBackupAt).toLocaleString()}</span>` : ''}
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-semibold mb-1">${isAr ? 'اسم هذا الجهاز (لفولدر النسخ على Drive)' : 'This device name (for its Drive backup folder)'}</label>
-                  <input type="text" id="st-device-name" value="${escapeHtml(getDeviceName())}" maxlength="40"
-                    onchange="state.settings.deviceName=sanitizeDeviceName(this.value); saveState(false); renderCurrentView();"
-                    placeholder="Phone / Laptop"
-                    class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
-                  <p class="text-[11px] text-slate-400 mt-1">${isAr
-                    ? `النسخ بتتحفظ كملفات على Drive في: ${BACKUP_FOLDER_NAME}/${escapeHtml(getDeviceName())}/ — كل جهاز له فولدره، والاسم ده خاص بالجهاز ده بس ومبيتزامنش. سمّي الفون Phone واللاب Laptop.`
-                    : `Backups are saved as files on Drive in ${BACKUP_FOLDER_NAME}/${escapeHtml(getDeviceName())}/ — one folder per device. This name is device-local and never syncs; call the phone "Phone" and the laptop "Laptop".`}</p>
-                </div>
-              </div>
-              <p class="text-[11px] text-slate-400 leading-relaxed">${isAr
-                ? 'تُنشأ نسخة تلقائياً كل 6 ساعات أثناء فتح التطبيق (محلية: آخر 8، وعلى Drive: آخر 28 ملفاً لكل جهاز). لو لم يُفتح التطبيق لأكثر من 6 ساعات، تُنشأ النسخة عند أول فتح بعدها — لا تعمل في الخلفية والتطبيق مقفول. تقدر تستعيد نسخة من أي جهاز، أو تنزّل الملف من Drive وتستورده يدوياً.'
-                : 'A backup is created automatically every 6 hours while the app is open (local: last 8; on Drive: last 28 files per device). If the app stays closed longer than 6 hours, the backup happens at the next open — it cannot run while fully closed. You can restore a backup from either device, or download the file from Drive and import it manually.'}</p>
-              <div>
-                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? 'على هذا الجهاز' : 'On this device'}</p>
-                ${readLocalBackups().length ? readLocalBackups().map((b, i) => `
-                  <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
-                    <span class="text-[11px] font-semibold">${b.device ? `<span class="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">${escapeHtml(b.device)}</span> ` : ''}${new Date(b.savedAt).toLocaleString()} <span class="text-slate-400">(${escapeHtml(b.reason || '')})</span></span>
-                    <button onclick="restoreLocalDatedBackup(${i})" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
-                  </div>`).join('') : `<p class="text-[11px] text-slate-400">${isAr ? 'لا توجد نسخ محلية بعد' : 'No local backups yet'}</p>`}
-              </div>
-              <div>
-                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? `على Drive — ${BACKUP_FOLDER_NAME} (كل الأجهزة)` : `On Drive — ${BACKUP_FOLDER_NAME} (all devices)`}</p>
-                <div id="cloud-backup-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض النسخ السحابية" للتحميل' : 'Tap "Show cloud backups" to load'}</p></div>
-              </div>
-              <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-xs font-bold">${isAr ? 'السجلات الشهرية المؤكدة' : 'Confirmed monthly records'}</span>
-                  <input type="month" id="st-archive-month" value="${previousMonthKey()}"
-                    class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold" />
-                  <button onclick="confirmArchiveMonth()" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold">${isAr ? 'تأكيد وأرشفة الشهر' : 'Confirm & archive month'}</button>
-                  <button onclick="loadMonthlyArchives()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض الأرشيفات' : 'Show archives'}</button>
-                </div>
-                <p class="text-[11px] text-slate-400 leading-relaxed">${isAr
-                  ? 'كل شهر بيبقى سجل مؤكد: ملف واحد على Drive في فولدر Monthly Records فيه أيام الشهر كاملة وملخصها وبصمة تحقق، وهو المرجع للتاريخ والسلاسل. الشهر الحالي خفيف، والشهر اللي فات بيتجاب من ملفه بس لما تفتحه (عرض). بيانات الشهر بتفضل في التطبيق افتراضياً؛ التخفيف اختياري ويدوي بعد أرشيف متحقق منه، وبيفضل ملخص الشهر للسلاسل وتقدر ترجّع الشهر كامل. الأرشيف الشهري عمره ما بيتمسح.'
-                  : 'Each month becomes a confirmed record: one Drive file in the Monthly Records folder with the complete month, its summary and a checksum — the reference for history and streaks. The current month stays light; a past month is fetched from its file only when you open it (View). Month data stays in the app by default; Lighten is optional/manual after a verified archive, keeps the summary for streaks, and restore-month brings it all back. Monthly archives are never deleted.'}</p>
-                <div id="monthly-archive-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض الأرشيفات" للتحميل' : 'Tap "Show archives" to load'}</p></div>
-              </div>
+            <div>
+              <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? 'نقاط الاستعادة على الجهاز ده' : 'Restore points on this device'}</p>
+              ${readLocalBackups().length ? readLocalBackups().slice(0,5).map((b, i) => `
+                <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                  <span class="text-[11px] font-semibold">${new Date(b.savedAt).toLocaleString()}</span>
+                  <button onclick="restoreLocalDatedBackup(${i})" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
+                </div>`).join('') : `<p class="text-[11px] text-slate-400">${isAr ? 'لسه مفيش نقاط استعادة' : 'No restore points yet'}</p>`}
             </div>
           </div>
 
@@ -5241,6 +5148,131 @@
             </div>
           </div>
 
+          <details class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <summary class="p-5 cursor-pointer text-xs font-bold text-slate-500">${isAr ? 'إعدادات متقدمة (للمالك بس) — المزامنة القديمة وأدوات المطوّر' : 'Advanced settings (owner only) — legacy sync & developer tools'}</summary>
+            <div class="px-5 pb-5 space-y-5">
+          <!-- Two-Way Google Drive & Google Sheets Sync (fallback) -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-violet-200 dark:border-violet-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-sm flex items-center gap-2 text-violet-700 dark:text-violet-400">
+                <i data-lucide="cloud" class="w-4 h-4"></i>
+                ${isAr ? 'مزامنة Google Drive و Google Sheets (حفظ وتحميل)' : 'Two-Way Google Drive & Sheets Sync'}
+              </h3>
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <span class="w-2 h-2 rounded-full ${badge.dot}"></span>
+                ${badge.text}
+              </span>
+            </div>
+
+            <div class="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-[11px] text-violet-800 dark:text-violet-200 leading-relaxed">
+              <strong>${isAr ? 'مهم لربط الهاتف بالموقع:' : 'Phone ↔ Website Note:'}</strong>
+              ${isAr
+                ? 'الموقع والهاتف لكل منهما ذاكرة منفصلة، لذلك يجب وضع نفس رابط Web App (الذي ينتهي بـ <code>/exec</code>) على الجهازين — أو اضغط زر <strong>نسخ رابط ربط الهاتف</strong> وأرسله لنفسك لتفتحه على الهاتف بضغطة واحدة.'
+                : 'Your phone and computer browser do not share local storage automatically. Paste the exact same <code>/exec</code> Web App URL on <strong>both</strong> devices — or tap <strong>Copy Phone Link</strong> and open it once on your phone to connect in one tap.'}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'البريد الإلكتروني (Gmail)' : 'Connected Gmail / Email'}</label>
+                <input type="email" id="st-email" value="${escapeHtml(s.userEmail || '')}" onchange="state.settings.userEmail=this.value.trim(); saveState(false);" placeholder="you@gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+              </div>
+              <div class="flex items-end">
+                <label class="flex items-center gap-2 p-2.5 w-full rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer">
+                  <input type="checkbox" ${s.autoSyncSheets ? 'checked' : ''} onchange="state.settings.autoSyncSheets=this.checked; saveState(false); if(this.checked) smartBackgroundSync(true);" class="accent-violet-600" />
+                  <span>${isAr ? 'مزامنة تلقائية عند كل تعديل' : 'Auto-sync on every change'}</span>
+                </label>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold mb-1">${isAr ? 'رابط Google Apps Script Web App (ينتهي بـ /exec)' : 'Google Apps Script Web App URL (must end in /exec)'}</label>
+                <input type="url" id="st-script-url" value="${escapeHtml(s.googleScriptUrl || '')}" onchange="state.settings.googleScriptUrl=this.value.trim(); state.lastSyncError=''; state.lastSyncCheckMsg=''; saveState(false); renderCurrentView(); if(validateScriptUrl(state.settings.googleScriptUrl).ok) smartBackgroundSync(true);" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border ${s.googleScriptUrl && !urlCheck.ok ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
+                ${s.googleScriptUrl && !urlCheck.ok ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">⚠ ${escapeHtml(urlCheck.msg)}</p>` : ''}
+                ${state.lastSyncError ? `<p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1.5 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">✗ ${escapeHtml(state.lastSyncError)}</p>` : ''}
+                ${!state.lastSyncError && state.lastSyncCheckMsg ? `<p class="text-[11px] font-semibold text-violet-700 dark:text-violet-300 mt-1.5 p-2 rounded-lg bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800">✓ ${escapeHtml(state.lastSyncCheckMsg)}</p>` : ''}
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button onclick="syncToGoogleSheetsNow(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> ${t('syncSheets')}
+              </button>
+              <button onclick="loadFromGoogleDrive(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> ${t('loadDrive')}
+              </button>
+              <button onclick="replaceLocalWithCloud()" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="replace" class="w-3.5 h-3.5"></i> ${isAr ? 'استبدال بيانات هذا الجهاز بنسخة السحابة' : 'Replace this device with cloud copy'}
+              </button>
+              <button onclick="testDriveConnection()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="activity" class="w-3.5 h-3.5"></i> ${t('testConn')}
+              </button>
+              <button onclick="copyPhoneConnectLink()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="link" class="w-3.5 h-3.5"></i> ${t('copyPhoneLink')}
+              </button>
+              <button onclick="openGoogleSheetsSetupGuide()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${isAr ? 'شرح الإعداد وكود السكربت' : 'Setup Guide & Script'}
+              </button>
+              <button onclick="exportCSV()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${isAr ? 'تصدير CSV' : 'Export CSV'}
+              </button>
+              <button onclick="restoreBackupSnapshot()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${isAr ? 'استعادة النسخة الاحتياطية المحلية' : 'Restore Local Backup'}
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              ${isAr
+                ? 'المزامنة شبه فورية: تُرفع التعديلات بعد ثانية تقريباً، ويُفحص Drive عند الفتح والعودة للتطبيق وكل دقيقة أثناء الفتح. ليست دفعاً لحظياً (Push) — يجب أن يستخدم الهاتف والموقع نفس رابط /exec. عند تعارض تعديلات الجهازين يتم الدمج دون حذف، مع نسخة احتياطية محلية قبل أي استبدال.'
+                : 'Sync is near-realtime: changes upload ~1s after you make them, and Drive is checked on open, on return to the app, and every minute while open. It is not instant push — phone and website must use the same /exec URL. Conflicting edits from both devices are merged (never silently overwritten), with a local backup snapshot taken first.'}
+              ${state.lastSyncedAtISO ? `<br>${isAr ? 'آخر مزامنة ناجحة' : 'Last successful sync'}: <strong>${new Date(state.lastSyncedAtISO).toLocaleString()}</strong>${state.syncDirty ? (isAr ? ' • توجد تعديلات بانتظار الرفع' : ' • changes waiting to upload') : ''}` : ''}
+            </p>
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold">${isAr ? 'نسخ احتياطية مؤرخة' : 'Dated backups'}</span>
+                <button onclick="backupNow()" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold">${isAr ? 'نسخة احتياطية الآن' : 'Backup now'}</button>
+                <button onclick="loadCloudBackupList()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض النسخ السحابية' : 'Show cloud backups'}</button>
+                ${state.lastBackupAt ? `<span class="text-[11px] text-slate-400">${isAr ? 'آخر نسخة' : 'Last backup'}: ${new Date(state.lastBackupAt).toLocaleString()}</span>` : ''}
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">${isAr ? 'اسم هذا الجهاز (لفولدر النسخ على Drive)' : 'This device name (for its Drive backup folder)'}</label>
+                  <input type="text" id="st-device-name" value="${escapeHtml(getDeviceName())}" maxlength="40"
+                    onchange="state.settings.deviceName=sanitizeDeviceName(this.value); saveState(false); renderCurrentView();"
+                    placeholder="Phone / Laptop"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                  <p class="text-[11px] text-slate-400 mt-1">${isAr
+                    ? `النسخ بتتحفظ كملفات على Drive في: ${BACKUP_FOLDER_NAME}/${escapeHtml(getDeviceName())}/ — كل جهاز له فولدره، والاسم ده خاص بالجهاز ده بس ومبيتزامنش. سمّي الفون Phone واللاب Laptop.`
+                    : `Backups are saved as files on Drive in ${BACKUP_FOLDER_NAME}/${escapeHtml(getDeviceName())}/ — one folder per device. This name is device-local and never syncs; call the phone "Phone" and the laptop "Laptop".`}</p>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">${isAr
+                ? 'تُنشأ نسخة تلقائياً كل 6 ساعات أثناء فتح التطبيق (محلية: آخر 8، وعلى Drive: آخر 28 ملفاً لكل جهاز). لو لم يُفتح التطبيق لأكثر من 6 ساعات، تُنشأ النسخة عند أول فتح بعدها — لا تعمل في الخلفية والتطبيق مقفول. تقدر تستعيد نسخة من أي جهاز، أو تنزّل الملف من Drive وتستورده يدوياً.'
+                : 'A backup is created automatically every 6 hours while the app is open (local: last 8; on Drive: last 28 files per device). If the app stays closed longer than 6 hours, the backup happens at the next open — it cannot run while fully closed. You can restore a backup from either device, or download the file from Drive and import it manually.'}</p>
+              <div>
+                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? 'على هذا الجهاز' : 'On this device'}</p>
+                ${readLocalBackups().length ? readLocalBackups().map((b, i) => `
+                  <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                    <span class="text-[11px] font-semibold">${b.device ? `<span class="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">${escapeHtml(b.device)}</span> ` : ''}${new Date(b.savedAt).toLocaleString()} <span class="text-slate-400">(${escapeHtml(b.reason || '')})</span></span>
+                    <button onclick="restoreLocalDatedBackup(${i})" class="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold">${isAr ? 'استعادة' : 'Restore'}</button>
+                  </div>`).join('') : `<p class="text-[11px] text-slate-400">${isAr ? 'لا توجد نسخ محلية بعد' : 'No local backups yet'}</p>`}
+              </div>
+              <div>
+                <p class="text-[11px] font-bold text-slate-500 mb-1">${isAr ? `على Drive — ${BACKUP_FOLDER_NAME} (كل الأجهزة)` : `On Drive — ${BACKUP_FOLDER_NAME} (all devices)`}</p>
+                <div id="cloud-backup-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض النسخ السحابية" للتحميل' : 'Tap "Show cloud backups" to load'}</p></div>
+              </div>
+              <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-bold">${isAr ? 'السجلات الشهرية المؤكدة' : 'Confirmed monthly records'}</span>
+                  <input type="month" id="st-archive-month" value="${previousMonthKey()}"
+                    class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold" />
+                  <button onclick="confirmArchiveMonth()" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold">${isAr ? 'تأكيد وأرشفة الشهر' : 'Confirm & archive month'}</button>
+                  <button onclick="loadMonthlyArchives()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">${isAr ? 'عرض الأرشيفات' : 'Show archives'}</button>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">${isAr
+                  ? 'كل شهر بيبقى سجل مؤكد: ملف واحد على Drive في فولدر Monthly Records فيه أيام الشهر كاملة وملخصها وبصمة تحقق، وهو المرجع للتاريخ والسلاسل. الشهر الحالي خفيف، والشهر اللي فات بيتجاب من ملفه بس لما تفتحه (عرض). بيانات الشهر بتفضل في التطبيق افتراضياً؛ التخفيف اختياري ويدوي بعد أرشيف متحقق منه، وبيفضل ملخص الشهر للسلاسل وتقدر ترجّع الشهر كامل. الأرشيف الشهري عمره ما بيتمسح.'
+                  : 'Each month becomes a confirmed record: one Drive file in the Monthly Records folder with the complete month, its summary and a checksum — the reference for history and streaks. The current month stays light; a past month is fetched from its file only when you open it (View). Month data stays in the app by default; Lighten is optional/manual after a verified archive, keeps the summary for streaks, and restore-month brings it all back. Monthly archives are never deleted.'}</p>
+                <div id="monthly-archive-list"><p class="text-[11px] text-slate-400">${isAr ? 'اضغط "عرض الأرشيفات" للتحميل' : 'Tap "Show archives" to load'}</p></div>
+              </div>
+            </div>
+          </div>
+
           <!-- Phone App (PWA / APK), Live Updates & Backup -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -5272,6 +5304,8 @@
               </label>
             </div>
           </div>
+            </div>
+          </details>
         </div>
       `;
     }
