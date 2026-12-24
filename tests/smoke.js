@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.6 + SW cache v13', html.includes("APP_VERSION = '2026.12.24-v6.6'") && sw.includes('daily-tracker-v13'));
+check('version v6.7 + SW cache v14', html.includes("APP_VERSION = '2026.12.24-v6.7'") && sw.includes('daily-tracker-v14'));
 
 
 console.log('Design identity (violet, no green)');
@@ -893,7 +893,24 @@ check('no committed VAPID private key', !/VAPID_PRIVATE_KEY\s*=\s*['"][A-Za-z0-9
 check('SW push handler + resubscribe', sw.includes("addEventListener('push'") && sw.includes('pushsubscriptionchange') && sw.includes('showNotification'));
 const workerSrc = fs.readFileSync(path.join(root, 'push/worker.js'), 'utf8');
 check('avatar: header/sidebar/card + upload/remove + google default', html.includes('header-avatar') && html.includes('sidebar-avatar') && html.includes('uploadAvatar') && html.includes('removeAvatar') && html.includes('googleAvatarUrl') && html.includes('تغيير الصورة'));
-check('avatar: 256px crop + storage bucket + local preview fallback', html.includes('canvas.width = 256') && html.includes('/storage/v1/object/avatars/') && html.includes('AVATAR_PREVIEW_KEY'));
+check('avatar: 512px crop + storage bucket + local preview fallback', html.includes('const size = 512') && html.includes('/storage/v1/object/avatars/') && html.includes('AVATAR_PREVIEW_KEY'));
+check('avatar crop UI: circular drag/zoom/pinch/rotate modal', ['avatar-crop-view','avatar-crop-zoom','avatarCropSave','avatarCropCancel','avatarCropRotate','pointermove','lastPinch','ظبط صورتك'].every(x => html.includes(x)));
+check('avatar session guard resolves user instead of requiring stored user', html.includes('async function ensureSessionUser()') && html.includes("supabaseFetch('/auth/v1/user')") && html.includes('user: data.user || null') && !html.includes('const sess = supabaseSession();\n      if (!sess?.user?.id)'));
+{
+  const cropLogic = extract('function avatarCropBaseScale', 'let avatarCrop = null;');
+  const cropSandbox = { console };
+  vm.createContext(cropSandbox);
+  vm.runInContext(cropLogic + '\nthis.base=avatarCropBaseScale;this.clamp=avatarCropClamp;', cropSandbox);
+  // Wide image in 300px circle: cover scale from height, x can pan, y cannot.
+  const bs = cropSandbox.base(1200, 600, 300, 0);
+  const c1 = cropSandbox.clamp(1200, 600, 300, bs, 0, 9999, 9999);
+  const c2 = cropSandbox.clamp(1200, 600, 300, bs, 0, -9999, -50);
+  check('crop math: cover scale + pan clamp', bs === 0.5 && c1.x === 150 && c1.y === 0 && c2.x === -150 && c2.y === 0);
+  // Rotated 90deg swaps axes; zooming in allows pan on both axes.
+  const bsR = cropSandbox.base(1200, 600, 300, 90);
+  const c3 = cropSandbox.clamp(1200, 600, 300, bsR * 2, 90, 9999, 9999);
+  check('crop math: rotation swaps axes, zoom allows pan', bsR === 0.5 && c3.x === 150 && c3.y === 450);
+}
 check('avatar schema: column + bucket + own-folder policies', (() => { const s = require('fs').readFileSync(require('path').join(root, 'supabase/schema.sql'), 'utf8'); return s.includes('add column if not exists avatar_url') && s.includes("'avatars', 'avatars', true") && s.includes('avatars_insert_own') && s.includes('storage.foldername(name)'); })());
 check('set/change password in account card', html.includes('openSetPasswordModal') && html.includes('تعيين / تغيير كلمة السر') && html.includes('set-pw-confirm'));
 check('hourly quick-log popup: chips+note+save, prefilled range', html.includes('quick-log-note') && html.includes('saveQuickLog') && html.includes('data-quick-cat') && html.includes('openHourlyReminderPrompt = function(endHour)'));

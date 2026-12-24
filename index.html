@@ -235,7 +235,7 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.6';
+    const APP_VERSION = '2026.12.24-v6.7';
     const SW_CACHE_NAME = 'daily-tracker-v13';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
@@ -4385,20 +4385,45 @@
       } catch (e) { showToast(String(e.message || e), 'error'); }
     };
     // Refresh an expired access_token (apikey header only, no Authorization).
-    async function refreshSupabaseSession() {
+    async function refreshSupabaseSession(force) {
       const sess = supabaseSession();
       if (!sess?.refresh_token) return sess;
-      if (sess.expires_at && sess.expires_at * 1000 > Date.now() + 60000) return sess;
+      if (!force && sess.expires_at && sess.expires_at * 1000 > Date.now() + 60000) return sess;
       try {
         const fresh = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', {
           method: 'POST', body: JSON.stringify({ refresh_token: sess.refresh_token })
         });
-        const merged = { ...sess, access_token: fresh.access_token,
+        const merged = { ...sess, user: fresh.user || sess.user || null, access_token: fresh.access_token,
           refresh_token: fresh.refresh_token || sess.refresh_token,
           expires_at: fresh.expires_at || Math.floor(Date.now() / 1000) + (fresh.expires_in || 3600) };
         setSupabaseSession(merged);
         return merged;
       } catch (e) { return sess; }
+    }
+    // Sessions captured from the OAuth hash / password login store only
+    // tokens, no user object. Account sync fetches /auth/v1/user each
+    // time, but the avatar guard required sess.user.id and therefore
+    // always said "sign in first" to signed-in users. Resolve + persist
+    // the user here; on 401 force one token refresh and retry once.
+    async function ensureSessionUser() {
+      let sess = await refreshSupabaseSession();
+      if (!sess?.access_token) return null;
+      if (sess.user?.id) return sess;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const me = await supabaseFetch('/auth/v1/user');
+          if (me?.id) { sess = { ...sess, user: me }; setSupabaseSession(sess); return sess; }
+          return null;
+        } catch (e) {
+          if (attempt === 0 && sess.refresh_token && /401|403/.test(String(e.message || e))) {
+            sess = await refreshSupabaseSession(true);
+            if (!sess?.access_token) return null;
+            continue;
+          }
+          return sess.user?.id ? sess : null;
+        }
+      }
+      return null;
     }
     window.supabaseSignOut = async function() {
       try { if (supabaseSession()?.access_token) await supabaseFetch('/auth/v1/logout', { method: 'POST' }); } catch (e) {}
@@ -4451,6 +4476,7 @@
         access_token: data.access_token,
         refresh_token: data.refresh_token || '',
         provider_token: data.provider_token || '',
+        user: data.user || null,
         expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600)
       });
       return true;
@@ -4637,29 +4663,156 @@
         } catch (err) { showToast(authErrorMessage(err, isAr), 'error'); }
       };
     };
-    // Upload/change/remove profile picture. Client-side square crop +
-    // resize to 256px JPEG, stored in Supabase Storage bucket
+    // Upload/change/remove profile picture with Facebook-style crop:
+    // drag to position, zoom slider/pinch/wheel, rotate, circular
+    // preview. Output 512x512 JPEG -> Supabase Storage bucket
     // 'avatars' under the user's own folder; profiles.avatar_url
-    // syncs it across devices. Until the bucket SQL is run, the photo
-    // is kept as a local preview on this device with a clear message.
-    async function avatarBlobFromFile(file) {
-      const bmp = await createImageBitmap(file);
-      const side = Math.min(bmp.width, bmp.height);
-      const canvas = document.createElement('canvas');
-      canvas.width = 256; canvas.height = 256;
-      canvas.getContext('2d').drawImage(bmp,
-        (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256);
-      return new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+    // syncs it across devices. Local preview shows immediately.
+    function avatarCropBaseScale(iw, ih, view, rotation) {
+      const ew = (rotation % 180 !== 0) ? ih : iw;
+      const eh = (rotation % 180 !== 0) ? iw : ih;
+      return Math.max(view / ew, view / eh);
     }
+    function avatarCropClamp(iw, ih, view, scale, rotation, x, y) {
+      const ew = (rotation % 180 !== 0) ? ih : iw;
+      const eh = (rotation % 180 !== 0) ? iw : ih;
+      const maxX = Math.max(0, (ew * scale - view) / 2);
+      const maxY = Math.max(0, (eh * scale - view) / 2);
+      return {
+        x: Math.min(maxX, Math.max(-maxX, x)),
+        y: Math.min(maxY, Math.max(-maxY, y))
+      };
+    }
+    let avatarCrop = null;
+    function avatarCropRender() {
+      const c = avatarCrop; if (!c) return;
+      const scale = c.baseScale * c.zoom;
+      const clamped = avatarCropClamp(c.iw, c.ih, c.view, scale, c.rotation, c.x, c.y);
+      c.x = clamped.x; c.y = clamped.y;
+      c.img.style.transform =
+        `translate(calc(-50% + ${c.x}px), calc(-50% + ${c.y}px)) rotate(${c.rotation}deg) scale(${scale})`;
+    }
+    window.avatarCropZoom = function(v) {
+      if (!avatarCrop) return;
+      avatarCrop.zoom = Math.min(3, Math.max(1, Number(v) || 1));
+      avatarCropRender();
+    };
+    window.avatarCropRotate = function() {
+      if (!avatarCrop) return;
+      avatarCrop.rotation = (avatarCrop.rotation + 90) % 360;
+      avatarCrop.baseScale = avatarCropBaseScale(avatarCrop.iw, avatarCrop.ih, avatarCrop.view, avatarCrop.rotation);
+      avatarCropRender();
+    };
+    window.avatarCropCancel = function() {
+      if (avatarCrop?.url) URL.revokeObjectURL(avatarCrop.url);
+      avatarCrop = null;
+      closeModal();
+    };
     window.uploadAvatar = async function(file) {
       const isAr = state.settings.lang === 'ar';
       if (!file) return;
-      const sess = supabaseSession();
+      const sess = await ensureSessionUser();
       if (!sess?.user?.id) { showToast(isAr ? 'سجل دخولك الأول' : 'Sign in first', 'error'); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const view = Math.min(320, Math.max(240, window.innerWidth - 96));
+        avatarCrop = { img, url, iw: img.naturalWidth, ih: img.naturalHeight,
+          view, zoom: 1, x: 0, y: 0, rotation: 0,
+          baseScale: avatarCropBaseScale(img.naturalWidth, img.naturalHeight, view, 0) };
+        openModal(isAr ? 'ظبط صورتك' : 'Adjust your photo', `
+          <div class="space-y-4">
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center">${isAr
+              ? 'اسحب الصورة عشان تظبط مكانها، وكبّر أو صغّر بالشريط اللي تحت.'
+              : 'Drag the photo to position it, and zoom with the slider below.'}</p>
+            <div id="avatar-crop-view" class="relative mx-auto overflow-hidden rounded-full border-4 border-violet-300 dark:border-violet-700 bg-slate-100 dark:bg-slate-800 touch-none select-none cursor-grab active:cursor-grabbing"
+              style="width:${view}px;height:${view}px">
+            </div>
+            <div class="flex items-center gap-3" dir="ltr">
+              <span class="text-xs font-bold text-slate-400">−</span>
+              <input id="avatar-crop-zoom" type="range" min="1" max="3" step="0.01" value="1"
+                oninput="avatarCropZoom(this.value)" class="flex-1 accent-violet-600" />
+              <span class="text-xs font-bold text-slate-400">+</span>
+              <button onclick="avatarCropRotate()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0">${isAr ? 'تدوير' : 'Rotate'}</button>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="avatarCropSave()" class="flex-1 py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-sm">${isAr ? 'حفظ الصورة' : 'Save photo'}</button>
+              <button onclick="avatarCropCancel()" class="px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 font-extrabold text-sm">${isAr ? 'إلغاء' : 'Cancel'}</button>
+            </div>
+          </div>`);
+        const holder = document.getElementById('avatar-crop-view');
+        img.className = 'absolute left-1/2 top-1/2 max-w-none pointer-events-none';
+        img.draggable = false;
+        holder.appendChild(img);
+        avatarCropRender();
+        // Drag (mouse + touch) and pinch zoom via pointer events.
+        const pointers = new Map();
+        let lastPinch = 0;
+        holder.addEventListener('pointerdown', e => {
+          holder.setPointerCapture(e.pointerId);
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        });
+        holder.addEventListener('pointermove', e => {
+          if (!pointers.has(e.pointerId) || !avatarCrop) return;
+          const prev = pointers.get(e.pointerId);
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointers.size === 1) {
+            avatarCrop.x += e.clientX - prev.x;
+            avatarCrop.y += e.clientY - prev.y;
+            avatarCropRender();
+          } else if (pointers.size === 2) {
+            const pts = [...pointers.values()];
+            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            if (lastPinch > 0) {
+              avatarCropZoom(avatarCrop.zoom * dist / lastPinch);
+              const slider = document.getElementById('avatar-crop-zoom');
+              if (slider) slider.value = avatarCrop.zoom;
+            }
+            lastPinch = dist;
+          }
+        });
+        const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) lastPinch = 0; };
+        holder.addEventListener('pointerup', endPointer);
+        holder.addEventListener('pointercancel', endPointer);
+        holder.addEventListener('wheel', e => {
+          e.preventDefault();
+          if (!avatarCrop) return;
+          avatarCropZoom(avatarCrop.zoom * (e.deltaY < 0 ? 1.08 : 0.92));
+          const slider = document.getElementById('avatar-crop-zoom');
+          if (slider) slider.value = avatarCrop.zoom;
+        }, { passive: false });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast(isAr ? 'الصورة دي مش نافعة، جرّب صورة تانية.' : 'That image could not be read, try another.', 'error');
+      };
+      img.src = url;
+    };
+    window.avatarCropSave = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const c = avatarCrop; if (!c) return;
+      const sess = await ensureSessionUser();
+      if (!sess?.user?.id) { showToast(isAr ? 'سجل دخولك الأول' : 'Sign in first', 'error'); return; }
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const k = size / c.view;
+      ctx.translate(size / 2, size / 2);
+      ctx.translate(c.x * k, c.y * k);
+      ctx.rotate(c.rotation * Math.PI / 180);
+      ctx.scale(c.baseScale * c.zoom * k, c.baseScale * c.zoom * k);
+      ctx.drawImage(c.img, -c.iw / 2, -c.ih / 2);
+      const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.9));
+      URL.revokeObjectURL(c.url);
+      avatarCrop = null;
+      closeModal();
+      if (!blob) { showToast(isAr ? 'حصلت مشكلة في الصورة، جرّب تاني.' : 'Something went wrong with the photo, try again.', 'error'); return; }
+      await uploadAvatarBlob(blob, sess);
+    };
+    async function uploadAvatarBlob(blob, sess) {
+      const isAr = state.settings.lang === 'ar';
       try {
-        const blob = await avatarBlobFromFile(file);
-        if (!blob) throw new Error('image');
-        // Local preview first: visible immediately on this device.
         const reader = new FileReader();
         reader.onload = () => {
           try { localStorage.setItem(AVATAR_PREVIEW_KEY, String(reader.result || '')); } catch (e) {}
@@ -4667,16 +4820,21 @@
         };
         reader.readAsDataURL(blob);
         const path = `${sess.user.id}/avatar.jpg`;
-        const res = await fetch(SUPABASE_CONFIG.url.replace(/\/+$/, '') + '/storage/v1/object/avatars/' + path, {
+        const post = (s) => fetch(SUPABASE_CONFIG.url.replace(/\/+$/, '') + '/storage/v1/object/avatars/' + path, {
           method: 'POST',
           headers: {
             apikey: SUPABASE_CONFIG.anonKey,
-            Authorization: 'Bearer ' + sess.access_token,
+            Authorization: 'Bearer ' + s.access_token,
             'Content-Type': 'image/jpeg',
             'x-upsert': 'true'
           },
           body: blob
         });
+        let res = await post(sess);
+        if (res.status === 401 || res.status === 403) {
+          const fresh = await ensureSessionUser();
+          if (fresh?.user?.id) res = await post(fresh);
+        }
         if (!res.ok) throw new Error('storage ' + res.status);
         state.settings.avatarUrl = SUPABASE_CONFIG.url.replace(/\/+$/, '') +
           '/storage/v1/object/public/avatars/' + path + '?v=' + Date.now();
@@ -4691,10 +4849,10 @@
           : 'Photo shows on this device for now — photo storage is still being set up.', 'info');
       }
       if (state.currentView === 'settings') renderCurrentView();
-    };
+    }
     window.removeAvatar = async function() {
       const isAr = state.settings.lang === 'ar';
-      const sess = supabaseSession();
+      const sess = await ensureSessionUser();
       state.settings.avatarUrl = '';
       try { localStorage.removeItem(AVATAR_PREVIEW_KEY); } catch (e) {}
       saveState(); applyAvatar();
@@ -4730,6 +4888,8 @@
       try {
         const me = await supabaseFetch('/auth/v1/user');
         const uid = me.id;
+        const storedSess = supabaseSession();
+        if (storedSess && !storedSess.user?.id) setSupabaseSession({ ...storedSess, user: me });
         const remoteDays = await supabaseFetch(
           `/rest/v1/day_records?user_id=eq.${uid}&select=date,data,updated_at`);
         const cloudDays = {};
