@@ -1,6 +1,7 @@
-# honda-day
+# Daily Tracker
 
-Honda's Day website hosted with GitHub Pages — a personal life-management PWA:
+Daily Tracker website (repo still `honda-day`; inside the app each user
+sees their own x-day name, e.g. Mohanad's Day / يوم مهند) hosted with GitHub Pages — a personal life-management PWA:
 hourly time tracking, flexible work shifts, five daily prayers, Islamic
 habits, Quran reading (1 Juz/day), voluntary fasting (Mon/Thu + White Days),
 sleep, a media/books library, analytics, streaks, calendar, Arabic/English
@@ -136,3 +137,30 @@ Split `index.html` into CSS/JS modules step by step with tests at each
 step, without changing the look or losing data; add a Web Push server if
 closed-app reminders become essential; visual/design polish after
 functionality is verified.
+
+
+## v6.3 (2026-12-24, branch — not merged yet)
+
+- Renamed publicly to **Daily Tracker** (manifest/title; installed
+  name/icon may lag a day or two on Chrome's refresh cycle). Each user
+  sets Arabic + English display names with a live x-day preview
+  (يوم مهند / Mohanad's Day), switching with app language.
+  Storage key `myday_app_state_v3`, Drive backup folder/filenames and
+  monthly archive names are unchanged for compatibility.
+- Prayer editing from the dashboard (pencil) now includes optional
+  place — في الجامع / جماعة / لوحدي — and a per-prayer streak, also
+  shown on dashboard cards and in the Prayers view. Monthly archive
+  daily flags carry per-prayer completion + places.
+- Dynamic unlogged gaps from where logging actually ends
+  (15:30 → 15:30–16:00, 16:00–16:30), fill one block or the whole gap.
+- Supabase per-user backend scaffolding: `supabase/schema.sql` (RLS
+  `user_id = auth.uid()`), gated client auth/sync with offline queue,
+  optional safety backup to the user's own Drive (`drive.file` only).
+  Not live until the owner creates the project and fills the public
+  config — see `supabase/README.md`. Drive/Apps Script remains the
+  fallback; old data is never deleted or replaced automatically.
+- Fast updates: service-worker checks on load/focus/online/visibility
+  and every 5 minutes, with an in-app "new version ready" prompt
+  instead of a surprise reload. APK/TWA evaluation:
+  `docs/apk-and-updates.md` (TWA shell recommended, Capacitor not now).
+- Push advanced fields folded away; one-tap enable stays visible.

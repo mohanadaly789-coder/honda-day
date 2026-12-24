@@ -18,7 +18,7 @@ for (const f of ['index.html', 'sw.js', 'manifest.json', 'icon-192.png', 'icon-5
   check(f + ' exists', fs.existsSync(path.join(root, f)));
 }
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-check('manifest name', manifest.name === "Honda's Day");
+check('manifest name Daily Tracker', manifest.name === 'Daily Tracker' && manifest.short_name === 'Daily Tracker');
 function pngSize(file) {
   const buf = fs.readFileSync(path.join(root, file));
   return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.2 + SW cache v9', html.includes("APP_VERSION = '2026.12.21-v6.2'") && sw.includes('hondas-day-v9'));
+check('version v6.3 + SW cache v10', html.includes("APP_VERSION = '2026.12.24-v6.3'") && sw.includes('daily-tracker-v10'));
 
 
 console.log('Design identity (violet, no green)');
@@ -728,6 +728,115 @@ check('before time not due', rd(14 * 60 + 44, 14 * 60 + 45) === -1);
 check('midnight wrap due', rd(5, 23 * 60 + 58) === 7);
 check('fired keys persisted in localStorage', html.includes("localStorage.setItem(FIRED_REMINDERS_KEY"));
 check('no exact-minute prayer matching', !html.includes('pTimes[p.id] === nowHHMM'));
+
+
+console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, updates');
+// Dynamic gaps: logged to 15:30, next log 16:30 -> 15:30-16:00, 16:00-16:30.
+{
+  const gapLogic = extract('function timeToMin', 'function calcDurationMin') +
+    extract('// Dynamic unlogged gaps', 'window.quickMarkPrayer');
+  const gs = { console, state: { days: {}, monthSummaries: {}, settings: { lang: 'en' } },
+    getTodayStr: () => '2026-12-24', getCurrentHHMM: () => '18:00' };
+  vm.createContext(gs);
+  vm.runInContext(gapLogic + '\nthis.computeUnloggedGaps=computeUnloggedGaps;', gs);
+  const gaps = gs.computeUnloggedGaps([
+    { startTime: '14:00', endTime: '15:30' },
+    { startTime: '16:30', endTime: '17:00' }
+  ], { endMin: 18 * 60 });
+  check('gap from actual logging end 15:30-16:30', gaps[0].start === '15:30' && gaps[0].end === '16:30');
+  check('gap blocks 15:30-16:00 + 16:00-16:30',
+    gaps[0].blocks.map(b => b.start + '-' + b.end).join() === '15:30-16:00,16:00-16:30');
+  check('trailing gap to now', gaps[1].start === '17:00' && gaps[1].end === '18:00');
+  check('no logs -> no fake fixed gaps', gs.computeUnloggedGaps([], { endMin: 600 }).length === 0);
+  const overnight = gs.computeUnloggedGaps([
+    { startTime: '23:00', endTime: '06:00' }, { startTime: '07:00', endTime: '08:00' }
+  ], { endMin: 1440 });
+  check('overnight sleep not a gap', overnight[0].start === '06:00' && overnight[0].end === '07:00');
+  check('hourly UI whole-gap fill', html.includes('Fill whole gap') && html.includes('unloggedGapsForDate'));
+  check('no fixed 6-23 gap loop', !html.includes('for (let h = 6; h < 23; h++)'));
+}
+// Prayer place + per-prayer streak + dashboard edit.
+{
+  const pl = extract('const PRAYER_PLACES', 'const PRAYER_METHODS');
+  const ps = { console, state: { settings: { lang: 'ar' }, days: {
+      '2026-12-22': { prayers: { fajr: { status: 'on_time', place: 'mosque' } } },
+      '2026-12-23': { prayers: { fajr: { status: 'delayed', place: 'alone' } } },
+      '2026-12-24': { prayers: {} }
+    }, monthSummaries: { '2026-12': { summary: { dailyFlags: {
+      '2026-12-21': { prayers: { fajr: true } } } } } } },
+    getTodayStr: () => '2026-12-24' };
+  vm.createContext(ps);
+  vm.runInContext(pl + '\nthis.prayerStreak=prayerStreak;this.prayerPlaceLabel=prayerPlaceLabel;', ps);
+  check('prayer streak counts back incl. summary flags, today pending ok',
+    ps.prayerStreak('fajr', '2026-12-24') === 3);
+  check('prayer place labels ar', ps.prayerPlaceLabel('mosque') === 'في الجامع' &&
+    ps.prayerPlaceLabel('congregation') === 'جماعة' && ps.prayerPlaceLabel('alone') === 'لوحدي');
+  check('dashboard prayer edit + place + streak UI',
+    html.includes("openPrayerEditModal('${p.id}')") && html.includes('pe-place-btn') &&
+    html.includes('prayerStreak(p.id, state.selectedDate)'));
+  check('archive flags carry per-prayer + places',
+    html.includes('prayerPlaces:') && html.includes("['on_time', 'delayed'].includes(day.prayers?.[id]?.status)"));
+}
+// Bilingual display name + live preview + transliteration suggestion.
+{
+  const nl = extract('// Bilingual display name', 'const state = {');
+  const ns = { console, APP_NAME: 'Daily Tracker',
+    state: { settings: { lang: 'ar', displayNameAr: 'مهند', displayNameEn: 'Mohanad' } },
+    document: { title: '', getElementById: () => null } };
+  vm.createContext(ns);
+  vm.runInContext(nl + '\nthis.personalNameFor=personalNameFor;this.suggestTransliteration=suggestTransliteration;', ns);
+  check('arabic x-day preview', ns.personalNameFor('ar') === 'يوم مهند');
+  check('english x-day preview', ns.personalNameFor('en') === "Mohanad's Day");
+  check('transliteration suggestion ar->en', ns.suggestTransliteration('مهند', 'en').length > 0);
+  check('onboarding modal with live previews',
+    html.includes('openDisplayNameModal') && html.includes('dn-preview-ar') &&
+    html.includes('dn-preview-en') && html.includes('maybeOnboardDisplayName'));
+}
+// Supabase scaffolding: schema RLS, gated config, no secrets, Drive safety.
+{
+  const schema = fs.readFileSync(path.join(root, 'supabase/schema.sql'), 'utf8');
+  check('supabase schema exists + RLS own-rows',
+    schema.includes('enable row level security') && schema.includes('user_id = auth.uid()'));
+  check('supabase tables: days/docs/archives/push/profiles',
+    ['day_records', 'user_documents', 'monthly_archives', 'push_subscriptions', 'profiles', 'health_ping']
+      .every(t => schema.includes('public.' + t)));
+  check('monthly archives insert-only versions', schema.includes('drop policy if exists monthly_archives_delete_own') && schema.includes('drop policy if exists monthly_archives_update_own') && schema.includes('primary key (user_id, month, version)'));
+  check('day records revision + server_seq cursor', schema.includes('server_seq') && schema.includes('revision'));
+  check('display_name in profiles', schema.includes('display_name'));
+  check('supabase live public config filled, no service_role in app',
+    html.includes("url: 'https://bulzbfusaaqpuslbnoxw.supabase.co'") &&
+    html.includes("anonKey: 'sb_publishable_") &&
+    !/service_role['"]?\s*[:=]\s*['"][A-Za-z0-9._-]{20,}/.test(html));
+  check('publishable key never sent as Authorization bearer',
+    !html.includes("sess?.access_token || SUPABASE_CONFIG.anonKey") &&
+    html.includes('if (sess?.access_token) headers.Authorization') &&
+    html.includes('apikey: SUPABASE_CONFIG.anonKey'));
+  check('token refresh + server logout endpoints',
+    html.includes('/auth/v1/token?grant_type=refresh_token') &&
+    html.includes('/auth/v1/logout'));
+  check('account card + google/email sign-in + safety backup wording',
+    html.includes('accountCardHtml') && html.includes('supabaseSignInGoogle') &&
+    html.includes('supabaseSignInEmail') && html.includes('نسخة احتياطية على درايفك (للأمان)'));
+  check('drive.file scope only for safety backup',
+    html.includes('auth/drive.file') && !html.includes('auth/drive\'') && !html.includes('auth/drive"'));
+  check('postgrest grants for anon health + authenticated own tables',
+    schema.includes('grant select on public.health_ping to anon') &&
+    schema.includes('to authenticated;'));
+  check('offline queue for account sync', html.includes('SUPABASE_QUEUE_KEY') && html.includes('queueSupabaseDay'));
+  check('old storage key + backup folder compat',
+    html.includes("const STORAGE_KEY = 'myday_app_state_v3'") && html.includes('"Honda\'s Day Backups"'));
+  check('push advanced fields folded', html.includes('<details') && html.includes('إعدادات متقدمة'));
+}
+// Fast updates: prompt banner, frequent checks, no surprise skipWaiting.
+check('update prompt banner + later', html.includes('app-update-banner') &&
+  html.includes('حدّث دلوقتي') && html.includes('dt_update_dismissed'));
+check('SW checks on focus/online/visibility + 5min',
+  html.includes("window.addEventListener('focus'") && html.includes('5 * 60 * 1000') &&
+  html.includes("updateViaCache: 'none'"));
+check('SW install does not skipWaiting', !/addEventListener\('install'[\s\S]{0,120}skipWaiting\(\)/.test(sw));
+check('apk/update docs present', fs.existsSync(path.join(root, 'docs/apk-and-updates.md')) &&
+  fs.readFileSync(path.join(root, 'docs/apk-and-updates.md'), 'utf8').includes('assetlinks.json'));
+
 
 console.log('Web Push (client + service worker)');
 for (const f of ['push/worker.js', 'push/wrangler.toml', 'push/README.md', 'push/keygen.html']) {

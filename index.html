@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#231942" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Honda's Day" />
-  <meta name="description" content="Honda's Day — Personalized Day Center to track your schedule, flexible work shifts, prayers, Islamic habits, Quran, and sleep." />
+  <meta name="apple-mobile-web-app-title" content="Daily Tracker" />
+  <meta name="description" content="Daily Tracker — Personalized Day Center to track your schedule, flexible work shifts, prayers, Islamic habits, Quran, and sleep." />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
-  <title>Honda's Day</title>
+  <title>Daily Tracker</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -23,7 +23,7 @@
       theme: {
         extend: {
           colors: {
-            // Honda's Day identity: Lavender Milk (light) + Violet & Navy (dark)
+            // Daily Tracker identity: Lavender Milk (light) + Violet & Navy (dark)
             violet: {50:'#F5F1FA',100:'#E3DDF2',200:'#CFC3E6',300:'#B692F6',400:'#9F86C0',500:'#7B61B8',600:'#5E548E',700:'#4A4276',800:'#363F72',900:'#231942',950:'#17102E'},
             slate: {50:'#F7F4EF',100:'#EFEAF6',200:'#E3DDF2',300:'#C9C2DC',400:'#98A2B3',500:'#6B6486',600:'#475467',700:'#344054',800:'#1D2939',900:'#182238',950:'#101828'},
             amber: {50:'#FBF6EC',100:'#F5EAD2',200:'#EBD5A8',300:'#DDBE7E',400:'#C99A3C',500:'#B07E2B',600:'#8F6420',700:'#6E4C18',800:'#4A3310',900:'#2E200A',950:'#1C1306'},
@@ -89,7 +89,7 @@
           <span class="font-extrabold text-lg leading-none">H</span>
         </div>
         <div>
-          <h1 class="font-extrabold text-base tracking-tight leading-tight">Honda's Day</h1>
+          <h1 id="app-title" class="font-extrabold text-base tracking-tight leading-tight">Daily Tracker</h1>
           <p id="sidebar-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Personalized Day Center</p>
         </div>
       </div>
@@ -178,7 +178,7 @@
       <div class="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <div>
           <h3 id="mobile-more-title" class="font-extrabold text-base">All Sections</h3>
-          <p id="mobile-more-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Access every part of Honda's Day</p>
+          <p id="mobile-more-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Access every part of Daily Tracker</p>
         </div>
         <button onclick="closeMobileMenu()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white" aria-label="Close menu">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -208,9 +208,9 @@
     // =========================================================================
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
-    const APP_NAME = "Honda's Day";
-    const APP_VERSION = '2026.12.21-v6.2';
-    const SW_CACHE_NAME = 'hondas-day-v9';
+    const APP_NAME = 'Daily Tracker';
+    const APP_VERSION = '2026.12.24-v6.3';
+    const SW_CACHE_NAME = 'daily-tracker-v10';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -243,6 +243,51 @@
       { id: 'maghrib', en: 'Maghrib', ar: 'المغرب' },
       { id: 'isha', en: 'Isha', ar: 'العشاء' }
     ];
+
+    // Optional prayer place/type: في الجامع / جماعة / لوحدي.
+    const PRAYER_PLACES = [
+      { id: 'mosque', en: 'Mosque', ar: 'في الجامع' },
+      { id: 'congregation', en: 'Congregation', ar: 'جماعة' },
+      { id: 'alone', en: 'Alone', ar: 'لوحدي' }
+    ];
+    function prayerPlaceLabel(place) {
+      const x = PRAYER_PLACES.find(v => v.id === place);
+      return x ? (state.settings.lang === 'ar' ? x.ar : x.en) : '';
+    }
+    // Per-prayer streak: consecutive days (ending today, or yesterday if
+    // today is not recorded yet so the streak does not look broken in the
+    // morning) where this prayer was completed. Lightened months read
+    // the summary-index daily flags.
+    function prayerDoneOn(ds, prayerId) {
+      const rec = state.days[ds]?.prayers?.[prayerId];
+      if (rec) return rec.status === 'on_time' || rec.status === 'delayed';
+      const flags = state.monthSummaries?.[ds.slice(0, 7)]?.summary?.dailyFlags?.[ds];
+      return !!(flags && flags.prayers && flags.prayers[prayerId]);
+    }
+    function shiftDateStr(ds, delta) {
+      const [y, m, d] = ds.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+    function prayerStreak(prayerId, fromDs) {
+      let ds = fromDs || getTodayStr();
+      if (!prayerDoneOn(ds, prayerId)) ds = shiftDateStr(ds, -1);
+      let n = 0;
+      while (n < 3650 && prayerDoneOn(ds, prayerId)) { n++; ds = shiftDateStr(ds, -1); }
+      return n;
+    }
+
+    // Supabase per-user backend (scaffolding). PUBLIC config only: the
+    // project URL + anon/publishable key are safe in the client because
+    // Row Level Security isolates each user's rows (supabase/schema.sql).
+    // The service_role key must NEVER appear here. Live project (Frankfurt);
+    // local-first + Drive fallback remain until account sync is verified.
+    const SUPABASE_CONFIG = { url: 'https://bulzbfusaaqpuslbnoxw.supabase.co', anonKey: 'sb_publishable_L5KrCtlvAvRJvjct53zo2w_MbW693bl' };
+    const SUPABASE_SESSION_KEY = 'daily_tracker_supabase_session_v1';
+    const SUPABASE_QUEUE_KEY = 'daily_tracker_supabase_queue_v1';
+    function supabaseConfigured() {
+      return !!(SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey);
+    }
 
     const PRAYER_METHODS = {
       egypt: { name: 'Egyptian General Authority', fajr: 19.5, isha: 17.5, aladhanId: 5 },
@@ -357,7 +402,7 @@
         shortDashboard: 'My Day', shortHourly: 'Hourly', shortPrayers: 'Prayers',
         shortHabits: 'Habits', shortMore: 'More',
         backToToday: 'Back to Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday',
-        allSections: 'All Sections', allSectionsSub: "Quick access to every Honda's Day feature"
+        allSections: 'All Sections', allSectionsSub: "Quick access to every Daily Tracker feature"
       },
       ar: {
         navDashboard: 'يومي', navHourly: 'تتبع الساعات', navWork: 'جدول العمل', navFasting: 'الصيام',
@@ -383,7 +428,7 @@
         shortDashboard: 'يومي', shortHourly: 'الساعات', shortPrayers: 'الصلوات',
         shortHabits: 'العادات', shortMore: 'المزيد',
         backToToday: 'العودة لليوم', tomorrow: 'غداً', yesterday: 'أمس',
-        allSections: 'كل الأقسام', allSectionsSub: "وصول سريع لجميع مميزات Honda's Day"
+        allSections: 'كل الأقسام', allSectionsSub: "وصول سريع لجميع مميزات Daily Tracker"
       }
     };
 
@@ -409,6 +454,46 @@
     function getTodayStr() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Public app name is Daily Tracker; inside, each user sees their own
+    // "x-day" name (e.g. Honda's Day) from their display name.
+    // Bilingual display name: Arabic + English versions, shown in the
+    // x-day style for the current app language (يوم مهند / Mohanad's Day).
+    function personalNameFor(lang, arName, enName) {
+      const ar = String(arName ?? state.settings.displayNameAr ?? '').trim();
+      const en = String(enName ?? state.settings.displayNameEn ?? state.settings.displayName ?? '').trim();
+      if (lang === 'ar') return ar ? `يوم ${ar}` : (en ? `يوم ${en}` : APP_NAME);
+      if (!en) return ar ? `${ar}'s Day` : APP_NAME;
+      return /s$/i.test(en) ? `${en}' Day` : `${en}'s Day`;
+    }
+    function personalAppName() { return personalNameFor(state.settings.lang); }
+    // Best-effort transliteration suggestion only — the user always
+    // confirms/edits both versions in onboarding and Settings.
+    const AR_TO_LATIN = { 'ا':'a','أ':'a','إ':'e','آ':'a','ب':'b','ت':'t','ث':'th','ج':'g','ح':'h','خ':'kh','د':'d','ذ':'z','ر':'r','ز':'z','س':'s','ش':'sh','ص':'s','ض':'d','ط':'t','ظ':'z','ع':'a','غ':'gh','ف':'f','ق':'q','ك':'k','ل':'l','م':'m','ن':'n','ه':'h','ة':'a','و':'o','ي':'y','ى':'a','ؤ':'o','ئ':'e','ء':'','َ':'a','ِ':'e','ُ':'o','ّ':'','ْ':'' };
+    const LATIN_TO_AR = { sh:'ش', kh:'خ', th:'ث', gh:'غ', ch:'تش', ph:'ف', a:'ا', b:'ب', c:'ك', d:'د', e:'ي', f:'ف', g:'ج', h:'ه', i:'ي', j:'ج', k:'ك', l:'ل', m:'م', n:'ن', o:'و', p:'ب', q:'ق', r:'ر', s:'س', t:'ت', u:'و', v:'ف', w:'و', x:'كس', y:'ي', z:'ز' };
+    function suggestTransliteration(name, toLang) {
+      const n = String(name || '').trim();
+      if (!n) return '';
+      if (toLang === 'en') {
+        const out = [...n].map(ch => AR_TO_LATIN[ch] ?? (ch === ' ' ? ' ' : '')).join('');
+        return out.replace(/\s+/g, ' ').trim().replace(/(^|\s)\S/g, c => c.toUpperCase());
+      }
+      let out = '', i = 0; const low = n.toLowerCase();
+      while (i < low.length) {
+        const two = low.slice(i, i + 2);
+        if (LATIN_TO_AR[two]) { out += LATIN_TO_AR[two]; i += 2; }
+        else if (low[i] === ' ') { out += ' '; i++; }
+        else { out += LATIN_TO_AR[low[i]] || ''; i++; }
+      }
+      return out.trim();
+    }
+    function applyPersonalTitle() {
+      try {
+        document.title = personalAppName();
+        const el = document.getElementById('app-title');
+        if (el) el.textContent = personalAppName();
+      } catch (e) {}
     }
 
     const state = {
@@ -457,8 +542,9 @@
         fastingIftarReminder: true,
         fastingIftarReminderMinBefore: 15,
         userEmail: '',
+        displayName: '', displayNameAr: '', displayNameEn: '',
         // Device name labels this device's Drive backup folder
-        // (Honda's Day Backups/<deviceName>/). Device-local, never synced:
+        // (Daily Tracker Backups/<deviceName>/). Device-local, never synced:
         // phone says "Phone", laptop says "Laptop".
         deviceName: '',
         googleScriptUrl: '',
@@ -1632,6 +1718,7 @@
         if (key) el.textContent = t(key);
       });
 
+      applyPersonalTitle();
       updateHeaderDateLabel();
       renderNav();
       updateCloudPill();
@@ -1701,10 +1788,7 @@
           const reg = await navigator.serviceWorker.getRegistration();
           if (reg) {
             await reg.update();
-            if (reg.waiting) {
-              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-              return;
-            }
+            if (reg.waiting) { if (window.__checkAppUpdateNow) window.__checkAppUpdateNow(); return; }
           }
         }
         // Clear app shell caches only (NEVER touches localStorage or Google Drive sync)
@@ -1768,8 +1852,8 @@
         mime = 'application/json;charset=utf-8';
         content = JSON.stringify({
           id: './',
-          name: "Honda's Day",
-          short_name: "Honda's Day",
+          name: "Daily Tracker",
+          short_name: "Daily Tracker",
           description: 'Personal Life Management System — track your day, work shifts, prayers, Islamic habits, Quran, fasting, and sleep.',
           start_url: './',
           scope: './',
@@ -1857,6 +1941,51 @@
       return (Math.max(sMin, lStart) < Math.min(eMin, 1440)) || (Math.max(sMin, 0) < Math.min(eMin, lEnd));
     }
 
+    // Dynamic unlogged gaps: computed from where logging actually ends,
+    // not fixed clock hours. Logged to 15:30 with next log at 16:30 ->
+    // gap 15:30-16:30, offered as 15:30-16:00 + 16:00-16:30 blocks
+    // (anchored at the gap start) plus one whole-gap fill.
+    function computeUnloggedGaps(logs, opts = {}) {
+      const intervals = [];
+      (logs || []).forEach(l => {
+        if (!l || !l.startTime || !l.endTime) return;
+        const a = timeToMin(l.startTime), b = timeToMin(l.endTime);
+        if (b > a) intervals.push([a, b]);
+        else if (b < a) { intervals.push([a, 1440]); if (b > 0) intervals.push([0, b]); }
+      });
+      if (!intervals.length) return [];
+      intervals.sort((x, y) => x[0] - y[0]);
+      const merged = [];
+      intervals.forEach(iv => {
+        const last = merged[merged.length - 1];
+        if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]);
+        else merged.push([...iv]);
+      });
+      const endLimit = opts.endMin != null ? opts.endMin : 1440;
+      const gaps = [];
+      for (let i = 0; i < merged.length; i++) {
+        const gapStart = merged[i][1];
+        const gapEnd = i + 1 < merged.length ? merged[i + 1][0] : endLimit;
+        if (gapEnd - gapStart >= 5 && gapStart < endLimit) {
+          const end = Math.min(gapEnd, endLimit);
+          const blocks = [];
+          for (let t = gapStart; t < end; t += 30) {
+            blocks.push({ start: minToHHMM(t), end: minToHHMM(Math.min(t + 30, end)) });
+          }
+          gaps.push({ start: minToHHMM(gapStart), end: minToHHMM(end), minutes: end - gapStart, blocks });
+        }
+      }
+      return gaps;
+    }
+    function unloggedGapsForDate(dateStr) {
+      const day = state.days[dateStr];
+      if (!day) return [];
+      const isToday = dateStr === getTodayStr();
+      const nowMin = timeToMin(getCurrentHHMM());
+      return computeUnloggedGaps(day.hourlyLogs || [], { endMin: isToday ? nowMin : 1440 })
+        .filter(g => !isToday || timeToMin(g.start) < nowMin);
+    }
+
     window.quickMarkPrayer = function(prayerId, dateStr = null) {
       const ds = dateStr || state.selectedDate;
       const day = getDayRecord(ds);
@@ -1871,7 +2000,7 @@
       };
 
       if (prev && (prev.status === 'on_time' || prev.status === 'delayed')) {
-        day.prayers[prayerId] = { status: 'not_completed', completedAt: '' };
+        day.prayers[prayerId] = { status: 'not_completed', completedAt: '', place: prev.place || '' };
         saveState();
         renderCurrentView();
         showToast(state.settings.lang === 'ar' ? `تم إلغاء تسجيل ${pName}` : `${pName} unmarked`, 'info', undoLabel(), undo);
@@ -1884,7 +2013,7 @@
       if (diff < -720) diff += 1440;
       const threshold = Number(state.settings.prayerOnTimeThreshold) || 15;
       const status = diff <= threshold ? 'on_time' : 'delayed';
-      day.prayers[prayerId] = { status, completedAt: nowStr };
+      day.prayers[prayerId] = { status, completedAt: nowStr, place: prev?.place || '' };
       saveState();
 
       showToast(
@@ -1923,6 +2052,13 @@
               <option value="missed" ${rec.status === 'missed' ? 'selected' : ''}>${t('missed')}</option>
             </select>
           </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">${state.settings.lang === 'ar' ? 'صلّيتها فين؟ (اختياري)' : 'Where? (optional)'}</label>
+            <div class="grid grid-cols-3 gap-2" id="pe-place-group">
+              ${PRAYER_PLACES.map(pl => `<button type="button" data-place="${pl.id}" class="pe-place-btn px-2 py-2 rounded-xl border text-xs font-bold transition">${state.settings.lang === 'ar' ? pl.ar : pl.en}</button>`).join('')}
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1.5">🔥 ${state.settings.lang === 'ar' ? 'ستريك الصلاة دي' : 'Streak for this prayer'}: <strong>${prayerStreak(prayerId, state.selectedDate)}</strong> ${state.settings.lang === 'ar' ? 'يوم' : 'days'}</p>
+          </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
             <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
@@ -1930,6 +2066,17 @@
         </form>
       `;
       openModal(`${t('edit')} — ${state.settings.lang === 'ar' ? p.ar : p.en}`, html);
+      let selectedPlace = rec.place || '';
+      const paintPlace = () => document.querySelectorAll('.pe-place-btn').forEach(b => {
+        const on = b.dataset.place === selectedPlace;
+        b.className = 'pe-place-btn px-2 py-2 rounded-xl border text-xs font-bold transition ' +
+          (on ? 'bg-violet-600 text-white border-violet-600' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700');
+      });
+      document.querySelectorAll('.pe-place-btn').forEach(b => b.addEventListener('click', () => {
+        selectedPlace = selectedPlace === b.dataset.place ? '' : b.dataset.place;
+        paintPlace();
+      }));
+      paintPlace();
 
       const timeInput = document.getElementById('pe-time');
       const statusSelect = document.getElementById('pe-status');
@@ -1944,7 +2091,8 @@
         const st = statusSelect.value;
         day.prayers[prayerId] = {
           status: st,
-          completedAt: (st === 'on_time' || st === 'delayed') ? timeInput.value : ''
+          completedAt: (st === 'on_time' || st === 'delayed') ? timeInput.value : '',
+          place: (st === 'on_time' || st === 'delayed') ? selectedPlace : ''
         };
         saveState();
         autoSyncIfEnabled();
@@ -2471,6 +2619,10 @@
                       <span>${pTimes[p.id]}</span>
                       ${rec.completedAt ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/15">✓ ${rec.completedAt}</span>` : ''}
                     </div>
+                    <div class="flex items-center justify-between mt-1 text-[10px] font-bold opacity-90">
+                      <span>🔥 ${prayerStreak(p.id, state.selectedDate)}</span>
+                      ${rec.place ? `<span>${prayerPlaceLabel(rec.place)}</span>` : ''}
+                    </div>
                   </div>
                 `;
               }).join('')}
@@ -2680,14 +2832,7 @@
       const day = getDayRecord(state.selectedDate);
       const m = computeDayMetrics(state.selectedDate);
 
-      const gaps = [];
-      for (let h = 6; h < 23; h++) {
-        const s = `${String(h).padStart(2, '0')}:00`;
-        const e = `${String(h + 1).padStart(2, '0')}:00`;
-        const sMin = h * 60, eMin = (h + 1) * 60;
-        const covered = day.hourlyLogs.some(l => isIntervalCoveredByLog(l, sMin, eMin));
-        if (!covered) gaps.push({ s, e });
-      }
+      const gaps = unloggedGapsForDate(state.selectedDate);
 
       const workCheckInCard = (day.work.isWorkingDay === null || day._editingWorkCheckIn) ? `
         <div class="bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 space-y-3">
@@ -2782,12 +2927,18 @@
 
           ${gaps.length ? `
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
-              <h3 class="font-bold text-sm mb-3 text-slate-500">${state.settings.lang === 'ar' ? 'ساعات غير مسجلة (اضغط للإضافة السريعة)' : 'Untracked Hours (Tap to Fill)'}</h3>
-              <div class="flex flex-wrap gap-2">
+              <h3 class="font-bold text-sm mb-1 text-slate-500">${state.settings.lang === 'ar' ? 'وقت غير مسجّل (من آخر تسجيل)' : 'Unlogged Time (from where logging ends)'}</h3>
+              <p class="text-[11px] text-slate-400 mb-3">${state.settings.lang === 'ar' ? 'اضغط بلوك نص ساعة أو املأ الفجوة كلها مرة واحدة.' : 'Tap a 30-minute block, or fill the whole gap at once.'}</p>
+              <div class="space-y-2.5">
                 ${gaps.map(g => `
-                  <button onclick="openLogHourModal(null, '${g.s}', '${g.e}')" class="px-3 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-violet-500 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 transition">
-                    + ${g.s} – ${g.e}
-                  </button>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] font-bold text-slate-400 tabular-nums">${g.start} – ${g.end}</span>
+                    ${g.blocks.map(b => `
+                      <button onclick="openLogHourModal(null, '${b.start}', '${b.end}')" class="px-3 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-violet-500 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 transition">
+                        + ${b.start} – ${b.end}
+                      </button>`).join('')}
+                    ${g.blocks.length > 1 ? `<button onclick="openLogHourModal(null, '${g.start}', '${g.end}')" class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold tabular-nums">${state.settings.lang === 'ar' ? 'املأ الكل' : 'Fill whole gap'} ${g.start} – ${g.end}</button>` : ''}
+                  </div>
                 `).join('')}
               </div>
             </div>
@@ -2937,7 +3088,7 @@
                 <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 class="font-bold text-base">${state.settings.lang === 'ar' ? p.ar : p.en}</h3>
-                    <p class="text-xs text-slate-500 tabular-nums">${t('adhanTime')}: <strong>${pTimes[p.id]}</strong> ${rec.completedAt ? ` • ${t('completedAt')}: <strong class="text-violet-600">${rec.completedAt}</strong>` : ''}</p>
+                    <p class="text-xs text-slate-500 tabular-nums">${t('adhanTime')}: <strong>${pTimes[p.id]}</strong> ${rec.completedAt ? ` • ${t('completedAt')}: <strong class="text-violet-600">${rec.completedAt}</strong>` : ''} • 🔥 ${prayerStreak(p.id, state.selectedDate)}${rec.place ? ` • ${prayerPlaceLabel(rec.place)}` : ''}</p>
                   </div>
                   <div class="flex items-center gap-2">
                     ${statusBadge}
@@ -4096,6 +4247,315 @@
     }
 
     // --- VIEW 12: SETTINGS, TWO-WAY GOOGLE DRIVE SYNC & PHONE APP ---
+    // =====================================================================
+    // Supabase account (per-user backend scaffolding, gated by config).
+    // Local-first always: edits save to myday_app_state_v3 first; account
+    // sync queues offline and merges with the same per-day rules as Drive.
+    // Old Drive/Apps Script sync remains as fallback until live-verified.
+    // =====================================================================
+    function supabaseSession() {
+      try { return JSON.parse(localStorage.getItem(SUPABASE_SESSION_KEY) || 'null'); }
+      catch (e) { return null; }
+    }
+    function setSupabaseSession(sess) {
+      try {
+        if (sess) localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(sess));
+        else localStorage.removeItem(SUPABASE_SESSION_KEY);
+      } catch (e) {}
+    }
+    async function supabaseFetch(path, opts = {}) {
+      const sess = supabaseSession();
+      // Publishable keys (sb_publishable_...) are NOT JWTs: they go in the
+      // apikey header only. Authorization is sent solely with a real user
+      // access_token, otherwise PostgREST/GoTrue reject the request.
+      const headers = {
+        apikey: SUPABASE_CONFIG.anonKey,
+        'Content-Type': 'application/json',
+        ...(opts.headers || {})
+      };
+      if (sess?.access_token) headers.Authorization = 'Bearer ' + sess.access_token;
+      const res = await fetch(SUPABASE_CONFIG.url.replace(/\/+$/, '') + path, {
+        ...opts, headers
+      });
+      if (!res.ok) throw new Error('Supabase ' + res.status + ': ' + (await res.text()).slice(0, 200));
+      return res.status === 204 ? null : res.json();
+    }
+    // Capture session from OAuth/magic-link redirect hash, if present.
+    function captureSupabaseSessionFromUrl() {
+      try {
+        const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+        const access = hash.get('access_token');
+        if (!access) return false;
+        setSupabaseSession({
+          access_token: access,
+          refresh_token: hash.get('refresh_token') || '',
+          provider_token: hash.get('provider_token') || '',
+          expires_at: Number(hash.get('expires_at')) || 0
+        });
+        history.replaceState({}, document.title, location.pathname + location.search);
+        return true;
+      } catch (e) { return false; }
+    }
+    window.supabaseSignInGoogle = function(withDriveBackup) {
+      if (!supabaseConfigured()) return;
+      const scopes = withDriveBackup
+        ? '&scopes=' + encodeURIComponent('https://www.googleapis.com/auth/drive.file')
+        : '';
+      location.href = SUPABASE_CONFIG.url.replace(/\/+$/, '') +
+        '/auth/v1/authorize?provider=google&redirect_to=' +
+        encodeURIComponent(location.origin + location.pathname) + scopes;
+    };
+    window.supabaseSignInEmail = async function() {
+      const email = (document.getElementById('sb-email')?.value || '').trim();
+      const isAr = state.settings.lang === 'ar';
+      if (!email) { showToast(isAr ? 'اكتب الإيميل الأول' : 'Enter your email first', 'info'); return; }
+      try {
+        await supabaseFetch('/auth/v1/otp', {
+          method: 'POST',
+          body: JSON.stringify({ email, create_user: true,
+            options: { email_redirect_to: location.origin + location.pathname } })
+        });
+        showToast(isAr ? 'بعتنا لك رابط دخول على الإيميل ✓' : 'Sign-in link sent to your email ✓');
+      } catch (e) { showToast(String(e.message || e), 'error'); }
+    };
+    // Refresh an expired access_token (apikey header only, no Authorization).
+    async function refreshSupabaseSession() {
+      const sess = supabaseSession();
+      if (!sess?.refresh_token) return sess;
+      if (sess.expires_at && sess.expires_at * 1000 > Date.now() + 60000) return sess;
+      try {
+        const fresh = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST', body: JSON.stringify({ refresh_token: sess.refresh_token })
+        });
+        const merged = { ...sess, access_token: fresh.access_token,
+          refresh_token: fresh.refresh_token || sess.refresh_token,
+          expires_at: fresh.expires_at || Math.floor(Date.now() / 1000) + (fresh.expires_in || 3600) };
+        setSupabaseSession(merged);
+        return merged;
+      } catch (e) { return sess; }
+    }
+    window.supabaseSignOut = async function() {
+      try { if (supabaseSession()?.access_token) await supabaseFetch('/auth/v1/logout', { method: 'POST' }); } catch (e) {}
+      setSupabaseSession(null);
+      showToast(state.settings.lang === 'ar' ? 'تم تسجيل الخروج من الحساب (بيانات الجهاز زي ما هي)' : 'Signed out (this device data is untouched)', 'info');
+      renderCurrentView();
+    };
+    function supabaseQueue() {
+      try { return JSON.parse(localStorage.getItem(SUPABASE_QUEUE_KEY) || '[]'); }
+      catch (e) { return []; }
+    }
+    function queueSupabaseDay(dateStr) {
+      try {
+        const q = supabaseQueue().filter(d => d !== dateStr);
+        q.push(dateStr);
+        localStorage.setItem(SUPABASE_QUEUE_KEY, JSON.stringify(q.slice(-400)));
+      } catch (e) {}
+    }
+    // Push queued days + singleton documents; pull-merge remote days.
+    // Copy + merge only — never deletes local or old Drive data.
+    window.supabaseSyncNow = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const sess = await refreshSupabaseSession();
+      if (!supabaseConfigured() || !sess?.access_token) return;
+      try {
+        const me = await supabaseFetch('/auth/v1/user');
+        const uid = me.id;
+        const remoteDays = await supabaseFetch(
+          `/rest/v1/day_records?user_id=eq.${uid}&select=date,data,updated_at`);
+        const cloudDays = {};
+        (remoteDays || []).forEach(r => { cloudDays[r.date] = { ...r.data, updatedAt: r.data?.updatedAt || r.updated_at }; });
+        const dates = new Set([...Object.keys(state.days || {}), ...Object.keys(cloudDays)]);
+        dates.forEach(ds => {
+          state.days[ds] = mergeDayRecords(state.days[ds], cloudDays[ds], false);
+        });
+        saveState(false);
+        const rows = Object.keys(state.days || {})
+          .filter(ds => !isEmptyDayRecord(state.days[ds]))
+          .map(ds => ({ user_id: uid, date: ds, data: state.days[ds],
+                        updated_at: state.days[ds].updatedAt || new Date().toISOString() }));
+        if (rows.length) {
+          await supabaseFetch('/rest/v1/day_records?on_conflict=user_id,date', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates' },
+            body: JSON.stringify(rows)
+          });
+        }
+        const docs = [
+          { kind: 'habits', data: state.habits },
+          { kind: 'library', data: state.library },
+          { kind: 'month_summaries', data: state.monthSummaries },
+          { kind: 'settings', data: JSON.parse(syncedSettingsJson()) }
+        ].map(d => ({ user_id: uid, ...d, updated_at: new Date().toISOString() }));
+        await supabaseFetch('/rest/v1/user_documents?on_conflict=user_id,kind', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates' },
+          body: JSON.stringify(docs)
+        });
+        await supabaseFetch('/rest/v1/profiles?on_conflict=user_id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates' },
+          body: JSON.stringify([{ user_id: uid,
+            display_name: state.settings.displayNameEn || state.settings.displayNameAr || '',
+            display_name_ar: state.settings.displayNameAr || '',
+            display_name_en: state.settings.displayNameEn || '',
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo',
+            updated_at: new Date().toISOString() }])
+        });
+        localStorage.removeItem(SUPABASE_QUEUE_KEY);
+        showToast(isAr ? 'تمت مزامنة الحساب ✓' : 'Account synced ✓');
+        renderCurrentView();
+      } catch (e) {
+        Object.keys(state.days || {}).forEach(queueSupabaseDay);
+        showToast((isAr ? 'المزامنة هتتكمل لما النت يرجع: ' : 'Sync will finish when back online: ') + (e.message || e), 'info');
+      }
+    };
+    // Optional safety backup to the USER's own Drive (drive.file scope:
+    // only files this app created). Presented as a backup for safety;
+    // the app works fully without it.
+    window.driveSafetyBackupNow = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const sess = supabaseSession();
+      if (!sess?.provider_token) {
+        showToast(isAr
+          ? 'فعّل النسخة الاحتياطية على درايف الأول (موافقة واحدة من جوجل)'
+          : 'Enable the Drive safety backup first (one Google consent)', 'info');
+        if (supabaseConfigured()) supabaseSignInGoogle(true);
+        return;
+      }
+      try {
+        const payload = { meta: { app: APP_NAME, kind: 'safety-backup',
+          savedAt: new Date().toISOString(), appVersion: APP_VERSION },
+          state: currentBackupPayload() };
+        const boundary = 'daily-tracker-' + Date.now();
+        const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+          JSON.stringify({ name: `daily-tracker-backup-${getTodayStr()}.json`,
+            mimeType: 'application/json' }) +
+          `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
+          JSON.stringify(payload) + `\r\n--${boundary}--`;
+        const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + sess.provider_token,
+                     'Content-Type': 'multipart/related; boundary=' + boundary },
+          body
+        });
+        if (!res.ok) throw new Error('Drive ' + res.status);
+        showToast(isAr ? 'اتحفظت نسخة احتياطية على درايفك ✓' : 'Safety backup saved to your Drive ✓');
+      } catch (e) { showToast(String(e.message || e), 'error'); }
+    };
+
+    // Onboarding / display-name editor: Arabic + English versions with a
+    // live preview of exactly how the x-day name will appear in each
+    // language. Transliteration is only a suggestion; user confirms.
+    window.openDisplayNameModal = function() {
+      const isAr = state.settings.lang === 'ar';
+      openModal(isAr ? 'اسمك في التطبيق' : 'Your name in the app', `
+        <form id="display-name-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1">الاسم بالعربي</label>
+            <input type="text" id="dn-ar" dir="rtl" value="${escapeHtml(state.settings.displayNameAr || '')}"
+              placeholder="مهند" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Name in English</label>
+            <input type="text" id="dn-en" dir="ltr" value="${escapeHtml(state.settings.displayNameEn || state.settings.displayName || '')}"
+              placeholder="Mohanad" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 space-y-1">
+            <p class="text-[11px] font-bold text-slate-500">${isAr ? 'هيظهر كده بالظبط:' : 'It will appear exactly like this:'}</p>
+            <p id="dn-preview-ar" dir="rtl" class="text-base font-extrabold text-violet-700 dark:text-violet-300"></p>
+            <p id="dn-preview-en" dir="ltr" class="text-base font-extrabold text-violet-700 dark:text-violet-300"></p>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
+          </div>
+        </form>`);
+      const arEl = document.getElementById('dn-ar');
+      const enEl = document.getElementById('dn-en');
+      let arTouched = !!arEl.value, enTouched = !!enEl.value;
+      const paint = () => {
+        document.getElementById('dn-preview-ar').textContent = personalNameFor('ar', arEl.value, enEl.value);
+        document.getElementById('dn-preview-en').textContent = personalNameFor('en', arEl.value, enEl.value);
+      };
+      arEl.addEventListener('input', () => {
+        arTouched = true;
+        if (!enTouched) enEl.value = suggestTransliteration(arEl.value, 'en');
+        paint();
+      });
+      enEl.addEventListener('input', () => {
+        enTouched = true;
+        if (!arTouched) arEl.value = suggestTransliteration(enEl.value, 'ar');
+        paint();
+      });
+      paint();
+      document.getElementById('display-name-form').onsubmit = (e) => {
+        e.preventDefault();
+        state.settings.displayNameAr = arEl.value.trim();
+        state.settings.displayNameEn = enEl.value.trim();
+        state.settings.displayName = state.settings.displayNameEn;
+        saveState();
+        applyPersonalTitle();
+        closeModal();
+        renderCurrentView();
+        showToast(isAr ? `أهلاً بيك في ${personalAppName()} ✓` : `Welcome to ${personalAppName()} ✓`);
+      };
+    };
+    function maybeOnboardDisplayName() {
+      try {
+        if (state.settings.displayNameAr || state.settings.displayNameEn) return;
+        if (localStorage.getItem('daily_tracker_name_onboarded_v1')) return;
+        localStorage.setItem('daily_tracker_name_onboarded_v1', '1');
+        setTimeout(() => openDisplayNameModal(), 600);
+      } catch (e) {}
+    }
+    function accountCardHtml(isAr) {
+      const sess = supabaseSession();
+      const configured = supabaseConfigured();
+      return `
+          <!-- Account (Supabase per-user backend) -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-violet-200 dark:border-violet-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-sm flex items-center gap-2 text-violet-700 dark:text-violet-400">
+                <i data-lucide="user-round" class="w-4 h-4"></i>
+                ${isAr ? 'حسابك' : 'Your account'}
+              </h3>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">${escapeHtml(personalAppName())}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openDisplayNameModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${isAr ? 'تعديل الاسم (عربي / English)' : 'Edit name (Arabic / English)'}
+              </button>
+              <span class="text-[11px] text-slate-400" dir="rtl">${escapeHtml(personalNameFor('ar'))}</span>
+              <span class="text-[11px] text-slate-400" dir="ltr">${escapeHtml(personalNameFor('en'))}</span>
+            </div>
+            ${!configured ? `
+            <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              ${isAr
+                ? 'الحسابات لسه بتتجهز. التطبيق شغال زي ما هو: بياناتك محفوظة على جهازك، والمزامنة الحالية شغالة. لما الحساب يشتغل، هتدخل بنفس الحساب على الفون والموقع وبياناتك هتتزامن لوحدها، من غير روابط ولا إعدادات.'
+                : 'Accounts are being set up. The app works as today: data stays on your device and current sync keeps working. Once accounts are on, sign in with the same account on phone and website and your data syncs by itself — no links, no setup.'}
+            </p>` : sess ? `
+            <p class="text-[11px] text-slate-500">${isAr ? 'مسجل دخول ✓ — نفس الحساب على الفون والموقع يربطهم ببعض.' : 'Signed in ✓ — the same account on phone and website links them.'}</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="supabaseSyncNow()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'مزامنة الحساب الآن' : 'Sync account now'}</button>
+              <button onclick="driveSafetyBackupNow()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'نسخة احتياطية على درايفك (للأمان)' : 'Safety backup to your Drive'}</button>
+              <button onclick="supabaseSignOut()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تسجيل الخروج' : 'Sign out'}</button>
+            </div>` : `
+            <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              ${isAr
+                ? 'ادخل بنفس الحساب على الفون والموقع وبياناتك هتتزامن لوحدها. ولو حابب، فعّل نسخة احتياطية على درايفك للأمان — اختيارية، والتطبيق شغال من غيرها.'
+                : 'Sign in with the same account on phone and website and your data syncs by itself. Optionally enable a safety backup to your own Drive — the app works fully without it.'}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="supabaseSignInGoogle(false)" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'الدخول بجوجل' : 'Sign in with Google'}</button>
+              <button onclick="supabaseSignInGoogle(true)" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'الدخول + نسخة احتياطية على درايفي' : 'Sign in + backup to my Drive'}</button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input type="email" id="sb-email" placeholder="you@example.com" class="flex-1 min-w-[180px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+              <button onclick="supabaseSignInEmail()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'رابط دخول بالإيميل' : 'Email sign-in link'}</button>
+            </div>`}
+          </div>`;
+    }
+
     function renderSettingsView(el) {
       const s = state.settings;
       const isAr = s.lang === 'ar';
@@ -4111,7 +4571,9 @@
             </span>
           </div>
 
-          <!-- Two-Way Google Drive & Google Sheets Sync -->
+          ${accountCardHtml(isAr)}
+
+          <!-- Two-Way Google Drive & Google Sheets Sync (fallback) -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-violet-200 dark:border-violet-800 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-bold text-sm flex items-center gap-2 text-violet-700 dark:text-violet-400">
@@ -4378,7 +4840,9 @@
                 : 'Real server push: a small free Cloudflare worker sends adhan/iftar/suhoor reminders on time even with the app fully closed. One-time setup — steps are in push/README.md in the repo. Each device subscribes separately.'}
               ${getPushStatus().lastSync ? `<br>${isAr ? 'آخر مزامنة للإعدادات مع السيرفر' : 'Last prefs sync'}: ${new Date(getPushStatus().lastSync).toLocaleString(isAr ? 'ar-EG' : 'en-US')}` : ''}
             </p>
-            <div class="space-y-2.5">
+            <details class="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+              <summary class="text-[11px] font-bold text-slate-500 cursor-pointer">${isAr ? 'إعدادات متقدمة (للمالك بس — المستخدم مش محتاجها)' : 'Advanced (owner only — users never need this)'}</summary>
+            <div class="space-y-2.5 pt-3">
               <div>
                 <label class="block text-[11px] font-semibold mb-1">${isAr ? 'رابط سيرفر الـ Push (Cloudflare Worker)' : 'Push server URL (Cloudflare Worker)'}</label>
                 <input type="url" dir="ltr" value="${escapeHtml(s.pushServerUrl || '')}" placeholder="https://honda-day-push.mohanad-personal-17.workers.dev" onchange="state.settings.pushServerUrl=this.value.trim(); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
@@ -4394,6 +4858,7 @@
                 </div>
               </div>
             </div>
+            </details>
             <div class="flex flex-wrap gap-2">
               <button onclick="enablePushNotifications()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">
                 ${isAr ? 'تفعيل إشعارات Push' : 'Enable Push Notifications'}
@@ -4501,9 +4966,9 @@
     }
 
     window.openGoogleSheetsSetupGuide = function() {
-      const scriptCode = `// Honda's Day sync script v6.2 — same MyDay / MyDay_CloudDB tabs,
+      const scriptCode = `// Daily Tracker sync script v6.2 — same MyDay / MyDay_CloudDB tabs,
 // plus real backup FILES on Google Drive, one folder per device:
-//   Honda's Day Backups/<device>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json
+//   Daily Tracker Backups/<device>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json
 // Retention per device folder: 6-hourly keep last 28 (~7 days), the
 // first backup of each ISO week is tagged -weekly (keep 12), the first
 // of each month -monthly (keep 60), pre-overwrite snapshots keep 28.
@@ -4699,7 +5164,7 @@ function staleSaveReason_(incoming, current) {
 // --- Drive backup files (one folder per device) + sheet index --------
 // Retention tiers per device folder. Tagged weekly/monthly files are
 // exempt from the 6-hourly prune; each tier prunes only its own pool.
-var BACKUP_ROOT_FOLDER_ = "Honda's Day Backups";
+var BACKUP_ROOT_FOLDER_ = "Honda's Day Backups"; // kept for compatibility with existing backups
 var BACKUP_KEEP_ = { '6hourly': 28, 'weekly': 12, 'monthly': 60, 'pre-overwrite': 28 };
 
 function sanitizeDeviceName_(name) {
@@ -5092,7 +5557,7 @@ function jsonOut(obj) {
 }`;
       openModal('Two-Way Google Drive & Sheets Sync Setup', `
         <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300">
-          <p><strong>Note:</strong> Sheet tabs stay named <code>MyDay</code> &amp; <code>MyDay_CloudDB</code> so your existing Drive data continues syncing without interruption. Script v6.2 adds the <code>MyDay_Backups</code> tab, a stale-save guard, and <strong>real backup files on Drive</strong> in <code>Honda's Day Backups/&lt;device&gt;/</code> (one folder per device — set each device's name in Settings, e.g. Phone / Laptop). Retention per device: 6-hourly last 28, weekly last 12, monthly last 60; pruned files go to Drive trash. <strong>Google will ask you to authorize Drive access</strong> when you redeploy (new permission) — approve it, or backups stay sheet-only. The folders appear automatically after the first backup; you never create them by hand. If you deployed an older script, replace the code and deploy a <strong>New version</strong> (same /exec URL).</p>
+          <p><strong>Note:</strong> Sheet tabs stay named <code>MyDay</code> &amp; <code>MyDay_CloudDB</code> so your existing Drive data continues syncing without interruption. Script v6.2 adds the <code>MyDay_Backups</code> tab, a stale-save guard, and <strong>real backup files on Drive</strong> in <code>Daily Tracker Backups/&lt;device&gt;/</code> (one folder per device — set each device's name in Settings, e.g. Phone / Laptop). Retention per device: 6-hourly last 28, weekly last 12, monthly last 60; pruned files go to Drive trash. <strong>Google will ask you to authorize Drive access</strong> when you redeploy (new permission) — approve it, or backups stay sheet-only. The folders appear automatically after the first backup; you never create them by hand. If you deployed an older script, replace the code and deploy a <strong>New version</strong> (same /exec URL).</p>
           <ol class="list-decimal ps-5 space-y-1">
             <li>Open <strong>sheets.google.com</strong> and open your existing Sheet.</li>
             <li>Click <strong>Extensions → Apps Script</strong>, replace everything with the code below, and press Save.</li>
@@ -5607,12 +6072,12 @@ function jsonOut(obj) {
 
     // --- Dated backups (local rotation + Drive files per device) -------
     // Cloud backups are real JSON files on Google Drive:
-    //   Honda's Day Backups/<device name>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json
+    //   Daily Tracker Backups/<device name>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json
     // one folder per device (Phone / Laptop / ...) so a problem can be
     // traced to the device that wrote each backup, and any file can be
     // downloaded from Drive and re-imported. The MyDay_Backups sheet tab
     // stays as a redundant index/fallback. Device name is device-local.
-    const BACKUP_FOLDER_NAME = "Honda's Day Backups";
+    const BACKUP_FOLDER_NAME = "Honda's Day Backups"; // kept for compatibility; app renamed to Daily Tracker
     function guessDeviceName(ua) {
       const agent = String(ua || (typeof navigator !== 'undefined' ? navigator.userAgent : '') || '');
       return /Android|iPhone|iPad|iPod|Mobile/i.test(agent) ? 'Phone' : 'Laptop';
@@ -5945,6 +6410,9 @@ function jsonOut(obj) {
         if (day.sleep?.bedtime && day.sleep?.wakeTime) sleepNights++;
         dailyFlags[ds] = {
           prayersDone: pDone, habitsDone: hDone,
+          prayers: Object.fromEntries(prayerIds.map(id => [id,
+            ['on_time', 'delayed'].includes(day.prayers?.[id]?.status)])),
+          prayerPlaces: Object.fromEntries(prayerIds.map(id => [id, day.prayers?.[id]?.place || ''])),
           habits: Object.fromEntries(Object.entries(day.habits || {})
             .filter(([, h]) => h?.completed).map(([id]) => [id, true])),
           fasting: !!day.fasting?.completed, quranJuz: +juz.toFixed(2)
@@ -7190,6 +7658,7 @@ function jsonOut(obj) {
 
     window.addEventListener('DOMContentLoaded', () => {
       loadState();
+      captureSupabaseSessionFromUrl();
 
       // Check for one-tap Phone Connect URL (?drive=...&email=...)
       try {
@@ -7252,34 +7721,62 @@ function jsonOut(obj) {
       setTimeout(() => maybeAutoBackup(), 8000);
       // Month-start prompt to confirm & archive the previous month.
       setTimeout(() => maybePromptMonthlyArchive(), 12000);
+      maybeOnboardDisplayName();
+      if (supabaseConfigured() && supabaseSession()) setTimeout(() => supabaseSyncNow(), 4000);
     });
   </script>
 
-  <!-- Live GitHub Pages Auto-Update Service Worker Registration -->
+  <!-- Fast updates: prompt (never surprise-reload); data untouched -->
   <script>
     (function() {
       if (!('serviceWorker' in navigator)) return;
       if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+      let regRef = null, lastCheckMs = 0, reloading = false, bannerShown = false;
 
-      let swRefreshing = false;
-      let swRegRef = null;
-      let lastSwCheckMs = 0;
-      const hadController = !!navigator.serviceWorker.controller;
-
-      function checkSwUpdateSilently() {
-        if (!swRegRef || !navigator.onLine) return;
-        const now = Date.now();
-        if (now - lastSwCheckMs < 60000) return;
-        lastSwCheckMs = now;
-        swRegRef.update().catch(() => {});
+      function isAr() { try { return state.settings.lang === 'ar'; } catch (e) { return false; } }
+      function showUpdateBanner(worker) {
+        if (bannerShown || sessionStorage.getItem('dt_update_dismissed')) return;
+        bannerShown = true;
+        const bar = document.createElement('div');
+        bar.id = 'app-update-banner';
+        bar.style.cssText = 'position:fixed;inset-inline:12px;bottom:84px;z-index:90;background:#231942;color:#fff;border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:13px;font-weight:700';
+        bar.innerHTML = '<span>' + (isAr() ? 'في نسخة جديدة جاهزة — بياناتك زي ما هي' : 'A new version is ready — your data stays as is') + '</span>' +
+          '<span style="display:flex;gap:8px">' +
+          '<button id="app-update-now" style="background:#6941C6;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:800;cursor:pointer">' + (isAr() ? 'حدّث دلوقتي' : 'Update now') + '</button>' +
+          '<button id="app-update-later" style="background:transparent;color:#B692F6;border:0;padding:8px;cursor:pointer;font-weight:700">' + (isAr() ? 'بعدين' : 'Later') + '</button></span>';
+        document.body.appendChild(bar);
+        document.getElementById('app-update-now').onclick = () => {
+          bar.remove();
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        };
+        document.getElementById('app-update-later').onclick = () => {
+          sessionStorage.setItem('dt_update_dismissed', '1');
+          bar.remove();
+        };
       }
-
+      function watch(reg) {
+        if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner(reg.waiting);
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner(nw);
+          });
+        });
+      }
+      function check(force) {
+        if (!regRef || !navigator.onLine) return;
+        const now = Date.now();
+        if (!force && now - lastCheckMs < 60000) return;
+        lastCheckMs = now;
+        regRef.update().then(() => watch(regRef)).catch(() => {});
+      }
+      window.__checkAppUpdateNow = () => check(true);
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
           .then(async (reg) => {
-            // Periodic Background Sync (installed PWAs, Chromium): lets the
-            // SW wake occasionally to refresh caches. It cannot run app
-            // logic or guarantee reminder delivery — see README.
+            regRef = reg;
+            watch(reg);
             try {
               if ('periodicSync' in reg) {
                 const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
@@ -7288,43 +7785,19 @@ function jsonOut(obj) {
                 }
               }
             } catch (e) {}
-            swRegRef = reg;
-            if (reg.waiting && hadController) {
-              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-            }
-            reg.addEventListener('updatefound', () => {
-              const nw = reg.installing;
-              if (!nw) return;
-              nw.addEventListener('statechange', () => {
-                if (nw.state === 'installed' && hadController && navigator.serviceWorker.controller) {
-                  nw.postMessage({ type: 'SKIP_WAITING' });
-                }
-              });
-            });
+            setInterval(() => { if (document.visibilityState === 'visible') check(false); }, 5 * 60 * 1000);
           })
           .catch(() => {});
       });
-
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || swRefreshing) return;
-        swRefreshing = true;
-        try {
-          if (typeof showToast === 'function') {
-            showToast(
-              state.settings.lang === 'ar'
-                ? 'تم تحديث التطبيق تلقائياً! جاري التحميل...'
-                : "Honda's Day updated! Reloading...",
-              'info'
-            );
-          }
-        } catch (e) {}
-        setTimeout(() => window.location.reload(), 550);
+        if (reloading) return;
+        reloading = true;
+        window.location.reload();
       });
-
-      window.addEventListener('focus', checkSwUpdateSilently);
-      window.addEventListener('online', checkSwUpdateSilently);
+      window.addEventListener('focus', () => check(false));
+      window.addEventListener('online', () => check(false));
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') checkSwUpdateSilently();
+        if (document.visibilityState === 'visible') check(false);
       });
     })();
   </script>

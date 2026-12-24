@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Honda's Day",
-  "short_name": "Honda's Day",
-  "description": "Personal Life Management System — track your day, work shifts, prayers, Islamic habits, Quran, fasting, and sleep.",
+  "name": "Daily Tracker",
+  "short_name": "Daily Tracker",
+  "description": "Daily Tracker — your personalized day: schedule, flexible work shifts, prayers, Islamic habits, Quran, fasting, and sleep.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
