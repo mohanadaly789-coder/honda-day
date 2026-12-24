@@ -889,6 +889,9 @@ check('push fields device-local in merge', html.includes('pushServerUrl: state.s
 check('no committed VAPID private key', !/VAPID_PRIVATE_KEY\s*=\s*['"][A-Za-z0-9_-]{40,}['"]/.test(html + sw));
 check('SW push handler + resubscribe', sw.includes("addEventListener('push'") && sw.includes('pushsubscriptionchange') && sw.includes('showNotification'));
 const workerSrc = fs.readFileSync(path.join(root, 'push/worker.js'), 'utf8');
+check('avatar: header/sidebar/card + upload/remove + google default', html.includes('header-avatar') && html.includes('sidebar-avatar') && html.includes('uploadAvatar') && html.includes('removeAvatar') && html.includes('googleAvatarUrl') && html.includes('تغيير الصورة'));
+check('avatar: 256px crop + storage bucket + local preview fallback', html.includes('canvas.width = 256') && html.includes('/storage/v1/object/avatars/') && html.includes('AVATAR_PREVIEW_KEY'));
+check('avatar schema: column + bucket + own-folder policies', (() => { const s = require('fs').readFileSync(require('path').join(root, 'supabase/schema.sql'), 'utf8'); return s.includes('add column if not exists avatar_url') && s.includes("'avatars', 'avatars', true") && s.includes('avatars_insert_own') && s.includes('storage.foldername(name)'); })());
 check('set/change password in account card', html.includes('openSetPasswordModal') && html.includes('تعيين / تغيير كلمة السر') && html.includes('set-pw-confirm'));
 check('hourly quick-log popup: chips+note+save, prefilled range', html.includes('quick-log-note') && html.includes('saveQuickLog') && html.includes('data-quick-cat') && html.includes('openHourlyReminderPrompt = function(endHour)'));
 check('hourly deep link carries hour', html.includes("params.get('hour')") && html.includes("'hondas-day-hourly', 'log-hour', now.getHours()"));
