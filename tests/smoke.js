@@ -680,7 +680,62 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.8 + SW cache v15', html.includes("APP_VERSION = '2026.12.24-v6.8'") && sw.includes('daily-tracker-v15'));
+check('version v6.9 + SW cache v16', html.includes("APP_VERSION = '2026.12.24-v6.9'") && sw.includes('daily-tracker-v16'));
+
+console.log('Keep-place refresh navigation');
+check('place key per-device + hash routing present',
+  html.includes("const PLACE_KEY = 'dt_last_place_v1'") &&
+  html.includes('restoreInitialPlace') && html.includes("addEventListener('hashchange'") &&
+  html.includes('history.pushState'));
+{
+  const src = extract('// Keep-place navigation', 'window.openView = function');
+  const store = {};
+  const listeners = {};
+  const ns = {
+    console,
+    PLACE_KEY: 'dt_last_place_v1',
+    NAV_ITEMS: ['dashboard','hourly','prayers','habits','fasting','work','quran','sleep','library','analytics','streaks','calendar','settings'].map(id => ({ id })),
+    state: { currentView: 'dashboard', selectedDate: '2026-12-24' },
+    localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
+    location: { hash: '', pathname: '/honda-day/', search: '' },
+    history: { replaceState: (a, b, url) => { ns.__url = url; }, pushState: () => {} },
+    document: { title: 'Daily Tracker' },
+    window: { scrollY: 0, addEventListener: (ev, fn) => { listeners[ev] = fn; }, scrollTo: () => {} },
+    loginGateRequired: () => false,
+    closeMobileMenu: () => {}, renderNav: () => {}, renderCurrentView: () => {},
+    requestAnimationFrame: fn => fn(), setTimeout, Date, Math, JSON, Number, RegExp
+  };
+  ns.window.scrollY = 640;
+  vm.createContext(ns);
+  vm.runInContext(src + '\nthis.api={parsePlaceHash,placeHash,resolveInitialPlace,validView,savePlace,readSavedPlace,restoreInitialPlace};', ns);
+  const api = ns.api, now = Date.now();
+  check('place: hash parses view+date', JSON.stringify(api.parsePlaceHash('#/hourly/2026-12-20')) === JSON.stringify({ view: 'hourly', date: '2026-12-20' }));
+  check('place: OAuth hash is not a route', api.parsePlaceHash('#access_token=abc&refresh_token=def') === null);
+  check('place: invalid view hash rejected', api.parsePlaceHash('#/nope') === null && api.validView('nope') === 'dashboard');
+  check('place: hash round-trip', api.placeHash('settings', '2026-12-24') === '#/settings/2026-12-24');
+  const saved = { view: 'hourly', date: '2026-12-20', scrollY: 640, savedAt: now };
+  check('place: saved place restores view/date/scroll',
+    JSON.stringify(api.resolveInitialPlace({ hash: '', saved, now })) ===
+    JSON.stringify({ view: 'hourly', date: '2026-12-20', scrollY: 640, source: 'saved' }));
+  check('place: refresh (hash+saved same view) keeps scroll',
+    api.resolveInitialPlace({ hash: '#/hourly/2026-12-20', saved, now }).scrollY === 640);
+  check('place: hash wins over different saved view',
+    api.resolveInitialPlace({ hash: '#/prayers', saved, now }).view === 'prayers');
+  check('place: deep link takes precedence',
+    api.resolveInitialPlace({ hash: '#/hourly', saved, hasDeepLink: true, now }).source === 'deep-link');
+  const stale = api.resolveInitialPlace({ hash: '', saved: { ...saved, savedAt: now - 13 * 3600e3 }, now });
+  check('place: stale saved keeps section, resets date/scroll', stale.view === 'hourly' && stale.date === '' && stale.scrollY === 0);
+  check('place: invalid saved falls back dashboard',
+    api.resolveInitialPlace({ hash: '', saved: { view: 'bogus' }, now }).view === 'dashboard');
+  check('place: nothing saved -> dashboard',
+    api.resolveInitialPlace({ hash: '', saved: null, now }).view === 'dashboard');
+  ns.state.currentView = 'calendar'; ns.state.selectedDate = '2026-12-01';
+  api.savePlace();
+  const back = api.readSavedPlace();
+  check('place: savePlace persists view/date/scroll per device',
+    back.view === 'calendar' && back.date === '2026-12-01' && back.scrollY === 640);
+  check('place: back/forward hashchange listener registered', typeof listeners.hashchange === 'function');
+}
 
 
 console.log('Design identity (violet, no green)');
