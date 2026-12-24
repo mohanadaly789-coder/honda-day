@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.10 + SW cache v17', html.includes("APP_VERSION = '2026.12.24-v6.10'") && sw.includes('daily-tracker-v17'));
+check('version v6.11 + SW cache v18', html.includes("APP_VERSION = '2026.12.24-v6.11'") && sw.includes('daily-tracker-v18'));
 
 console.log('Keep-place refresh navigation');
 check('place key per-device + hash routing present',
@@ -737,6 +737,46 @@ check('place key per-device + hash routing present',
   check('place: back/forward hashchange listener registered', typeof listeners.hashchange === 'function');
 }
 
+
+console.log('Streaks v3 redesign + math');
+{
+  const src = extract('function computeMonthlyStreakFor', 'function renderMiniMonthGrid');
+  const ns = { console, getTodayStr: () => '2026-12-24' };
+  vm.createContext(ns);
+  vm.runInContext(src + '\nthis.f=computeMonthlyStreakFor;', ns);
+  const mk = done => ds => done.includes(Number(ds.slice(8, 10))) ? 'complete' : 'missed';
+  // Elapsed denominator: 4 of 24 elapsed days = 17%, missed 20.
+  const a = ns.f('2026-12', mk([20, 21, 22, 23]));
+  check('streak elapsed denominator + missed', a.eligible === 24 && a.completed === 4 && a.rate === 17 && a.missed === 20);
+  // Incomplete today does not kill the streak.
+  const b = ns.f('2026-12', ds => ds === '2026-12-24' ? 'partial' : mk([20, 21, 22, 23])(ds));
+  check('streak today pending keeps current', b.current === 4 && b.todayPending === true);
+  // Longest before current excludes the trailing run.
+  const c = ns.f('2026-12', mk([1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23]));
+  check('streak longest-before-current', c.current === 4 && c.longest === 4 && c.longestBefore === 4 && c.missed === 13);
+  const d = ns.f('2026-12', mk([1, 2, 3]));
+  check('streak longest-before when current 0', d.current === 0 && d.longestBefore === 3);
+  // Fasting: denominator = elapsed fasting days, streak over fasting days.
+  const fastingDays = [1, 4, 8, 11, 15, 18, 22, 23, 24];
+  const e = ns.f('2026-12', mk([18, 22, 23, 24]),
+    { eligibleFn: ds => fastingDays.includes(Number(ds.slice(8, 10))) });
+  check('fasting streak denominator + consecutive fasting days',
+    e.eligible === 9 && e.completed === 4 && e.rate === 44 && e.missed === 5 && e.current === 4);
+  const f = ns.f('2026-12', mk([18, 22, 23]),
+    { eligibleFn: ds => fastingDays.includes(Number(ds.slice(8, 10))) });
+  check('fasting today pending keeps streak', f.current === 3 && f.todayPending === true);
+  // Past month uses the whole month; future month is empty.
+  const g = ns.f('2026-11', mk([28, 29, 30]));
+  check('streak past month full denominator', g.eligible === 30 && g.current === 3 && g.missed === 27);
+  const h = ns.f('2027-01', mk([1, 2, 3]));
+  check('streak future month empty', h.eligible === 0 && h.completed === 0 && h.current === 0);
+  const view = extract('function renderStreaksView', '// --- VIEW 11: CALENDAR');
+  check('streaks v3 panels + missed line + no Best/Done labels',
+    view.includes('العبادات الأساسية') && view.includes('الأذكار') && view.includes('الليل والنوافل') &&
+    view.includes('فاتك') && view.includes('أطول سلسلة قبل دي') && view.includes('لسه النهاردة') &&
+    view.includes('dt_streak_panels_v1') === false && html.includes("STREAK_PANELS_KEY = 'dt_streak_panels_v1'") &&
+    !view.includes('Best:') && !view.includes('Done:'));
+}
 
 console.log('Design identity (violet, no green)');
 check('no emerald/teal palette left', !/emerald|teal-|#059669|#10b981|#14b8a6/i.test(html));
