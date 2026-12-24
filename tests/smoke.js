@@ -55,6 +55,7 @@ function extract(startMarker, endMarker) {
   return html.slice(a, b);
 }
 const logic = [
+  extract('function timeToMin', 'function getCurrentHHMM'),
   extract('const HIJRI_MONTHS_EN', '// Offline Astronomical Fallback'),
   extract('function tsMs(v)', 'function getDayRecord'),
   extract('function mergeDayRecords', 'async function fetchCloudPayload'),
@@ -465,7 +466,8 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.12 + SW cache v19', html.includes("APP_VERSION = '2026.12.24-v6.12'") && sw.includes('daily-tracker-v19'));
+check('version v6.13 + SW cache v20', html.includes("APP_VERSION = '2026.12.24-v6.13'") && sw.includes('daily-tracker-v20'));
+check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
   html.includes('dashboardTasksHtml') && html.includes('تاسكس النهاردة'));
@@ -563,6 +565,30 @@ check('schema allows tasks kind + widening SQL',
     '2026-12-24', 14);
   check('upcoming task reminders window + open only',
     upcoming.length === 1 && upcoming[0].id === 'r');
+
+  // Deadline: passed -> overdue regardless schedule; today/tomorrow grouping; urgency sort; labels; reminder
+  const dlTasks=[T('dlpast',{date:'',deadlineDate:'2026-12-23'}),
+    T('dltoday',{date:'2026-12-30',deadlineDate:'2026-12-24'}),
+    T('dltmr',{date:'',deadlineDate:'2026-12-25'}),
+    T('dllater',{date:'',deadlineDate:'2026-12-27'}),
+    T('dlpassedtime',{date:'2026-12-30',deadlineDate:'2026-12-24',deadlineTime:'15:00'})];
+  const dg=ns.taskGroups(dlTasks,'2026-12-24',16*60);
+  check('deadline grouping overdue/today/tomorrow/later',
+    dg.overdue.map(t=>t.id).join(',')==='dlpast,dlpassedtime' && dg.today.map(t=>t.id).join(',')==='dltoday' &&
+    dg.tomorrow.map(t=>t.id).join(',')==='dltmr' && dg.later.map(t=>t.id).join(',')==='dllater');
+  check('deadline labels countdown ar/en',
+    ns.taskDeadlineLabel(dlTasks[3],'2026-12-24',600,true).includes('باقي 3 أيام') &&
+    ns.taskDeadlineLabel(dlTasks[1],'2026-12-24',600,true).includes('النهاردة آخر يوم') &&
+    ns.taskDeadlineLabel(dlTasks[0],'2026-12-24',600,false).includes('deadline passed'));
+  check('deadline normalize + merge additive',
+    ns.normalizeTask(T('z',{deadlineDate:'bad',deadlineReminder:'x'})).deadlineDate==='' &&
+    ns.mergeTasks([T('a')], [T('a',{deadlineDate:'2026-12-26',updatedAt:'2026-12-24T10:00:00Z'})],{},{},false).tasks[0].deadlineDate==='2026-12-26');
+  const dlRem=ns.taskDeadlineReminderAt(T('r2',{deadlineDate:'2026-12-26',deadlineReminder:'day-before'}));
+  check('deadline reminder day-before/morning/hour',
+    dlRem.getDate()===25 && dlRem.getHours()===20 &&
+    ns.taskDeadlineReminderAt(T('r3',{deadlineDate:'2026-12-26',deadlineTime:'18:00',deadlineReminder:'hour-before'})).getHours()===17);
+  check('nearest deadline in stats',
+    ns.taskStatsToday(dlTasks,'2026-12-24',600).nearestDeadline.id==='dlpast');
 
   // Streak badge states + colors (done = yellow ring + lit flame, no halo)
   check('streak badge states done/pending/zero',
@@ -801,7 +827,8 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.12 + SW cache v19', html.includes("APP_VERSION = '2026.12.24-v6.12'") && sw.includes('daily-tracker-v19'));
+check('version v6.13 + SW cache v20', html.includes("APP_VERSION = '2026.12.24-v6.13'") && sw.includes('daily-tracker-v20'));
+check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');
 check('place key per-device + hash routing present',
@@ -999,6 +1026,43 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
     gs.unloggedMinutesForDate('2026-12-24') === gs.unloggedGapsForDate('2026-12-24').reduce((s, g) => s + g.minutes, 0));
   check('hourly UI whole-gap fill + grouped rows', html.includes('Fill whole gap') && html.includes('unloggedGapsForDate') && html.includes('<details'));
   check('no fixed 6-23 gap loop', !html.includes('for (let h = 6; h < 23; h++)'));
+}
+// Split sleep: main interval + additional sleeping logs, unioned.
+{
+  const sleepLogic = extract('function timeToMin', 'function getCurrentHHMM');
+  const ss = { console };
+  vm.createContext(ss);
+  vm.runInContext(sleepLogic +
+    '\nthis.computeSleepMinutes=computeSleepMinutes;this.computeSleepSessions=computeSleepSessions;this.calcDurationMin=calcDurationMin;', ss);
+  const shotDay = { sleep: { bedtime: '00:00', wakeTime: '04:30' }, hourlyLogs: [
+    { startTime: '00:00', endTime: '04:30', category: 'sleeping', isAutoSleep: true },
+    { startTime: '06:00', endTime: '11:30', category: 'sleeping' },
+    { startTime: '11:30', endTime: '12:00', category: 'wasted' }] };
+  check('split sleep screenshot day = 10h not 4h30', ss.computeSleepMinutes(shotDay) === 600);
+  check('split sleep sessions listed', ss.computeSleepSessions(shotDay)
+    .map(x => x.startTime + '-' + x.endTime).join() === '00:00-04:30,06:00-11:30');
+  check('auto sleep block identical to main deduped', ss.computeSleepMinutes({
+    sleep: { bedtime: '23:00', wakeTime: '07:00' },
+    hourlyLogs: [{ startTime: '23:00', endTime: '07:00', category: 'sleeping', isAutoSleep: true }] }) === 480);
+  check('overlapping sleep logs unioned, not summed', ss.computeSleepMinutes({
+    sleep: { bedtime: '00:00', wakeTime: '04:30' },
+    hourlyLogs: [{ startTime: '04:00', endTime: '06:00', category: 'sleeping' }] }) === 360);
+  check('nap-only day counts', ss.computeSleepMinutes({
+    sleep: { bedtime: '', wakeTime: '' },
+    hourlyLogs: [{ startTime: '13:00', endTime: '14:30', category: 'sleeping' }] }) === 90);
+  check('overnight main + morning extension unioned', ss.computeSleepMinutes({
+    sleep: { bedtime: '23:00', wakeTime: '07:00' },
+    hourlyLogs: [{ startTime: '06:00', endTime: '08:00', category: 'sleeping' }] }) === 540);
+  check('overnight session shown as one', ss.computeSleepSessions({
+    sleep: { bedtime: '23:00', wakeTime: '07:00' }, hourlyLogs: [] })
+    .map(x => x.startTime + '-' + x.endTime + ':' + x.minutes).join() === '23:00-07:00:480');
+  check('equal sleep times = 0, not 24h', ss.computeSleepMinutes({
+    sleep: { bedtime: '07:00', wakeTime: '07:00' },
+    hourlyLogs: [{ startTime: '07:00', endTime: '07:00', category: 'sleeping' }] }) === 0 &&
+    ss.calcDurationMin('07:00', '07:00') === 0);
+  check('sleep view shows total + sessions, chart uses helper',
+    html.includes('computeSleepSessions(day)') && html.includes('فترات النوم') &&
+    html.includes('computeSleepMinutes(state.days[ds])'));
 }
 // Prayer place + per-prayer streak + dashboard edit.
 {

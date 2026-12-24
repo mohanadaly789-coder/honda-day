@@ -235,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.12';
-    const SW_CACHE_NAME = 'daily-tracker-v19';
+    const APP_VERSION = '2026.12.24-v6.13';
+    const SW_CACHE_NAME = 'daily-tracker-v20';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -997,8 +997,56 @@
     function calcDurationMin(start, end) {
       if (!start || !end) return 0;
       let diff = timeToMin(end) - timeToMin(start);
-      if (diff <= 0) diff += 1440;
+      if (diff < 0) diff += 1440;
       return diff;
+    }
+
+    // Split sleep: the main sleep interval plus every additional
+    // 'sleeping' hourly log (naps / second sleep), unioned so overlaps
+    // and the auto sleep block (identical to the main interval) never
+    // double-count. Overnight intervals wrap past midnight; equal
+    // start/end is zero, never 24h.
+    function sleepIntervalParts(start, end) {
+      const valid = v => /^\d{1,2}:\d{2}$/.test(v || '') &&
+        timeToMin(v) >= 0 && timeToMin(v) < 1440;
+      if (!valid(start) || !valid(end)) return [];
+      const a = timeToMin(start), b = timeToMin(end);
+      if (a === b) return [];
+      if (b > a) return [[a, b]];
+      const parts = [[a, 1440]];
+      if (b > 0) parts.push([0, b]);
+      return parts;
+    }
+
+    function computeSleepSessions(day) {
+      if (!day) return [];
+      const parts = [];
+      if (day.sleep) parts.push(...sleepIntervalParts(day.sleep.bedtime, day.sleep.wakeTime));
+      (day.hourlyLogs || []).forEach(l => {
+        if (l && l.category === 'sleeping') {
+          parts.push(...sleepIntervalParts(l.startTime, l.endTime));
+        }
+      });
+      parts.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      const merged = [];
+      parts.forEach(iv => {
+        const last = merged[merged.length - 1];
+        if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]);
+        else merged.push([...iv]);
+      });
+      // Re-join an overnight session split at midnight for display.
+      if (merged.length > 1 && merged[0][0] === 0 && merged[merged.length - 1][1] === 1440) {
+        const first = merged.shift(), last = merged.pop();
+        merged.push([last[0], first[1] + 1440]);
+      }
+      return merged.map(([a, b]) => ({
+        startMin: a, endMin: b, minutes: b - a,
+        startTime: minToHHMM(a), endTime: minToHHMM(b)
+      }));
+    }
+
+    function computeSleepMinutes(day) {
+      return computeSleepSessions(day).reduce((sum, x) => sum + x.minutes, 0);
     }
 
     function minToHoursStr(min) {
@@ -1109,6 +1157,9 @@
         durationMin: Number.isFinite(dur) && dur > 0 ? Math.min(1440, Math.round(dur)) : 30,
         reminderMinBefore: (rem === null || rem === undefined || rem === '') ? null
           : Math.min(1440, Math.max(0, Math.round(Number(rem) || 0))),
+        deadlineDate: /^\d{4}-\d{2}-\d{2}$/.test(t.deadlineDate || '') ? t.deadlineDate : '',
+        deadlineTime: /^\d{2}:\d{2}$/.test(t.deadlineTime || '') ? t.deadlineTime : '',
+        deadlineReminder: ['day-before','morning','hour-before'].includes(t.deadlineReminder) ? t.deadlineReminder : null,
         done: !!t.done,
         doneAt: t.doneAt || '',
         createdAt: t.createdAt || '',
@@ -1147,6 +1198,54 @@
     function taskSortKey(t) {
       return (t.date || '9999-99-99') + 'T' + (t.time || '99:99') + '|' + (t.createdAt || '');
     }
+    // Optional deadline («تخلص قبل تاريخ كذا»): date + optional time
+    // (no time = end of that day). Pure helpers, unit-tested.
+    function taskDeadlineKey(t) {
+      return t.deadlineDate ? t.deadlineDate + 'T' + (t.deadlineTime || '23:59') : '9999-99-99T99:99';
+    }
+    function taskCompare(a, b) {
+      const dk = taskDeadlineKey(a) < taskDeadlineKey(b) ? -1 : taskDeadlineKey(a) > taskDeadlineKey(b) ? 1 : 0;
+      if (dk) return dk;
+      return taskSortKey(a) < taskSortKey(b) ? -1 : taskSortKey(a) > taskSortKey(b) ? 1 : 0;
+    }
+    function taskDaysDiff(fromStr, toStr) {
+      const [y1,m1,d1] = fromStr.split('-').map(Number);
+      const [y2,m2,d2] = toStr.split('-').map(Number);
+      return Math.round((new Date(y2,m2-1,d2) - new Date(y1,m1-1,d1)) / 86400000);
+    }
+    function taskDeadlineState(t, todayStr, nowMin) {
+      const n = normalizeTask(t);
+      if (!n || !n.deadlineDate) return null;
+      const daysLeft = taskDaysDiff(todayStr, n.deadlineDate);
+      const passed = daysLeft < 0 || (daysLeft === 0 && n.deadlineTime && timeToMin(n.deadlineTime) <= nowMin);
+      return { daysLeft, passed, dueToday: daysLeft === 0 && !passed };
+    }
+    function taskDeadlineLabel(t, todayStr, nowMin, isAr) {
+      const n = normalizeTask(t);
+      const st = taskDeadlineState(n, todayStr, nowMin);
+      if (!st) return '';
+      const [y,m,d] = n.deadlineDate.split('-').map(Number);
+      const dateLabel = new Date(y,m-1,d).toLocaleDateString(isAr ? 'ar-EG' : 'en-US',
+        { weekday:'long', day:'numeric', month:'long' });
+      const timePart = n.deadlineTime ? (isAr ? ' الساعة ' + n.deadlineTime : ' at ' + n.deadlineTime) : '';
+      let count;
+      if (st.passed) count = isAr ? 'عدى المعاد' : 'deadline passed';
+      else if (st.daysLeft === 0) count = isAr ? 'النهاردة آخر يوم' : 'last day today';
+      else if (st.daysLeft === 1) count = isAr ? 'باقي يوم' : '1 day left';
+      else if (st.daysLeft === 2) count = isAr ? 'باقي يومين' : '2 days left';
+      else count = isAr ? `باقي ${st.daysLeft} أيام` : `${st.daysLeft} days left`;
+      return (isAr ? `تخلص قبل ${dateLabel}${timePart} - ${count}`
+                   : `Finish before ${dateLabel}${timePart} - ${count}`);
+    }
+    function taskDeadlineReminderAt(t) {
+      const n = normalizeTask(t);
+      if (!n || n.done || !n.deadlineDate || !n.deadlineReminder) return null;
+      const [y,m,d] = n.deadlineDate.split('-').map(Number);
+      if (n.deadlineReminder === 'day-before') return new Date(y,m-1,d-1,20,0);
+      if (n.deadlineReminder === 'morning') return new Date(y,m-1,d,9,0);
+      const [h,mi] = (n.deadlineTime || '23:59').split(':').map(Number);
+      return new Date(y,m-1,d,h,mi-60);
+    }
     // Groups for the tasks view. Overdue = open, dated before today, or
     // today with its scheduled slot (start + duration) already passed.
     // It stays visible until done or snoozed — never silently dropped.
@@ -1158,15 +1257,18 @@
           if ((t.doneAt || '').slice(0, 10) === todayStr || t.date === todayStr) g.doneToday.push(t);
           return;
         }
-        if (t.date && t.date < todayStr) g.overdue.push(t);
-        else if (t.date === todayStr) {
-          if (t.time && timeToMin(t.time) + t.durationMin <= nowMin) g.overdue.push(t);
+        const dl = taskDeadlineState(t, todayStr, nowMin);
+        if (dl && dl.passed) g.overdue.push(t); // deadline passed, whatever the schedule
+        else if (t.date && t.date < todayStr) g.overdue.push(t);
+        else if (t.date === todayStr || (dl && dl.daysLeft === 0)) {
+          if (t.date === todayStr && t.time && timeToMin(t.time) + t.durationMin <= nowMin && !(dl && dl.daysLeft === 0)) g.overdue.push(t);
+          else if (t.date === todayStr && t.time && timeToMin(t.time) + t.durationMin <= nowMin) g.overdue.push(t);
           else g.today.push(t);
         }
-        else if (t.date === tomorrowStr) g.tomorrow.push(t);
+        else if (t.date === tomorrowStr || (dl && dl.daysLeft === 1)) g.tomorrow.push(t);
         else g.later.push(t); // future date or no date yet
       });
-      Object.keys(g).forEach(k => g[k].sort((a, b) => taskSortKey(a) < taskSortKey(b) ? -1 : 1));
+      Object.keys(g).forEach(k => g[k].sort(taskCompare));
       return g;
     }
     function taskStatsToday(tasks, todayStr, nowMin) {
@@ -1176,8 +1278,10 @@
       const plannedMin = datedToday.reduce((sum, t) => sum + t.durationMin, 0);
       const remaining = g.overdue.length + g.today.length;
       const next = g.overdue[0] || g.today.find(t => t.time) || g.today[0] || null;
+      const nearestDeadline = (tasks || []).map(normalizeTask).filter(Boolean)
+        .filter(t => !t.done && t.deadlineDate).sort(taskCompare)[0] || null;
       return {
-        remaining, plannedMin, next,
+        remaining, plannedMin, next, nearestDeadline,
         doneCount: g.doneToday.length,
         totalCount: datedToday.length,
         overdueCount: g.overdue.length
@@ -1589,9 +1693,8 @@
         ? Math.max(0, calcDurationMin(day.work.startTime, day.work.endTime) - (Number(day.work.breakMin) || 0))
         : 0;
 
-      const sleepMin = (day.sleep?.bedtime && day.sleep?.wakeTime)
-        ? calcDurationMin(day.sleep.bedtime, day.sleep.wakeTime)
-        : 0;
+      const sleepSessions = computeSleepSessions(day);
+      const sleepMin = sleepSessions.reduce((sum, x) => sum + x.minutes, 0);
 
       const remainingFreeMin = Math.max(0, 1440 - workScheduledMin - (sleepMin || 480));
       const clampedTrackedMin = Math.min(1440, trackedMin);
@@ -1622,7 +1725,7 @@
 
       return {
         productiveMin, workMin, studyMin, entertainmentMin, wastedMin, trackedMin: clampedTrackedMin,
-        untrackedMin, workScheduledMin, sleepMin, remainingFreeMin,
+        untrackedMin, workScheduledMin, sleepMin, sleepSessions, remainingFreeMin,
         prayersDone, prayersOnTime, prayersDelayed, prayersMissed,
         habitsDone, habitsTotal, quranJuzCount, quranRubsToday, progressPct, fastingDone
       };
@@ -3982,7 +4085,9 @@
     function renderSleepView(el) {
       const day = getDayRecord(state.selectedDate);
       const sl = day.sleep || { bedtime: '', wakeTime: '', quality: 4, notes: '' };
-      const durMin = (sl.bedtime && sl.wakeTime) ? calcDurationMin(sl.bedtime, sl.wakeTime) : 0;
+      const sleepSessions = computeSleepSessions(day);
+      const durMin = sleepSessions.reduce((sum, x) => sum + x.minutes, 0);
+      const isAr = state.settings.lang === 'ar';
 
       const labels = [], data = [];
       const [y, m, d] = state.selectedDate.split('-').map(Number);
@@ -3990,8 +4095,7 @@
         const dt = new Date(y, m - 1, d - i);
         const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
         labels.push(ds.slice(5));
-        const r = state.days[ds]?.sleep;
-        data.push(r?.bedtime && r?.wakeTime ? +(calcDurationMin(r.bedtime, r.wakeTime) / 60).toFixed(1) : 0);
+        data.push(+(computeSleepMinutes(state.days[ds]) / 60).toFixed(1));
       }
 
       el.innerHTML = `
@@ -4017,10 +4121,22 @@
               <input type="text" id="sl-notes" value="${escapeHtml(sl.notes || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-sm font-bold text-violet-500">${state.settings.lang === 'ar' ? 'المدة:' : 'Duration:'} ${durMin ? minToHoursStr(durMin) : '--'}</span>
+              <span class="text-sm font-bold text-violet-500">${isAr ? 'إجمالي النوم:' : 'Total sleep:'} ${durMin ? minToHoursStr(durMin) : '--'}${sleepSessions.length > 1 ? ` (${sleepSessions.length} ${isAr ? 'فترات' : 'sessions'})` : ''}</span>
               <button type="submit" class="px-6 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
             </div>
           </form>
+
+          ${sleepSessions.length ? `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
+            <h3 class="font-bold text-sm mb-3">${isAr ? 'فترات النوم' : 'Sleep sessions'} - ${minToHoursStr(durMin)}</h3>
+            <div class="space-y-2">
+              ${sleepSessions.map(x => `
+                <div class="flex items-center justify-between text-sm">
+                  <span dir="ltr" class="font-semibold">${x.startTime} - ${x.endTime}</span>
+                  <span class="text-violet-500 font-bold">${minToHoursStr(x.minutes)}</span>
+                </div>`).join('')}
+            </div>
+          </div>` : ''}
 
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
             <h3 class="font-bold text-sm mb-3">${state.settings.lang === 'ar' ? 'ساعات النوم (آخر 7 أيام)' : 'Last 7 Days Sleep (Hours)'}</h3>
@@ -4798,6 +4914,7 @@
           <button type="button" onclick="openTaskModal('${t.id}')" class="flex-1 min-w-0 text-start">
             <span class="block font-bold text-sm truncate ${t.done ? 'line-through text-slate-400' : ''}">${escapeHtml(t.title)}</span>
             <span class="block text-[11px] mt-0.5 ${overdue ? 'text-rose-500 font-semibold' : 'text-slate-500'}">${escapeHtml(meta)}</span>
+            ${t.deadlineDate && !t.done ? `<span class="block text-[11px] mt-0.5 font-bold ${(taskDeadlineState(t,today,nowMin)||{}).passed ? 'text-rose-500' : 'text-amber-600 dark:text-amber-400'}">⏳ ${escapeHtml(taskDeadlineLabel(t,today,nowMin,isAr))}</span>` : ''}
             ${t.notes ? `<span class="block text-[11px] text-slate-400 truncate">${escapeHtml(t.notes)}</span>` : ''}
           </button>
           ${taskFitsFreeTime(t) ? `<span class="text-[11px] font-bold text-violet-600 dark:text-violet-300 shrink-0 hidden sm:block">${isAr ? 'يناسب وقتك الفاضي' : 'Fits your free time'}</span>` : ''}
@@ -4823,6 +4940,7 @@
           <div class="h-2 rounded-full bg-white/15 overflow-hidden mt-3">
             <div class="h-full bg-amber-400 rounded-full transition-all" style="width:${pct}%"></div>
           </div>
+          ${st.nearestDeadline ? `<p class="text-[11px] font-bold text-amber-300 mt-1.5">⏳ ${isAr ? 'أقرب آخر معاد' : 'Nearest deadline'}: ${escapeHtml(st.nearestDeadline.title)} - ${escapeHtml(taskDeadlineLabel(st.nearestDeadline,today,timeToMin(getCurrentHHMM()),isAr))}</p>` : ''}
           <p class="text-[11px] text-violet-200 mt-1.5">${isAr ? `خلصت ${st.doneCount} من ${st.totalCount} النهاردة` : `Done ${st.doneCount} of ${st.totalCount} today`}</p>
         </div>`;
     }
@@ -5007,7 +5125,7 @@
       const today = getTodayStr();
       taskDraft = existing ? { ...existing } : {
         id: '', title: '', notes: '', date: today, time: '',
-        durationMin: 60, reminderMinBefore: 15, done: false
+        durationMin: 60, reminderMinBefore: 15, deadlineDate: '', deadlineTime: '', deadlineReminder: null, done: false
       };
       const when = !taskDraft.date ? 'later'
         : taskDraft.date === today ? 'today'
@@ -5057,6 +5175,27 @@
               ${chip('reminder', 'none', isAr ? 'من غير' : 'No reminder', taskDraft.reminderMinBefore === null)}
             </div>
           </div>
+          <div>
+            <p class="text-xs font-extrabold mb-2">${isAr ? 'آخر معاد تخلص قبله (اختياري)' : 'Finish before (optional deadline)'}</p>
+            <div class="flex flex-wrap gap-2">
+              ${chip('deadline','none', isAr ? 'من غير معاد' : 'No deadline', !taskDraft.deadlineDate)}
+              ${chip('deadline','today', isAr ? 'النهاردة' : 'Today', taskDraft.deadlineDate===today)}
+              ${chip('deadline','tomorrow', isAr ? 'بكرة' : 'Tomorrow', taskDraft.deadlineDate===addDaysStr(today,1))}
+              ${chip('deadline','date', isAr ? 'يوم معين' : 'Pick a day', !!taskDraft.deadlineDate && taskDraft.deadlineDate!==today && taskDraft.deadlineDate!==addDaysStr(today,1))}
+            </div>
+            <div class="flex gap-2 mt-3 ${taskDraft.deadlineDate ? '' : 'hidden'}" id="task-deadline-fields">
+              <input type="date" id="task-deadline-date" value="${taskDraft.deadlineDate || ''}"
+                class="flex-1 px-3 py-2.5 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-sm" />
+              <input type="time" id="task-deadline-time" value="${taskDraft.deadlineTime || ''}"
+                class="flex-1 px-3 py-2.5 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-sm" />
+            </div>
+            <div class="flex flex-wrap gap-2 mt-3 ${taskDraft.deadlineDate ? '' : 'hidden'}" id="task-deadline-reminders">
+              ${chip('deadlineReminder','day-before', isAr ? 'فكرني قبلها بيوم' : 'Remind day before', taskDraft.deadlineReminder==='day-before')}
+              ${chip('deadlineReminder','morning', isAr ? 'صباح آخر يوم' : 'Morning of last day', taskDraft.deadlineReminder==='morning')}
+              ${chip('deadlineReminder','hour-before', isAr ? 'قبلها بساعة' : '1h before', taskDraft.deadlineReminder==='hour-before')}
+              ${chip('deadlineReminder','none', isAr ? 'من غير تنبيه' : 'No reminder', !taskDraft.deadlineReminder)}
+            </div>
+          </div>
           ${gapHint}
           <textarea id="task-notes" rows="2" maxlength="1000" placeholder="${isAr ? 'ملاحظة (اختياري)' : 'Note (optional)'}"
             class="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">${escapeHtml(taskDraft.notes || '')}</textarea>
@@ -5085,7 +5224,17 @@
           dateEl.classList.toggle('hidden', value !== 'date');
           if (taskDraft.date) dateEl.value = taskDraft.date;
         }
-      } else if (group === 'duration') taskDraft.durationMin = Number(value);
+      } else if (group === 'deadline') {
+        if (value === 'none') { taskDraft.deadlineDate=''; taskDraft.deadlineTime=''; taskDraft.deadlineReminder=null; }
+        else if (value === 'today') taskDraft.deadlineDate = today;
+        else if (value === 'tomorrow') taskDraft.deadlineDate = addDaysStr(today,1);
+        else if (value === 'date' && !taskDraft.deadlineDate) taskDraft.deadlineDate = addDaysStr(today,2);
+        const f=document.getElementById('task-deadline-fields'), r=document.getElementById('task-deadline-reminders');
+        if (f) f.classList.toggle('hidden', !taskDraft.deadlineDate);
+        if (r) r.classList.toggle('hidden', !taskDraft.deadlineDate);
+        const dd=document.getElementById('task-deadline-date'); if (dd && taskDraft.deadlineDate) dd.value=taskDraft.deadlineDate;
+      } else if (group === 'deadlineReminder') taskDraft.deadlineReminder = value==='none' ? null : value;
+      else if (group === 'duration') taskDraft.durationMin = Number(value);
       else if (group === 'reminder') taskDraft.reminderMinBefore = value === 'none' ? null : Number(value);
       document.querySelectorAll('[data-task-chip]').forEach(el => {
         const [g, v] = el.getAttribute('data-task-chip').split(':');
@@ -5109,6 +5258,9 @@
       taskDraft.title = title;
       taskDraft.time = document.getElementById('task-time')?.value || '';
       taskDraft.notes = document.getElementById('task-notes')?.value.trim() || '';
+      const dlDate = document.getElementById('task-deadline-date')?.value || '';
+      if (taskDraft.deadlineDate && dlDate) taskDraft.deadlineDate = dlDate;
+      taskDraft.deadlineTime = taskDraft.deadlineDate ? (document.getElementById('task-deadline-time')?.value || '') : '';
       if (!taskDraft.time) taskDraft.reminderMinBefore = taskDraft.reminderMinBefore; // kept for when a time is set
       const nowIso = new Date().toISOString();
       if (taskDraft.id) {
@@ -7875,7 +8027,7 @@ function jsonOut(obj) {
         habitsCompleted += hDone;
         hourlyLogs += (day.hourlyLogs || []).length;
         if (day.work?.isWorkingDay === true) workDays++;
-        if (day.sleep?.bedtime && day.sleep?.wakeTime) sleepNights++;
+        if (computeSleepMinutes(day) > 0) sleepNights++;
         dailyFlags[ds] = {
           prayersDone: pDone, habitsDone: hDone,
           prayers: Object.fromEntries(prayerIds.map(id => [id,
@@ -9103,6 +9255,19 @@ function jsonOut(obj) {
           );
           showToast(isAr ? `⏰ تاسك: ${task.title}` : `⏰ Task: ${task.title}`, 'info');
           if (['dashboard', 'tasks'].includes(state.currentView)) renderCurrentView();
+        });
+
+        (state.tasks || []).forEach(task => {
+          const at = taskDeadlineReminderAt(task);
+          if (!at) return;
+          const diffMin = (now.getTime() - at.getTime()) / 60000;
+          if (diffMin < 0 || diffMin > REMINDER_CATCHUP_MIN) return;
+          const key = `task_deadline_${task.id}_${task.deadlineDate}_${task.deadlineTime}_${task.deadlineReminder}`;
+          if (!shouldFireOnce(key)) return;
+          const label = taskDeadlineLabel(task, todayStr, nowMin, isAr);
+          sendAppNotification(isAr ? `⏳ آخر معاد: ${task.title}` : `⏳ Deadline: ${task.title}`,
+            label, 'daily-tracker-task-deadline-' + task.id, 'tasks');
+          showToast(isAr ? `⏳ ${task.title} - ${label}` : `⏳ ${task.title} - ${label}`, 'info');
         });
 
         if (s.dailyReviewReminder !== false && reminderDue(nowMin, timeToMin(s.dailyReviewTime || '22:00')) >= 0 && !inQuiet) {
