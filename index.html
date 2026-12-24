@@ -235,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.10';
-    const SW_CACHE_NAME = 'daily-tracker-v17';
+    const APP_VERSION = '2026.12.24-v6.11';
+    const SW_CACHE_NAME = 'daily-tracker-v18';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -4277,17 +4277,24 @@
       return new Date(y, m - 1, 1).toLocaleDateString(state.settings.lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', year: 'numeric' });
     }
 
-    function computeMonthlyStreakFor(ym, checkFn) {
+    function computeMonthlyStreakFor(ym, checkFn, opts = {}) {
       const [y, m] = ym.split('-').map(Number);
       const daysInMonth = new Date(y, m, 0).getDate();
       const todayStr = getTodayStr();
-      const isCurrentMonth = ym === todayStr.slice(0, 7);
-      const limitDay = isCurrentMonth ? Math.min(daysInMonth, Number(todayStr.slice(8, 10))) : daysInMonth;
+      const currentYm = todayStr.slice(0, 7);
+      const isCurrentMonth = ym === currentYm;
+      const limitDay = isCurrentMonth
+        ? Math.min(daysInMonth, Number(todayStr.slice(8, 10)))
+        : (ym < currentYm ? daysInMonth : 0);
+      const eligibleFn = opts.eligibleFn || (() => true);
+      const dsOf = d => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
-      let completed = 0, longest = 0, run = 0, current = 0;
-      const weeks = [];
-      for (let d = 1; d <= daysInMonth; d++) {
-        const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      let completed = 0, eligible = 0, run = 0;
+      const runs = [], weeks = [];
+      for (let d = 1; d <= limitDay; d++) {
+        const ds = dsOf(d);
+        if (!eligibleFn(ds)) continue;
+        eligible++;
         const st = checkFn(ds);
         const wIdx = Math.floor((d - 1) / 7);
         if (!weeks[wIdx]) weeks[wIdx] = { weekNum: wIdx + 1, startDay: d, endDay: d, completed: 0, total: 0 };
@@ -4295,18 +4302,38 @@
         weeks[wIdx].total++;
         if (st === 'complete') {
           completed++; weeks[wIdx].completed++; run++;
-          if (run > longest) longest = run;
-        } else run = 0;
+        } else {
+          if (run) runs.push(run);
+          run = 0;
+        }
       }
+      if (run) runs.push(run);
+      const longest = runs.length ? Math.max(...runs) : 0;
+
+      // Current streak: an incomplete today never kills the streak —
+      // it is skipped once and reported as todayPending ("لسه النهاردة").
+      let current = 0, todayPending = false, todayComplete = false;
       for (let d = limitDay; d >= 1; d--) {
-        const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const ds = dsOf(d);
+        if (!eligibleFn(ds)) continue;
         const st = checkFn(ds);
+        if (isCurrentMonth && ds === todayStr && st !== 'complete') {
+          todayPending = true;
+          continue;
+        }
+        if (isCurrentMonth && ds === todayStr) todayComplete = true;
         if (st === 'complete') current++;
-        else if (isCurrentMonth && d === limitDay && st === 'none') continue;
         else break;
       }
-      const rate = limitDay > 0 ? Math.round((completed / limitDay) * 100) : 0;
-      return { current, longest, completed, daysInMonth, rate, weeks };
+      // Longest run before the current one (the trailing run is excluded
+      // when there is a current streak; with no current streak it is the
+      // longest run of the month).
+      const priorRuns = current > 0 ? runs.slice(0, -1) : runs;
+      const longestBefore = priorRuns.length ? Math.max(...priorRuns) : 0;
+      const missed = Math.max(0, eligible - completed);
+      const rate = eligible > 0 ? Math.round((completed / eligible) * 100) : 0;
+      return { current, longest, longestBefore, completed, eligible, missed,
+        daysInMonth, limitDay, isCurrentMonth, todayPending, todayComplete, rate, weeks };
     }
 
     function renderMiniMonthGrid(dateStr, statusFn) {
@@ -4330,35 +4357,138 @@
       `;
     }
 
-    function renderStreaksView(el) {
-      const ym = state.streakMonth || getTodayStr().slice(0, 7);
-      const prevYm = shiftMonthStr(ym, -1);
+    // Streaks v3 design: collapsible group panels, calm rows, flame +
+    // number stacked inside a prominent circle. Panel open state is a
+    // per-device preference (never synced), like theme/language.
+    const STREAK_PANELS_KEY = 'dt_streak_panels_v1';
+    function streakPanelState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STREAK_PANELS_KEY) || 'null');
+        if (saved && typeof saved === 'object') return saved;
+      } catch (e) {}
+      return { core: true, adhkar: false, night: false };
+    }
+    window.saveStreakPanel = function (key, open) {
+      try {
+        const st = streakPanelState();
+        st[key] = !!open;
+        localStorage.setItem(STREAK_PANELS_KEY, JSON.stringify(st));
+      } catch (e) {}
+    };
+    window.selectStreakTracker = function (id) {
+      state.streakSelectedTracker = id;
+      renderCurrentView();
+    };
+    function streakFlameSvg(active) {
+      const fill = active ? '#F59E0B' : '#B8B2CC';
+      const inner = active ? '#FDE68A' : '#E7E3F2';
+      return `<svg viewBox="0 0 24 24" class="w-7 h-7" aria-hidden="true"><path fill="${fill}" d="M12 1.8c.7 3.2 4.9 5.6 4.9 10a4.9 4.9 0 1 1-9.8 0c0-1.7.8-3 1.7-4.2.3 1 .9 1.8 1.8 2.3C10.3 6.9 11 4.2 12 1.8z"/><ellipse cx="12" cy="15.6" rx="2.1" ry="3" fill="${inner}"/></svg>`;
+    }
 
-      // Lightened (archived) months: streaks read the summary index
-      // daily flags instead of full day records.
+    function renderStreaksView(el) {
+      const isAr = state.settings.lang === 'ar';
+      const ym = state.streakMonth || getTodayStr().slice(0, 7);
+      state.streakMonth = ym;
+      const prevYm = shiftMonthStr(ym, -1);
+      const isCurrentMonth = ym === getTodayStr().slice(0, 7);
+
       const flagsOf = ds => state.monthSummaries?.[ds.slice(0, 7)]?.summary?.dailyFlags?.[ds];
+      const habitGroup = h => /adhkar|أذكار/i.test(`${h.id} ${h.ar || ''} ${h.en || ''}`) ? 'adhkar' : 'night';
       const trackers = [
-        { id: 'prayers', name: t('navPrayers'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f ? 'none' : f.prayersDone === 5 ? 'complete' : f.prayersDone > 0 ? 'partial' : 'missed'; } const dm = computeDayMetrics(ds); return (dm.prayersDone === 0 && dm.prayersMissed === 0) ? 'none' : dm.prayersDone === 5 ? 'complete' : dm.prayersDone > 0 ? 'partial' : 'missed'; } },
-        { id: 'fasting', name: t('navFasting'), fn: ds => { const info = getFastingInfo(ds); if (state.days[ds]?.fasting?.completed || flagsOf(ds)?.fasting) return 'complete'; if (!info.isFastingDay) return 'none'; return ds < getTodayStr() ? 'missed' : 'partial'; } },
-        { id: 'quran', name: t('navQuran'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f || !f.quranJuz ? 'none' : f.quranJuz >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } const dm = computeDayMetrics(ds); return dm.quranJuzCount === 0 ? 'none' : dm.quranJuzCount >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } },
+        { id: 'prayers', group: 'core', name: t('navPrayers'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f ? 'none' : f.prayersDone === 5 ? 'complete' : f.prayersDone > 0 ? 'partial' : 'missed'; } const dm = computeDayMetrics(ds); return (dm.prayersDone === 0 && dm.prayersMissed === 0) ? 'none' : dm.prayersDone === 5 ? 'complete' : dm.prayersDone > 0 ? 'partial' : 'missed'; } },
+        { id: 'fasting', group: 'core', name: t('navFasting'),
+          eligibleFn: ds => getFastingInfo(ds).isFastingDay || !!state.days[ds]?.fasting?.completed || !!flagsOf(ds)?.fasting,
+          fn: ds => { const info = getFastingInfo(ds); if (state.days[ds]?.fasting?.completed || flagsOf(ds)?.fasting) return 'complete'; if (!info.isFastingDay) return 'none'; return ds < getTodayStr() ? 'missed' : 'partial'; } },
+        { id: 'quran', group: 'core', name: t('navQuran'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f || !f.quranJuz ? 'none' : f.quranJuz >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } const dm = computeDayMetrics(ds); return dm.quranJuzCount === 0 ? 'none' : dm.quranJuzCount >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } },
         ...state.habits.map(h => ({
           id: h.id,
-          name: state.settings.lang === 'ar' ? (h.ar || h.en) : h.en,
+          group: habitGroup(h),
+          name: isAr ? (h.ar || h.en) : h.en,
           fn: ds => state.days[ds]?.habits?.[h.id]
             ? (state.days[ds].habits[h.id].completed ? 'complete' : 'missed')
             : (flagsOf(ds) ? (flagsOf(ds).habits?.[h.id] ? 'complete' : 'missed') : 'none')
         }))
       ];
+      trackers.forEach(tr => {
+        tr.stats = computeMonthlyStreakFor(ym, tr.fn, { eligibleFn: tr.eligibleFn });
+        tr.prev = computeMonthlyStreakFor(prevYm, tr.fn, { eligibleFn: tr.eligibleFn });
+      });
       const selected = trackers.find(tr => tr.id === state.streakSelectedTracker) || trackers[0];
-      const selStats = computeMonthlyStreakFor(ym, selected.fn);
-      const prevStats = computeMonthlyStreakFor(prevYm, selected.fn);
+      const selStats = selected.stats, prevStats = selected.prev;
+      const daysWord = n => isAr ? (n === 1 ? 'يوم' : n === 2 ? 'يومين' : 'أيام') : (n === 1 ? 'day' : 'days');
+      const elapsedDays = selStats.limitDay;
+
+      const heroTracker = trackers.reduce((best, tr) =>
+        (isCurrentMonth ? tr.stats.current : tr.stats.longest) >
+        (isCurrentMonth ? (best?.stats.current || 0) : (best?.stats.longest || 0)) ? tr : best, null);
+      const heroValue = heroTracker ? (isCurrentMonth ? heroTracker.stats.current : heroTracker.stats.longest) : 0;
+      const heroText = heroValue > 0
+        ? (isAr
+          ? `${isCurrentMonth ? 'أطول سلسلة شغالة دلوقتي' : 'أطول سلسلة في الشهر ده'}: ${heroValue} ${daysWord(heroValue)}، ${heroTracker.name}`
+          : `${isCurrentMonth ? 'Longest running streak' : 'Longest streak this month'}: ${heroValue} ${daysWord(heroValue)}, ${heroTracker.name}`)
+        : (isAr ? 'ابدأ سلسلة النهاردة' : 'Start a streak today');
+      const heroSide = isCurrentMonth
+        ? (isAr ? `عدّى ${elapsedDays} يوم من الشهر` : `${elapsedDays} days into the month`)
+        : (elapsedDays ? (isAr ? `الشهر كله ${elapsedDays} يوم` : `${elapsedDays} days in the month`)
+                       : (isAr ? 'الشهر لسه مجاش' : 'Month has not started yet'));
+
+      const groups = [
+        { key: 'core', name: isAr ? 'العبادات الأساسية' : 'Core worship' },
+        { key: 'adhkar', name: isAr ? 'الأذكار' : 'Adhkar' },
+        { key: 'night', name: isAr ? 'الليل والنوافل' : 'Night & voluntary' }
+      ].map(g => ({ ...g, items: trackers.filter(tr => tr.group === g.key) }))
+       .filter(g => g.items.length);
+      const panelState = streakPanelState();
+
+      const rowHtml = tr => {
+        const s = tr.stats, p = tr.prev;
+        const active = s.current > 0;
+        const unit = tr.id === 'fasting'
+          ? (isAr ? (isCurrentMonth ? 'يوم صيام عدّى' : 'يوم صيام') : (isCurrentMonth ? 'fasting days so far' : 'fasting days'))
+          : (isAr ? (isCurrentMonth ? 'يوم عدّى' : 'يوم') : (isCurrentMonth ? 'days so far' : 'days'));
+        const monthLine = isAr
+          ? `الشهر ده: ${s.completed} من ${s.eligible} ${unit} - ${s.rate} بالمئة`
+          : `This month: ${s.completed} of ${s.eligible} ${unit} - ${s.rate}%`;
+        const missedLine = isAr
+          ? `فاتك ${s.missed} ${tr.id === 'fasting' ? 'يوم صيام' : 'يوم'} الشهر ده - أطول سلسلة قبل دي: ${s.longestBefore} ${daysWord(s.longestBefore)}`
+          : `Missed ${s.missed} ${tr.id === 'fasting' ? 'fasting ' : ''}${daysWord(s.missed)} this month - longest streak before this: ${s.longestBefore} ${daysWord(s.longestBefore)}`;
+        const foot = s.todayPending
+          ? (tr.id === 'quran'
+            ? (isAr ? 'لسه ورد النهاردة' : "Today's reading is still pending")
+            : (isAr ? (active ? 'لسه النهاردة، كمّلها وترجع السلسلة' : 'لسه النهاردة، كمّلها وتبدأ السلسلة')
+                    : (active ? 'Still today — complete it to keep the streak' : 'Still today — complete it to start a streak')))
+          : (isAr
+            ? `الأفضل الشهر ده: ${s.longest} ${daysWord(s.longest)} - الشهر اللي فات: ${p.completed}`
+            : `Best this month: ${s.longest} ${daysWord(s.longest)} - last month: ${p.completed}`);
+        return `
+          <button type="button" data-tid="${escapeHtml(tr.id)}" onclick="selectStreakTracker(this.dataset.tid)"
+            class="w-full text-start flex items-center gap-4 px-4 sm:px-5 py-4 rounded-2xl ${tr.id === selected.id ? 'ring-2 ring-violet-500/40 bg-violet-50/60 dark:bg-violet-500/10' : ''}">
+            <span class="flex flex-col items-center shrink-0">
+              <span class="w-[84px] h-[84px] rounded-full border-4 bg-violet-50 dark:bg-slate-800 flex flex-col items-center justify-center leading-none"
+                style="border-color:${active ? '#F59E0B' : '#C9C2DE'}">
+                ${streakFlameSvg(active)}
+                <span class="text-2xl font-extrabold mt-0.5 ${active ? '' : 'text-slate-400'}">${s.current}</span>
+              </span>
+              <span class="text-[11px] text-slate-500 mt-1.5">${isAr ? (s.current === 1 ? 'يوم متتالي' : 'أيام متتالية') : 'day streak'}</span>
+            </span>
+            <span class="flex-1 min-w-0">
+              <span class="block font-bold text-base">${escapeHtml(tr.name)}</span>
+              <span class="block text-xs text-slate-500 mt-1">${monthLine}</span>
+              <span class="block h-1.5 rounded-full bg-violet-100 dark:bg-slate-800 overflow-hidden mt-2 max-w-md">
+                <span class="block h-full bg-violet-400" style="width:${s.rate}%"></span>
+              </span>
+              <span class="block text-[11px] text-slate-400 mt-2">${missedLine}</span>
+              <span class="block text-[11px] mt-0.5 ${s.todayPending ? 'text-violet-600 dark:text-violet-300 font-semibold' : 'text-slate-400'}">${foot}</span>
+            </span>
+          </button>`;
+      };
 
       el.innerHTML = `
-        <div class="space-y-5">
+        <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-xl font-bold">${t('navStreaks')}</h2>
-              <p class="text-xs text-slate-500">${state.settings.lang === 'ar' ? 'سجل شهري وأسبوعي متجدد مع حفظ الأشهر السابقة' : 'Monthly & weekly streaks — fresh each month while preserving past months'}</p>
+              <p class="text-xs text-slate-500">${isAr ? 'افتح أي مجموعة، وسلسلتك الحالية باينة في الدايرة' : 'Open any group — your current streak is in the circle'}</p>
             </div>
             <div class="flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
               <button onclick="state.streakMonth=shiftMonthStr(state.streakMonth,-1); renderCurrentView();" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="chevron-left" class="w-4 h-4 rtl:rotate-180"></i></button>
@@ -4367,26 +4497,36 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            ${trackers.map(tr => {
-              const s = computeMonthlyStreakFor(ym, tr.fn);
-              const p = computeMonthlyStreakFor(prevYm, tr.fn);
-              return `
-                <button onclick="state.streakSelectedTracker='${tr.id}'; renderCurrentView();" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border ${tr.id === selected.id ? 'border-violet-500 ring-2 ring-violet-500/20' : 'border-slate-200 dark:border-slate-800'}">
-                  <div class="flex justify-between items-center">
-                    <span class="font-bold text-sm">${tr.name}</span>
-                    <span class="text-xs font-extrabold text-amber-500">🔥 ${s.current}d</span>
-                  </div>
-                  <p class="text-xs text-slate-500 mt-2">Best: <strong>${s.longest}d</strong> • Done: <strong>${s.completed}/${s.daysInMonth} (${s.rate}%)</strong></p>
-                  <p class="text-[10px] text-slate-400 mt-1">${t('prevMonth')}: ${p.completed}d (${p.rate}%)</p>
-                </button>
-              `;
-            }).join('')}
+          <div class="rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-2 bg-[#231942] dark:bg-[#363F72] text-white">
+            <span class="flex items-center gap-2 font-bold text-sm">${streakFlameSvg(true)} ${escapeHtml(heroText)}</span>
+            <span class="text-xs text-violet-200">${heroSide}</span>
           </div>
+
+          ${groups.map(g => {
+            const best = g.items.reduce((b, tr) => tr.stats.current > (b?.stats.current || 0) ? tr : b, null);
+            const summary = best && best.stats.current > 0
+              ? (isAr ? `أطول سلسلة: ${best.stats.current} ${daysWord(best.stats.current)}، ${best.name}`
+                      : `Longest streak: ${best.stats.current} ${daysWord(best.stats.current)}, ${best.name}`)
+              : (isAr ? 'لسه مفيش سلسلة شغالة' : 'No running streak yet');
+            return `
+            <details class="group bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+              ${panelState[g.key] ? 'open' : ''} ontoggle="saveStreakPanel('${g.key}', this.open)">
+              <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center gap-3 px-5 py-4">
+                <span class="font-bold">${g.name}</span>
+                <span class="text-xs text-slate-500">${g.items.length} ${isAr ? 'عبادات' : 'items'}</span>
+                <span class="flex-1 text-xs text-slate-500 truncate">${escapeHtml(summary)}</span>
+                <i data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform group-open:rotate-180"></i>
+              </summary>
+              <div class="border-t border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 px-1.5 py-1.5">
+                ${g.items.map(rowHtml).join('')}
+              </div>
+            </details>`;
+          }).join('')}
+          <p class="text-[11px] text-slate-400">${isAr ? 'دوس على أي مجموعة عشان تفتحها أو تقفلها، ودوس على العبادة لتفاصيل الشهر' : 'Tap a group to open or close it, and tap an item for month details'}</p>
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <h3 class="font-bold text-sm">${t('weeklyBreakdown')} — ${selected.name}</h3>
+              <h3 class="font-bold text-sm">${t('weeklyBreakdown')} — ${escapeHtml(selected.name)}</h3>
               ${selStats.weeks.map(w => {
                 const pct = w.total ? Math.round((w.completed / w.total) * 100) : 0;
                 return `
@@ -4399,10 +4539,10 @@
                   </div>
                 `;
               }).join('')}
-              <p class="text-xs text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">${t('prevMonth')}: <strong>${prevStats.completed}/${prevStats.daysInMonth} (${prevStats.rate}%)</strong></p>
+              <p class="text-xs text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">${t('prevMonth')}: <strong>${prevStats.completed}/${prevStats.eligible} (${prevStats.rate}%)</strong></p>
             </div>
             <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <h3 class="font-bold text-sm mb-3">${selected.name} — ${formatMonthLabel(ym)}</h3>
+              <h3 class="font-bold text-sm mb-3">${escapeHtml(selected.name)} — ${formatMonthLabel(ym)}</h3>
               ${renderMiniMonthGrid(`${ym}-01`, selected.fn)}
             </div>
           </div>
