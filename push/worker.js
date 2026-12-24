@@ -184,6 +184,29 @@ function dueReminders(prefs, dateStr, nowMin, today, tomorrow) {
     }
   }
 
+  // Task reminders: prefs.taskReminders = [{id,title,date,time,
+  // durationMin,reminderMinBefore}] for the next ~14 days, refreshed by
+  // the app whenever tasks change. Reminder moment may fall on the
+  // previous calendar day (e.g. 00:10 task, 60 min before).
+  for (const task of (prefs.taskReminders || [])) {
+    const startMin = timeToMin(task.time);
+    if (startMin === null || !task.date) continue;
+    const total = startMin - Number(task.reminderMinBefore || 0);
+    const remindDate = addDaysStr(task.date, Math.floor(total / 1440));
+    const remindMin = ((total % 1440) + 1440) % 1440;
+    if (remindDate !== dateStr || !due(remindMin)) continue;
+    out.push({
+      key: `task_${task.id}_${task.date}_${task.time}_${task.reminderMinBefore}`,
+      title: isAr ? `⏰ تاسك: ${task.title}` : `⏰ Task: ${task.title}`,
+      body: isAr
+        ? `الساعة ${task.time} - ${task.durationMin || 30} دقيقة. دوس عشان تفتح التاسكس.`
+        : `At ${task.time} - ${task.durationMin || 30} min. Tap to open tasks.`,
+      tag: 'daily-tracker-task-' + task.id,
+      action: 'tasks',
+      url: './?action=tasks'
+    });
+  }
+
   // Evening-before advance reminder (only when tomorrow is a fasting day).
   if (tomorrow && prefs.fastingReminders !== false &&
       due(timeToMin(prefs.fastingReminderTime || '20:00'))) {
@@ -237,7 +260,18 @@ function sanitizePrefs(raw) {
     fastingReminderTime: /^\d{2}:\d{2}$/.test(p.fastingReminderTime || '') ? p.fastingReminderTime : '20:00',
     fastingSuhoorReminder: !!p.fastingSuhoorReminder,
     fastingIftarReminder: p.fastingIftarReminder !== false,
-    fastingIftarReminderMinBefore: Math.min(120, Math.max(0, num(p.fastingIftarReminderMinBefore, 15)))
+    fastingIftarReminderMinBefore: Math.min(120, Math.max(0, num(p.fastingIftarReminderMinBefore, 15))),
+    taskReminders: (Array.isArray(p.taskReminders) ? p.taskReminders : [])
+      .filter(t => t && typeof t === 'object' && t.id &&
+        /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && /^\d{2}:\d{2}$/.test(t.time || ''))
+      .slice(0, 50)
+      .map(t => ({
+        id: String(t.id).slice(0, 80),
+        title: String(t.title || '').slice(0, 120),
+        date: t.date, time: t.time,
+        durationMin: Math.min(1440, Math.max(1, num(t.durationMin, 30))),
+        reminderMinBefore: Math.min(1440, Math.max(0, num(t.reminderMinBefore, 15)))
+      }))
   };
 }
 

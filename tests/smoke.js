@@ -463,6 +463,127 @@ check('prune keeps newest, spares foreign files',
   !toTrash.some(f => f.name === 'keep-me.txt') &&
   toTrash.every(f => f.createdMs < new Date(2026, 0, 29).getTime() || f.name.includes('weekly') || f.name.includes('pre-overwrite')));
 // Checksum verification (client): match passes, tamper fails, legacy passes.
+
+console.log('Tasks (v6.12) + streak badge done-today');
+check('version v6.12 + SW cache v19', html.includes("APP_VERSION = '2026.12.24-v6.12'") && sw.includes('daily-tracker-v19'));
+check('tasks nav + view + dashboard card present',
+  html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
+  html.includes('dashboardTasksHtml') && html.includes('تاسكس النهاردة'));
+check('tasks sync paths present (supabase doc + drive payload + tombstones)',
+  html.includes("kind=eq.tasks") && html.includes("kind: 'tasks'") &&
+  html.includes('deletedTaskIds: state.deletedTaskIds') && html.includes('mergeTasks'));
+check('schema allows tasks kind + widening SQL',
+  fs.readFileSync(path.join(root, 'supabase/schema.sql'), 'utf8').includes("'tasks'") &&
+  fs.readFileSync(path.join(root, 'supabase/schema.sql'), 'utf8').includes('user_documents_kind_check'));
+{
+  const src = extract('// Tasks (v6.12) — pure logic', 'function prayerCacheKey');
+  const badgeSrc = extract('function streakBadgeState', 'function renderStreaksView');
+  const ns = {
+    console,
+    tsMs: (v) => { const n = v ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : 0; },
+    timeToMin: (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return h * 60 + (m || 0); },
+    addDaysStr: (ds, delta) => {
+      const [y, m, d] = ds.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+  };
+  vm.createContext(ns);
+  vm.runInContext(src + '\n' + badgeSrc, ns);
+  const T = (id, extra) => ({ id, title: 'Task ' + id, date: '2026-12-24', time: '', durationMin: 30,
+    reminderMinBefore: null, done: false, createdAt: '2026-12-24T08:00:00Z',
+    updatedAt: '2026-12-24T08:00:00Z', ...extra });
+
+  // Normalize / CRUD shape
+  check('task normalize defaults + clamps',
+    ns.normalizeTask({ id: 'a', title: ' x ', durationMin: 99999 }).durationMin === 1440 &&
+    ns.normalizeTask({ id: 'a', title: 'x' }).reminderMinBefore === null &&
+    ns.normalizeTask({ title: 'no id' }) === null &&
+    ns.normalizeTask({ id: 'a', title: '  ' }) === null);
+
+  // Groups: overdue (past day + slot passed), today, tomorrow, later, done
+  const tasks = [
+    T('past', { date: '2026-12-23', time: '10:00' }),
+    T('late', { time: '14:00', durationMin: 30 }),
+    T('inprogress', { time: '15:30', durationMin: 60 }),
+    T('evening', { time: '18:30', durationMin: 30 }),
+    T('notime', {}),
+    T('tomorrow', { date: '2026-12-25', time: '09:00' }),
+    T('later', { date: '' }),
+    T('future', { date: '2026-12-30' }),
+    T('done', { time: '21:00', durationMin: 45, done: true, doneAt: '2026-12-24T12:00:00Z' }),
+    T('doneold', { date: '2026-12-20', done: true, doneAt: '2026-12-20T12:00:00Z' })
+  ];
+  const g = ns.taskGroups(tasks, '2026-12-24', 16 * 60);
+  check('task groups overdue/today/tomorrow/later/doneToday',
+    g.overdue.map(t => t.id).join(',') === 'past,late' &&
+    g.today.map(t => t.id).join(',') === 'inprogress,evening,notime' &&
+    g.tomorrow.length === 1 && g.later.length === 2 &&
+    g.doneToday.map(t => t.id).join(',') === 'done');
+  const st = ns.taskStatsToday(tasks, '2026-12-24', 16 * 60);
+  check('task stats remaining/planned/next/done',
+    st.remaining === 5 && st.overdueCount === 2 && st.doneCount === 1 &&
+    st.plannedMin === 30 + 60 + 30 + 30 + 45 && st.next.id === 'past');
+  check('task duration labels ar/en',
+    ns.taskDurationLabel(15, true) === 'ربع ساعة' &&
+    ns.taskDurationLabel(90, true) === 'ساعة ونص' &&
+    ns.taskDurationLabel(120, true) === 'ساعتين' &&
+    ns.taskDurationLabel(90, false) === '1h 30m' &&
+    ns.taskPlannedLabel(135, true) === 'مخطط ساعتين وربع');
+
+  // Merge: union, newer wins, tombstone deletes, edit-after-delete survives,
+  // old-version side without tasks never wipes.
+  const local = [T('a', { title: 'local a' }), T('b', { title: 'only local' })];
+  const cloud = [T('a', { title: 'cloud a newer', updatedAt: '2026-12-24T10:00:00Z' }),
+                 T('c', { title: 'only cloud' })];
+  const merged = ns.mergeTasks(local, cloud, {}, {}, false);
+  check('task merge union + newer wins',
+    merged.tasks.length === 3 &&
+    merged.tasks.find(t => t.id === 'a').title === 'cloud a newer');
+  const del = ns.mergeTasks(local, cloud, { b: '2026-12-24T11:00:00Z' }, {}, false);
+  check('task merge tombstone deletes', !del.tasks.some(t => t.id === 'b') && !!del.deletedTaskIds.b);
+  const readded = ns.mergeTasks(
+    [T('b', { updatedAt: '2026-12-24T12:00:00Z' })], [],
+    {}, { b: '2026-12-24T11:00:00Z' }, false);
+  check('task edited after deletion survives', readded.tasks.length === 1);
+  check('task merge old-version empty side keeps local',
+    ns.mergeTasks(local, [], {}, {}, true).tasks.length === 2 &&
+    ns.mergeTasks([], cloud, {}, {}, false).tasks.length === 2);
+
+  // Reminders
+  const rem = T('r', { time: '16:00', reminderMinBefore: 15 });
+  const at = ns.taskReminderAt(rem);
+  check('task reminder moment = start - before',
+    at && at.getHours() === 15 && at.getMinutes() === 45 &&
+    ns.taskReminderAt(T('x', { time: '16:00' })) === null &&
+    ns.taskReminderAt({ ...rem, done: true }) === null);
+  const upcoming = ns.upcomingTaskReminders(
+    [rem, T('far', { date: '2027-02-01', time: '10:00', reminderMinBefore: 15 }),
+     T('done2', { time: '17:00', reminderMinBefore: 15, done: true })],
+    '2026-12-24', 14);
+  check('upcoming task reminders window + open only',
+    upcoming.length === 1 && upcoming[0].id === 'r');
+
+  // Streak badge states + colors (done = yellow ring + lit flame, no halo)
+  check('streak badge states done/pending/zero',
+    ns.streakBadgeState(4, true, true) === 'done' &&
+    ns.streakBadgeState(0, true, true) === 'done' &&
+    ns.streakBadgeState(4, false, true) === 'pending' &&
+    ns.streakBadgeState(0, false, true) === 'zero' &&
+    ns.streakBadgeState(4, true, false) === 'pending');
+  const doneC = ns.streakBadgeColors('done');
+  const pendC = ns.streakBadgeColors('pending');
+  const zeroC = ns.streakBadgeColors('zero');
+  check('streak badge colors yellow ring + lit flame / violet-amber / grey',
+    doneC.ring === '#FACC15' && doneC.flame === '#FF9E00' &&
+    pendC.ring === '#9F86C0' && pendC.flame === '#D97706' &&
+    zeroC.ring === '#C9C2DE' && zeroC.flame === '#B8B2CC');
+  check('streak flame svg lit, no halo/shadow/filter',
+    ns.streakFlameSvg('done').includes('#FF9E00') &&
+    !/shadow|filter|blur|drop-shadow/i.test(ns.streakFlameSvg('done')) &&
+    html.includes('data-badge-state'));
+}
+
 (async () => {
   const data = { days: { '2026-12-21': { prayers: { fajr: { status: 'on_time' } } } }, habits: [] };
   const digest = await crypto.subtle.digest('SHA-256',
@@ -680,7 +801,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.11 + SW cache v18', html.includes("APP_VERSION = '2026.12.24-v6.11'") && sw.includes('daily-tracker-v18'));
+check('version v6.12 + SW cache v19', html.includes("APP_VERSION = '2026.12.24-v6.12'") && sw.includes('daily-tracker-v19'));
 
 console.log('Keep-place refresh navigation');
 check('place key per-device + hash routing present',
@@ -1081,6 +1202,24 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
   check('worker: Cairo DST parts', summer.minutes === 15 * 60 && winter.minutes === 14 * 60 && summer.dateStr === '2026-07-15');
   const sanitized = worker.sanitizePrefs({ lang: 'xx', prayerMethod: 'nope', fastingIftarReminderMinBefore: 999 });
   check('worker: prefs sanitized', sanitized.lang === 'en' && sanitized.prayerMethod === 'egypt' && sanitized.fastingIftarReminderMinBefore === 120);
+  // Task reminders (closed-app push after worker redeploy)
+  const taskPrefs = { ...prefs, prayerReminders: false, fastingReminders: false,
+    fastingSuhoorReminder: false, fastingIftarReminder: false,
+    taskReminders: [{ id: 'task_1', title: 'مراجعة الشغل', date: '2026-12-24', time: '16:00', durationMin: 60, reminderMinBefore: 15 },
+                    { id: 'task_2', title: 'Early', date: '2026-12-25', time: '00:10', durationMin: 30, reminderMinBefore: 60 }] };
+  check('worker: task reminder due 15 min before',
+    keys(worker.dueReminders(taskPrefs, '2026-12-24', 15 * 60 + 45, null, null)).includes('task_task_1_2026-12-24_16:00_15'));
+  check('worker: task reminder not due early',
+    worker.dueReminders(taskPrefs, '2026-12-24', 15 * 60 + 30, null, null).length === 0);
+  check('worker: task reminder crossing midnight fires previous day',
+    keys(worker.dueReminders(taskPrefs, '2026-12-24', 23 * 60 + 10, null, null)).includes('task_task_2_2026-12-25_00:10_60'));
+  const sanitizedTasks = worker.sanitizePrefs({ taskReminders: [
+    { id: 'ok', title: 'x'.repeat(200), date: '2026-12-24', time: '16:00', durationMin: 99999, reminderMinBefore: 15 },
+    { id: 'bad', title: 'nope', date: 'tomorrow', time: '16:00' }] });
+  check('worker: task prefs sanitized + capped',
+    sanitizedTasks.taskReminders.length === 1 &&
+    sanitizedTasks.taskReminders[0].title.length === 120 &&
+    sanitizedTasks.taskReminders[0].durationMin === 1440);
 
   // RFC 8291 aes128gcm round-trip: encrypt with worker code, decrypt
   // independently with the receiver private key.

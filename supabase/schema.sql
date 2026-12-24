@@ -50,7 +50,7 @@ create index if not exists day_records_user_updated_idx
 -- uploaded), 'month_summaries' (lightweight streak/analytics index).
 create table if not exists public.user_documents (
   user_id    uuid not null references auth.users (id) on delete cascade,
-  kind       text not null check (kind in ('habits', 'library', 'settings', 'month_summaries')),
+  kind       text not null check (kind in ('habits', 'library', 'settings', 'month_summaries', 'tasks')),
   data       jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now(),
   primary key (user_id, kind)
@@ -221,3 +221,14 @@ create policy avatars_delete_own on storage.objects
   for delete to authenticated
   using (bucket_id = 'avatars'
          and (storage.foldername(name))[1] = auth.uid()::text);
+
+
+-- ------------------------------------------------------------------ tasks
+-- v6.12: tasks sync as a user_documents row kind='tasks'
+-- ({ items: [...], deletedTaskIds: {...} }). Existing projects created
+-- before v6.12 need this one-time constraint widening (safe to re-run):
+alter table public.user_documents
+  drop constraint if exists user_documents_kind_check;
+alter table public.user_documents
+  add constraint user_documents_kind_check
+  check (kind in ('habits', 'library', 'settings', 'month_summaries', 'tasks'));
