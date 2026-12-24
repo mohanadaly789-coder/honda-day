@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hondas-day-v9';
-const RUNTIME_CACHE = 'hondas-day-runtime-v9';
+const CACHE_NAME = 'daily-tracker-v10';
+const RUNTIME_CACHE = 'daily-tracker-runtime-v10';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 // Pinned CDN assets the app needs to render offline after the first
@@ -13,7 +13,8 @@ const CDN_HOSTS = [
 ];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
+  // No skipWaiting here: the page shows an update prompt first,
+  // then posts SKIP_WAITING. Local data is never touched by updates.
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await Promise.allSettled(
