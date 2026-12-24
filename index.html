@@ -235,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.8';
-    const SW_CACHE_NAME = 'daily-tracker-v13';
+    const APP_VERSION = '2026.12.24-v6.9';
+    const SW_CACHE_NAME = 'daily-tracker-v16';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -244,6 +244,7 @@
     const BACKUP_SNAPSHOT_KEY = 'myday_backup_snapshot_v1';
     const BACKUP_ROTATION_KEY = 'myday_backup_snapshots_v1';
     const DEVICE_ID_KEY = 'myday_device_id_v1';
+    const PLACE_KEY = 'dt_last_place_v1'; // per-device only, never synced
 
     const CATEGORIES = [
       { id: 'work', en: 'Work', ar: 'العمل', color: '#363F72', prod: 'productive' },
@@ -1801,17 +1802,139 @@
       if (!document.getElementById('login-gate')?.classList.contains('hidden')) renderLoginGate();
     };
 
+
+    // =====================================================================
+    // Keep-place navigation (v6.9): refresh/reopen returns to the same
+    // section (and viewed date + scroll) instead of the dashboard.
+    // Mechanism: hash route (#/hourly/2026-12-24) so refresh and browser
+    // back/forward work, mirrored to per-device localStorage (PLACE_KEY,
+    // never synced) so reopening the installed app (no hash) also
+    // restores. Deep links (?action=...) take precedence over both.
+    // OAuth hashes (#access_token=...) are not routes and are ignored.
+    // =====================================================================
+    const VALID_VIEWS = NAV_ITEMS.map(i => i.id);
+    function validView(v) { return VALID_VIEWS.includes(v) ? v : 'dashboard'; }
+    function validDateStr(d) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return '';
+      const dt = new Date(d + 'T12:00:00');
+      return isNaN(dt) ? '' : d;
+    }
+    function parsePlaceHash(hash) {
+      const m = /^#\/([a-z]+)(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(hash || '');
+      if (!m || !VALID_VIEWS.includes(m[1])) return null;
+      return { view: m[1], date: validDateStr(m[2]) };
+    }
+    function placeHash(view, date) {
+      return '#/' + validView(view) + (validDateStr(date) ? '/' + date : '');
+    }
+    // Pure precedence resolver (unit-tested): deep link > hash > saved
+    // place > dashboard. Saved date/scroll only restore when recent
+    // (<=12h) so reopening tomorrow starts on today, same section.
+    function resolveInitialPlace(opts) {
+      const o = opts || {};
+      if (o.hasDeepLink) return { view: 'dashboard', date: '', scrollY: 0, source: 'deep-link' };
+      const saved = o.saved && typeof o.saved === 'object' ? o.saved : null;
+      const fromHash = parsePlaceHash(o.hash);
+      if (fromHash) {
+        // Refresh keeps the hash; borrow fresh saved scroll/date for the
+        // same section so refresh also keeps scroll position.
+        const sameFresh = saved && saved.view === fromHash.view &&
+          (o.now || Date.now()) - (saved.savedAt || 0) <= 12 * 60 * 60 * 1000;
+        return {
+          view: fromHash.view,
+          date: fromHash.date || (sameFresh ? validDateStr(saved.date) : ''),
+          scrollY: sameFresh && Number.isFinite(saved.scrollY) ? Math.max(0, saved.scrollY) : 0,
+          source: 'hash'
+        };
+      }
+      if (saved && VALID_VIEWS.includes(saved.view)) {
+        const fresh = (o.now || Date.now()) - (saved.savedAt || 0) <= 12 * 60 * 60 * 1000;
+        return {
+          view: saved.view,
+          date: fresh ? validDateStr(saved.date) : '',
+          scrollY: fresh && Number.isFinite(saved.scrollY) ? Math.max(0, saved.scrollY) : 0,
+          source: 'saved'
+        };
+      }
+      return { view: 'dashboard', date: '', scrollY: 0, source: 'default' };
+    }
+    function readSavedPlace() {
+      try { return JSON.parse(localStorage.getItem(PLACE_KEY) || 'null'); } catch (e) { return null; }
+    }
+    function savePlace() {
+      try {
+        localStorage.setItem(PLACE_KEY, JSON.stringify({
+          view: validView(state.currentView),
+          date: validDateStr(state.selectedDate),
+          scrollY: Math.round(window.scrollY || 0),
+          savedAt: Date.now()
+        }));
+      } catch (e) {}
+    }
+    let pendingPlaceScroll = 0;
+    function restorePlaceScroll() {
+      if (!pendingPlaceScroll) return;
+      const y = pendingPlaceScroll; pendingPlaceScroll = 0;
+      requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, y), 30));
+    }
+    // Apply restored place before first render. Returns true if a deep
+    // link owns navigation (caller then skips scroll restore).
+    function restoreInitialPlace(hasDeepLink) {
+      const place = resolveInitialPlace({ hash: location.hash, saved: readSavedPlace(), hasDeepLink });
+      if (place.source === 'deep-link') return true;
+      state.currentView = place.view;
+      if (place.date) state.selectedDate = place.date;
+      pendingPlaceScroll = place.scrollY;
+      // Normalize URL to the hash route without adding a history entry.
+      try { history.replaceState({}, document.title, location.pathname + location.search + placeHash(state.currentView, state.selectedDate)); } catch (e) {}
+      // No savePlace() here: restoring must not refresh savedAt/scroll,
+      // or a stale date would stay "fresh" forever across daily opens.
+      return false;
+    }
+    let placeScrollTimer = null;
+    window.addEventListener('scroll', () => {
+      if (placeScrollTimer) return;
+      placeScrollTimer = setTimeout(() => {
+        placeScrollTimer = null;
+        if (!loginGateRequired()) savePlace();
+      }, 250);
+    }, { passive: true });
+    window.addEventListener('pagehide', () => { if (!loginGateRequired()) savePlace(); });
+    // Browser back/forward between sections.
+    window.addEventListener('hashchange', () => {
+      const place = parsePlaceHash(location.hash);
+      if (!place) return; // e.g. OAuth hash; not a route
+      if (place.view === state.currentView && (!place.date || place.date === state.selectedDate)) return;
+      state.currentView = place.view;
+      if (place.date) state.selectedDate = place.date;
+      closeMobileMenu();
+      renderNav();
+      renderCurrentView();
+      const saved = readSavedPlace();
+      const y = saved && saved.view === place.view ? saved.scrollY : 0;
+      window.scrollTo(0, Number.isFinite(y) ? y : 0);
+      savePlace();
+    });
+
     window.openView = function(viewId) {
       closeMobileMenu();
-      state.currentView = viewId;
+      state.currentView = validView(viewId);
       renderNav();
       renderCurrentView();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      // Hash route = refresh + back/forward keep this section.
+      try {
+        const h = placeHash(state.currentView, state.selectedDate);
+        if (location.hash !== h) history.pushState({}, document.title, location.pathname + location.search + h);
+      } catch (e) {}
+      savePlace();
     };
 
     window.setSelectedDate = function(dateStr) {
       if (!dateStr) return;
       state.selectedDate = dateStr;
+      try { history.replaceState({}, document.title, location.pathname + location.search + placeHash(state.currentView, state.selectedDate)); } catch (e) {}
+      savePlace();
       const picker = document.getElementById('global-date-picker');
       if (picker) picker.value = dateStr;
       updateHeaderDateLabel();
@@ -4499,6 +4622,7 @@
     function enterAppAfterLogin() {
       applyLoginGate();
       renderCurrentView();
+      restorePlaceScroll();
       maybeOnboardDisplayName();
       setTimeout(() => supabaseSyncNow(), 1000);
     }
@@ -8299,6 +8423,10 @@ function jsonOut(obj) {
         }
       } catch (e) {}
 
+      // Keep-place: restore section/date before first render unless a
+      // deep link (?action=...) owns navigation.
+      let deepLinkOwnsNav = false;
+      try { deepLinkOwnsNav = restoreInitialPlace(!!new URLSearchParams(location.search).get('action')); } catch (e) {}
       registerDynamicPWA();
       const picker = document.getElementById('global-date-picker');
       if (picker) picker.value = state.selectedDate;
@@ -8306,6 +8434,7 @@ function jsonOut(obj) {
       applyThemeAndLang();
       applyLoginGate();
       renderCurrentView();
+      if (!deepLinkOwnsNav && !loginGateRequired()) restorePlaceScroll();
       startClock();
       refreshOnlinePrayerAndHijri();
 
