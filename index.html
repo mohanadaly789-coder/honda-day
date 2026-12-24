@@ -81,6 +81,27 @@
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col md:flex-row overflow-x-hidden">
 
+  <!-- Login-first gate: shown before the app when no account session exists.
+       Local data stays untouched behind it and syncs after sign-in. -->
+  <div id="login-gate" class="hidden fixed inset-0 z-[80] overflow-y-auto" style="background:linear-gradient(160deg,#231942 0%,#363F72 55%,#101828 100%)">
+    <div id="login-gate-body" class="min-h-full flex items-center justify-center p-4"></div>
+  </div>
+  <script>
+    // Decide before first paint: an OAuth/magic-link return hash or any
+    // stored session (even expired/offline) enters the app directly —
+    // a signed-in user is never locked out. Otherwise the gate shows.
+    (function() {
+      try {
+        var hasHash = /(^#|&)access_token=/.test(location.hash || '');
+        var sess = null;
+        try { sess = JSON.parse(localStorage.getItem('daily_tracker_supabase_session_v1') || 'null'); } catch (e) {}
+        if (!hasHash && !(sess && (sess.access_token || sess.refresh_token))) {
+          document.getElementById('login-gate').classList.remove('hidden');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Desktop Sidebar -->
   <aside class="hidden md:flex flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 h-screen sticky top-0 z-30">
     <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -209,8 +230,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.3';
-    const SW_CACHE_NAME = 'daily-tracker-v10';
+    const APP_VERSION = '2026.12.24-v6.4';
+    const SW_CACHE_NAME = 'daily-tracker-v11';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -1742,6 +1763,7 @@
       autoSyncIfEnabled();
       applyThemeAndLang();
       renderCurrentView();
+      if (!document.getElementById('login-gate')?.classList.contains('hidden')) renderLoginGate();
     };
 
     window.openView = function(viewId) {
@@ -4292,6 +4314,9 @@
           provider_token: hash.get('provider_token') || '',
           expires_at: Number(hash.get('expires_at')) || 0
         });
+        if (hash.get('type') === 'recovery') {
+          try { sessionStorage.setItem('dt_password_recovery_v1', '1'); } catch (e) {}
+        }
         history.replaceState({}, document.title, location.pathname + location.search);
         return true;
       } catch (e) { return false; }
@@ -4305,8 +4330,8 @@
         '/auth/v1/authorize?provider=google&redirect_to=' +
         encodeURIComponent(location.origin + location.pathname) + scopes;
     };
-    window.supabaseSignInEmail = async function() {
-      const email = (document.getElementById('sb-email')?.value || '').trim();
+    window.supabaseSignInEmail = async function(inputId) {
+      const email = (document.getElementById(inputId || 'sb-email')?.value || '').trim();
       const isAr = state.settings.lang === 'ar';
       if (!email) { showToast(isAr ? 'اكتب الإيميل الأول' : 'Enter your email first', 'info'); return; }
       try {
@@ -4339,7 +4364,207 @@
       setSupabaseSession(null);
       showToast(state.settings.lang === 'ar' ? 'تم تسجيل الخروج من الحساب (بيانات الجهاز زي ما هي)' : 'Signed out (this device data is untouched)', 'info');
       renderCurrentView();
+      applyLoginGate();
     };
+
+    // =====================================================================
+    // Login-first gate (v6.4). No session -> full-screen welcome/login
+    // before the app. Any stored session (even expired, even offline)
+    // enters directly and refreshes in the background: never lock out a
+    // signed-in user. Local data (myday_app_state_v3) is untouched behind
+    // the gate and syncs after sign-in; Drive fallback remains.
+    // =====================================================================
+    function loginGateRequired() {
+      if (!supabaseConfigured()) return false;
+      const sess = supabaseSession();
+      return !(sess && (sess.access_token || sess.refresh_token));
+    }
+    function gateMsg(text, isError) {
+      const el = document.getElementById('gate-msg');
+      if (!el) { showToast(text, isError ? 'error' : 'info'); return; }
+      el.textContent = text;
+      el.className = 'text-xs font-bold leading-relaxed rounded-xl px-3 py-2 ' +
+        (isError ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                 : 'bg-violet-50 text-violet-800 border border-violet-200');
+      el.classList.remove('hidden');
+    }
+    function authErrorMessage(e, isAr) {
+      const m = String(e?.message || e || '').toLowerCase();
+      if (m.includes('invalid login credentials'))
+        return isAr ? 'الإيميل أو كلمة السر غلط. جرّب تاني، أو دوس "نسيت كلمة السر؟"' : 'Wrong email or password. Try again, or tap "Forgot password?"';
+      if (m.includes('email not confirmed'))
+        return isAr ? 'لازم تأكد إيميلك الأول: افتح رابط التأكيد اللي بعناه لك على الإيميل، وبعدين سجل دخول.' : 'Confirm your email first: open the confirmation link we sent you, then sign in.';
+      if (m.includes('already registered') || m.includes('already exists'))
+        return isAr ? 'الإيميل ده مسجل قبل كده. سجل دخول بدل إنشاء حساب.' : 'This email is already registered. Sign in instead of creating an account.';
+      if (m.includes('password') && (m.includes('least') || m.includes('short') || m.includes('weak')))
+        return isAr ? 'كلمة السر قصيرة: لازم 6 حروف على الأقل.' : 'Password too short: at least 6 characters.';
+      if (m.includes('rate limit') || m.includes('too many'))
+        return isAr ? 'محاولات كتير في وقت قصير. استنى دقيقة وجرّب تاني.' : 'Too many attempts. Wait a minute and try again.';
+      if (m.includes('failed to fetch') || m.includes('network'))
+        return isAr ? 'مفيش اتصال بالنت. التسجيل محتاج نت أول مرة بس.' : 'No internet connection. Signing in needs internet the first time only.';
+      return isAr ? 'حصلت مشكلة في التسجيل. جرّب تاني.' : 'Something went wrong signing in. Please try again.';
+    }
+    function storeAuthSession(data) {
+      if (!data?.access_token) return false;
+      setSupabaseSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || '',
+        provider_token: data.provider_token || '',
+        expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600)
+      });
+      return true;
+    }
+    function enterAppAfterLogin() {
+      applyLoginGate();
+      renderCurrentView();
+      maybeOnboardDisplayName();
+      setTimeout(() => supabaseSyncNow(), 1000);
+    }
+    function gateCredentials() {
+      const email = (document.getElementById('gate-email')?.value || '').trim();
+      const password = document.getElementById('gate-password')?.value || '';
+      return { email, password };
+    }
+    window.gateSignInPassword = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const { email, password } = gateCredentials();
+      if (!email || !password) { gateMsg(isAr ? 'اكتب الإيميل وكلمة السر الأول.' : 'Enter your email and password first.', true); return; }
+      try {
+        const data = await supabaseFetch('/auth/v1/token?grant_type=password', {
+          method: 'POST', body: JSON.stringify({ email, password })
+        });
+        if (storeAuthSession(data)) {
+          showToast(isAr ? 'أهلاً بيك ✓' : 'Welcome back ✓');
+          enterAppAfterLogin();
+        } else gateMsg(authErrorMessage(new Error('invalid login credentials'), isAr), true);
+      } catch (e) { gateMsg(authErrorMessage(e, isAr), true); }
+    };
+    window.gateSignUpPassword = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const { email, password } = gateCredentials();
+      if (!email || !password) { gateMsg(isAr ? 'اكتب الإيميل وكلمة سر (6 حروف على الأقل) لإنشاء حسابك.' : 'Enter an email and a password (at least 6 characters) to create your account.', true); return; }
+      if (password.length < 6) { gateMsg(isAr ? 'كلمة السر قصيرة: لازم 6 حروف على الأقل.' : 'Password too short: at least 6 characters.', true); return; }
+      try {
+        const data = await supabaseFetch('/auth/v1/signup?redirect_to=' +
+          encodeURIComponent(location.origin + location.pathname), {
+          method: 'POST', body: JSON.stringify({ email, password })
+        });
+        if (storeAuthSession(data)) {
+          showToast(isAr ? 'حسابك اتعمل، أهلاً بيك ✓' : 'Account created, welcome ✓');
+          enterAppAfterLogin();
+        } else {
+          // Confirm-email is ON: no session until the email link is opened.
+          gateMsg(isAr
+            ? 'بعتنا لك رابط تأكيد على الإيميل. افتحه عشان تفعّل حسابك، وبعدين ارجع سجل دخول هنا.'
+            : 'We sent a confirmation link to your email. Open it to activate your account, then come back and sign in here.', false);
+        }
+      } catch (e) { gateMsg(authErrorMessage(e, isAr), true); }
+    };
+    window.gateForgotPassword = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const { email } = gateCredentials();
+      if (!email) { gateMsg(isAr ? 'اكتب إيميلك الأول وبعدين دوس "نسيت كلمة السر؟"' : 'Enter your email first, then tap "Forgot password?"', true); return; }
+      try {
+        await supabaseFetch('/auth/v1/recover?redirect_to=' +
+          encodeURIComponent(location.origin + location.pathname), {
+          method: 'POST', body: JSON.stringify({ email })
+        });
+        gateMsg(isAr ? 'بعتنا لك رابط تغيير كلمة السر على الإيميل.' : 'We sent a password-reset link to your email.', false);
+      } catch (e) { gateMsg(authErrorMessage(e, isAr), true); }
+    };
+    window.gateTogglePassword = function() {
+      const el = document.getElementById('gate-password');
+      const btn = document.getElementById('gate-pw-toggle');
+      if (!el) return;
+      const show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      if (btn) btn.textContent = state.settings.lang === 'ar' ? (show ? 'إخفاء' : 'إظهار') : (show ? 'Hide' : 'Show');
+    };
+    function renderLoginGate() {
+      const body = document.getElementById('login-gate-body');
+      if (!body) return;
+      const isAr = state.settings.lang === 'ar';
+      const keepEmail = document.getElementById('gate-email')?.value || '';
+      body.innerHTML = `
+        <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl p-6 space-y-4" dir="${isAr ? 'rtl' : 'ltr'}">
+          <div class="flex items-start justify-between">
+            <img src="./icon-192.png" alt="" class="w-16 h-16 rounded-2xl shadow" />
+            <button onclick="toggleLang()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'English' : 'عربي'}</button>
+          </div>
+          <div>
+            <h1 class="text-2xl font-extrabold text-violet-800 dark:text-violet-300">Daily Tracker</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mt-1">${isAr
+              ? 'أهلاً بيك. سجل دخولك عشان يومك يتزامن بين موبايلك والموقع، وبياناتك تفضل محفوظة في حسابك.'
+              : 'Welcome. Sign in so your day syncs between your phone and the website, with your data kept safe in your account.'}</p>
+          </div>
+          <div id="gate-msg" class="hidden"></div>
+          <div class="space-y-2">
+            <label class="block text-xs font-bold">${isAr ? 'الإيميل' : 'Email'}</label>
+            <input type="email" id="gate-email" dir="ltr" autocomplete="email" placeholder="you@example.com"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <label class="block text-xs font-bold">${isAr ? 'كلمة السر' : 'Password'}</label>
+            <div class="flex gap-2">
+              <input type="password" id="gate-password" dir="ltr" autocomplete="current-password"
+                placeholder="••••••••" minlength="6"
+                onkeydown="if(event.key==='Enter') gateSignInPassword()"
+                class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <button type="button" id="gate-pw-toggle" onclick="gateTogglePassword()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0">${isAr ? 'إظهار' : 'Show'}</button>
+            </div>
+            <p class="text-[11px] text-slate-400">${isAr ? '6 حروف على الأقل لحساب جديد.' : 'At least 6 characters for a new account.'}</p>
+          </div>
+          <button onclick="gateSignInPassword()" class="w-full py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-sm">${isAr ? 'تسجيل الدخول' : 'Sign in'}</button>
+          <button onclick="gateSignUpPassword()" class="w-full py-3 rounded-2xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 font-extrabold text-sm border border-violet-200 dark:border-violet-800">${isAr ? 'إنشاء حساب جديد' : 'Create a new account'}</button>
+          <button onclick="gateForgotPassword()" class="w-full text-xs font-bold text-violet-600 dark:text-violet-400">${isAr ? 'نسيت كلمة السر؟' : 'Forgot password?'}</button>
+          <div class="flex items-center gap-3 text-[11px] text-slate-400 font-bold">
+            <span class="flex-1 h-px bg-slate-200 dark:bg-slate-700"></span>${isAr ? 'أو' : 'or'}<span class="flex-1 h-px bg-slate-200 dark:bg-slate-700"></span>
+          </div>
+          <button onclick="supabaseSignInGoogle(false)" class="w-full py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-extrabold text-sm">${isAr ? 'الدخول بجوجل' : 'Continue with Google'}</button>
+          <button onclick="supabaseSignInEmail('gate-email')" class="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 font-bold text-xs">${isAr ? 'ابعت لي رابط دخول على الإيميل' : 'Email me a sign-in link'}</button>
+          <p class="text-[11px] leading-relaxed text-slate-400 text-center">${isAr
+            ? 'بياناتك اللي على الجهاز ده زي ما هي، وهتتزامن مع حسابك بعد الدخول.'
+            : 'Data already on this device stays as is and syncs to your account after sign-in.'}</p>
+        </div>`;
+      const emailEl = document.getElementById('gate-email');
+      if (emailEl && keepEmail) emailEl.value = keepEmail;
+    }
+    function applyLoginGate() {
+      const gate = document.getElementById('login-gate');
+      if (!gate) return;
+      if (loginGateRequired()) {
+        renderLoginGate();
+        gate.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      } else {
+        gate.classList.add('hidden');
+        document.body.style.overflow = '';
+      }
+    }
+
+    // Password-reset link return: session captured, ask for the new password.
+    function maybePromptPasswordReset() {
+      try {
+        if (!sessionStorage.getItem('dt_password_recovery_v1')) return;
+        sessionStorage.removeItem('dt_password_recovery_v1');
+      } catch (e) { return; }
+      const isAr = state.settings.lang === 'ar';
+      openModal(isAr ? 'كلمة سر جديدة' : 'New password', `
+        <form id="reset-pw-form" class="space-y-3">
+          <input type="password" id="reset-pw" dir="ltr" autocomplete="new-password" minlength="6"
+            placeholder="••••••••" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <p class="text-[11px] text-slate-400">${isAr ? '6 حروف على الأقل.' : 'At least 6 characters.'}</p>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-violet-600 text-white font-extrabold text-sm">${isAr ? 'حفظ كلمة السر الجديدة' : 'Save new password'}</button>
+        </form>`);
+      document.getElementById('reset-pw-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const password = document.getElementById('reset-pw').value;
+        if (password.length < 6) { showToast(isAr ? 'كلمة السر قصيرة: 6 حروف على الأقل.' : 'Too short: at least 6 characters.', 'error'); return; }
+        try {
+          await supabaseFetch('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password }) });
+          closeModal();
+          showToast(isAr ? 'كلمة السر اتغيرت ✓' : 'Password updated ✓');
+        } catch (err) { showToast(authErrorMessage(err, isAr), 'error'); }
+      };
+    }
     function supabaseQueue() {
       try { return JSON.parse(localStorage.getItem(SUPABASE_QUEUE_KEY) || '[]'); }
       catch (e) { return []; }
@@ -7666,7 +7891,7 @@ function jsonOut(obj) {
         const driveParam = params.get('drive');
         const emailParam = params.get('email');
         const actionParam = params.get('action');
-        if (actionParam) {
+        if (actionParam && !loginGateRequired()) {
           setTimeout(() => handleDeepLinkAction(actionParam), 400);
           if (history && history.replaceState && !driveParam) {
             history.replaceState({}, document.title, location.pathname);
@@ -7692,6 +7917,7 @@ function jsonOut(obj) {
       if (picker) picker.value = state.selectedDate;
       updateHeaderDateLabel();
       applyThemeAndLang();
+      applyLoginGate();
       renderCurrentView();
       startClock();
       refreshOnlinePrayerAndHijri();
@@ -7721,7 +7947,7 @@ function jsonOut(obj) {
       setTimeout(() => maybeAutoBackup(), 8000);
       // Month-start prompt to confirm & archive the previous month.
       setTimeout(() => maybePromptMonthlyArchive(), 12000);
-      maybeOnboardDisplayName();
+      if (!loginGateRequired()) { maybeOnboardDisplayName(); maybePromptPasswordReset(); }
       if (supabaseConfigured() && supabaseSession()) setTimeout(() => supabaseSyncNow(), 4000);
     });
   </script>
