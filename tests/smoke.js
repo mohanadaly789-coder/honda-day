@@ -988,6 +988,31 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
   const claims = JSON.parse(new TextDecoder().decode(worker.b64urlToBytes(jp)));
   check('worker: VAPID JWT verifies + claims', jwtOk && claims.aud === 'https://fcm.googleapis.com' && claims.sub === 'mailto:test@example.com' && claims.exp > Date.now() / 1000);
 
+  // Regression: PostgREST upsert success = 201 + EMPTY body (return=minimal).
+  // supabaseFetch must not throw "Unexpected end of JSON input" on it.
+  {
+    const src = extract('async function supabaseFetch', '// Capture session from OAuth');
+    const mkFetch = (status, body) => async () => ({
+      ok: status >= 200 && status < 300, status,
+      text: async () => body,
+      json: async () => { throw new SyntaxError('Unexpected end of JSON input'); }
+    });
+    const run = async (status, body) => {
+      const ns = { console, fetch: mkFetch(status, body),
+        SUPABASE_CONFIG: { url: 'https://x.supabase.co', anonKey: 'sb_publishable_test' },
+        supabaseSession: () => ({ access_token: 'tok' }) };
+      vm.createContext(ns);
+      vm.runInContext(src + '\nthis.f=supabaseFetch;', ns);
+      return ns.f('/rest/v1/day_records', { method: 'POST', body: '[]' });
+    };
+    check('supabaseFetch: 201 empty body (upsert) -> null, no throw', await run(201, '') === null);
+    check('supabaseFetch: 204 empty body -> null', await run(204, '') === null);
+    check('supabaseFetch: 200 JSON body parsed', JSON.stringify(await run(200, '[{"id":1}]')) === '[{"id":1}]');
+    let errMsg = '';
+    try { await run(401, '{"message":"denied"}'); } catch (e) { errMsg = e.message; }
+    check('supabaseFetch: error status throws with body', errMsg.includes('401') && errMsg.includes('denied'));
+  }
+
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error('Push test harness error:', e); process.exit(1); });
