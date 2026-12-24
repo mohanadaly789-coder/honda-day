@@ -174,3 +174,14 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- ==================================================================== grants
+-- RLS policies alone are not enough: PostgREST roles also need table
+-- privileges (the project was created without automatic API grants).
+-- RLS above still restricts authenticated users to their own rows.
+grant select on public.health_ping to anon, authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.day_records, public.user_documents,
+  public.push_subscriptions, public.backup_metadata
+  to authenticated;
+grant select, insert on public.monthly_archives to authenticated;

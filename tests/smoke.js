@@ -803,14 +803,25 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
   check('monthly archives insert-only versions', schema.includes('drop policy if exists monthly_archives_delete_own') && schema.includes('drop policy if exists monthly_archives_update_own') && schema.includes('primary key (user_id, month, version)'));
   check('day records revision + server_seq cursor', schema.includes('server_seq') && schema.includes('revision'));
   check('display_name in profiles', schema.includes('display_name'));
-  check('supabase config gated placeholders, no service_role in app',
-    html.includes("const SUPABASE_CONFIG = { url: '', anonKey: '' }") &&
+  check('supabase live public config filled, no service_role in app',
+    html.includes("url: 'https://bulzbfusaaqpuslbnoxw.supabase.co'") &&
+    html.includes("anonKey: 'sb_publishable_") &&
     !/service_role['"]?\s*[:=]\s*['"][A-Za-z0-9._-]{20,}/.test(html));
+  check('publishable key never sent as Authorization bearer',
+    !html.includes("sess?.access_token || SUPABASE_CONFIG.anonKey") &&
+    html.includes('if (sess?.access_token) headers.Authorization') &&
+    html.includes('apikey: SUPABASE_CONFIG.anonKey'));
+  check('token refresh + server logout endpoints',
+    html.includes('/auth/v1/token?grant_type=refresh_token') &&
+    html.includes('/auth/v1/logout'));
   check('account card + google/email sign-in + safety backup wording',
     html.includes('accountCardHtml') && html.includes('supabaseSignInGoogle') &&
     html.includes('supabaseSignInEmail') && html.includes('نسخة احتياطية على درايفك (للأمان)'));
   check('drive.file scope only for safety backup',
     html.includes('auth/drive.file') && !html.includes('auth/drive\'') && !html.includes('auth/drive"'));
+  check('postgrest grants for anon health + authenticated own tables',
+    schema.includes('grant select on public.health_ping to anon') &&
+    schema.includes('to authenticated;'));
   check('offline queue for account sync', html.includes('SUPABASE_QUEUE_KEY') && html.includes('queueSupabaseDay'));
   check('old storage key + backup folder compat',
     html.includes("const STORAGE_KEY = 'myday_app_state_v3'") && html.includes('"Honda\'s Day Backups"'));

@@ -280,9 +280,9 @@
     // Supabase per-user backend (scaffolding). PUBLIC config only: the
     // project URL + anon/publishable key are safe in the client because
     // Row Level Security isolates each user's rows (supabase/schema.sql).
-    // The service_role key must NEVER appear here. Empty = accounts not
-    // switched on yet; the app keeps working locally + Drive fallback.
-    const SUPABASE_CONFIG = { url: '', anonKey: '' };
+    // The service_role key must NEVER appear here. Live project (Frankfurt);
+    // local-first + Drive fallback remain until account sync is verified.
+    const SUPABASE_CONFIG = { url: 'https://bulzbfusaaqpuslbnoxw.supabase.co', anonKey: 'sb_publishable_L5KrCtlvAvRJvjct53zo2w_MbW693bl' };
     const SUPABASE_SESSION_KEY = 'daily_tracker_supabase_session_v1';
     const SUPABASE_QUEUE_KEY = 'daily_tracker_supabase_queue_v1';
     function supabaseConfigured() {
@@ -4265,14 +4265,17 @@
     }
     async function supabaseFetch(path, opts = {}) {
       const sess = supabaseSession();
+      // Publishable keys (sb_publishable_...) are NOT JWTs: they go in the
+      // apikey header only. Authorization is sent solely with a real user
+      // access_token, otherwise PostgREST/GoTrue reject the request.
+      const headers = {
+        apikey: SUPABASE_CONFIG.anonKey,
+        'Content-Type': 'application/json',
+        ...(opts.headers || {})
+      };
+      if (sess?.access_token) headers.Authorization = 'Bearer ' + sess.access_token;
       const res = await fetch(SUPABASE_CONFIG.url.replace(/\/+$/, '') + path, {
-        ...opts,
-        headers: {
-          apikey: SUPABASE_CONFIG.anonKey,
-          Authorization: 'Bearer ' + (sess?.access_token || SUPABASE_CONFIG.anonKey),
-          'Content-Type': 'application/json',
-          ...(opts.headers || {})
-        }
+        ...opts, headers
       });
       if (!res.ok) throw new Error('Supabase ' + res.status + ': ' + (await res.text()).slice(0, 200));
       return res.status === 204 ? null : res.json();
@@ -4315,7 +4318,24 @@
         showToast(isAr ? 'بعتنا لك رابط دخول على الإيميل ✓' : 'Sign-in link sent to your email ✓');
       } catch (e) { showToast(String(e.message || e), 'error'); }
     };
-    window.supabaseSignOut = function() {
+    // Refresh an expired access_token (apikey header only, no Authorization).
+    async function refreshSupabaseSession() {
+      const sess = supabaseSession();
+      if (!sess?.refresh_token) return sess;
+      if (sess.expires_at && sess.expires_at * 1000 > Date.now() + 60000) return sess;
+      try {
+        const fresh = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST', body: JSON.stringify({ refresh_token: sess.refresh_token })
+        });
+        const merged = { ...sess, access_token: fresh.access_token,
+          refresh_token: fresh.refresh_token || sess.refresh_token,
+          expires_at: fresh.expires_at || Math.floor(Date.now() / 1000) + (fresh.expires_in || 3600) };
+        setSupabaseSession(merged);
+        return merged;
+      } catch (e) { return sess; }
+    }
+    window.supabaseSignOut = async function() {
+      try { if (supabaseSession()?.access_token) await supabaseFetch('/auth/v1/logout', { method: 'POST' }); } catch (e) {}
       setSupabaseSession(null);
       showToast(state.settings.lang === 'ar' ? 'تم تسجيل الخروج من الحساب (بيانات الجهاز زي ما هي)' : 'Signed out (this device data is untouched)', 'info');
       renderCurrentView();
@@ -4335,7 +4355,7 @@
     // Copy + merge only — never deletes local or old Drive data.
     window.supabaseSyncNow = async function() {
       const isAr = state.settings.lang === 'ar';
-      const sess = supabaseSession();
+      const sess = await refreshSupabaseSession();
       if (!supabaseConfigured() || !sess?.access_token) return;
       try {
         const me = await supabaseFetch('/auth/v1/user');
