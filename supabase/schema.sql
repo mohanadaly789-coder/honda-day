@@ -18,6 +18,9 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   user_id      uuid primary key references auth.users (id) on delete cascade,
   display_name text not null default '',
+  display_name_ar text not null default '',
+  display_name_en text not null default '',
+  timezone text not null default 'Africa/Cairo',
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
@@ -31,9 +34,13 @@ create table if not exists public.day_records (
   user_id    uuid not null references auth.users (id) on delete cascade,
   date       date not null,
   data       jsonb not null default '{}'::jsonb,
+  revision   bigint not null default 1,
+  server_seq bigint generated always as identity,
   updated_at timestamptz not null default now(),
   primary key (user_id, date)
 );
+create index if not exists day_records_user_seq_idx
+  on public.day_records (user_id, server_seq);
 create index if not exists day_records_user_updated_idx
   on public.day_records (user_id, updated_at desc);
 
@@ -63,7 +70,8 @@ create table if not exists public.monthly_archives (
   confirmed_at timestamptz not null default now(),
   device       text not null default '',
   app_version  text not null default '',
-  primary key (user_id, month)
+  version      integer not null default 1,
+  primary key (user_id, month, version)
 );
 
 -- --------------------------------------------------------- push subscriptions
@@ -136,9 +144,11 @@ begin
   end loop;
 end $$;
 
--- Monthly archives are confirmed history: allow insert/update (re-confirm)
--- of your own, but no client deletes at all. Account deletion still
--- cascades from auth.users.
+-- Monthly archives are confirmed history: INSERT-ONLY from the client.
+-- A correction is a new version row superseding the old, never an
+-- overwrite. No update/delete policy = impossible via the API.
+-- Account deletion still cascades from auth.users.
+drop policy if exists monthly_archives_update_own on public.monthly_archives;
 drop policy if exists monthly_archives_delete_own on public.monthly_archives;
 
 -- Health ping: anyone may read the single row (keep-alive), nobody may

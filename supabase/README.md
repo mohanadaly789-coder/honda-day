@@ -69,9 +69,13 @@ belongs to when real users depend on it.
 - `user_documents` holds habits, library, synced settings and the
   month-summary index. Theme and language are per-device and are
   never uploaded.
-- `profiles.display_name` is the name shown inside the app in the
-  "x-day" style (e.g. "Honda's Day" for Mohanad) while the public
-  app name is **Daily Tracker**.
+- `profiles.display_name_ar` / `display_name_en` are the names shown
+  inside the app in the x-day style (يوم مهند / Mohanad's Day) while
+  the public app name is **Daily Tracker**.
+- Merge is per-section/per-entry inside the day JSON (existing
+  `mergeDayRecords`), never whole-day last-write-wins; `revision` +
+  `server_seq` support optimistic concurrency and delta pulls later.
+  Monthly archives are insert-only version rows.
 - Backup filenames on Drive keep the existing
   `hondas-day-backup-…` / `hondas-day-YYYY-MM.json` names so old
   backups and archives remain restorable; new safety backups may use

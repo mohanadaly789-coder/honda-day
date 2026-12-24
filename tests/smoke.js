@@ -800,7 +800,8 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
   check('supabase tables: days/docs/archives/push/profiles',
     ['day_records', 'user_documents', 'monthly_archives', 'push_subscriptions', 'profiles', 'health_ping']
       .every(t => schema.includes('public.' + t)));
-  check('monthly archives no client delete', schema.includes('drop policy if exists monthly_archives_delete_own'));
+  check('monthly archives insert-only versions', schema.includes('drop policy if exists monthly_archives_delete_own') && schema.includes('drop policy if exists monthly_archives_update_own') && schema.includes('primary key (user_id, month, version)'));
+  check('day records revision + server_seq cursor', schema.includes('server_seq') && schema.includes('revision'));
   check('display_name in profiles', schema.includes('display_name'));
   check('supabase config gated placeholders, no service_role in app',
     html.includes("const SUPABASE_CONFIG = { url: '', anonKey: '' }") &&

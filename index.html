@@ -4376,6 +4376,9 @@
           headers: { Prefer: 'resolution=merge-duplicates' },
           body: JSON.stringify([{ user_id: uid,
             display_name: state.settings.displayNameEn || state.settings.displayNameAr || '',
+            display_name_ar: state.settings.displayNameAr || '',
+            display_name_en: state.settings.displayNameEn || '',
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo',
             updated_at: new Date().toISOString() }])
         });
         localStorage.removeItem(SUPABASE_QUEUE_KEY);
