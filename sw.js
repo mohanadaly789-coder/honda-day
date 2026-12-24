@@ -121,10 +121,11 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const action = event.action || (event.notification.data && event.notification.data.action) || '';
-  const targetUrl = action
-    ? `./?action=${encodeURIComponent(action)}`
-    : (event.notification.data && event.notification.data.url) || './';
+  const data = event.notification.data || {};
+  const action = event.action || data.action || '';
+  const targetUrl = data.url || (action
+    ? `./?action=${encodeURIComponent(action)}${data.hour !== undefined && data.hour !== '' ? '&hour=' + encodeURIComponent(data.hour) : ''}`
+    : './');
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
@@ -165,17 +166,26 @@ self.addEventListener('push', (event) => {
   try { payload = event.data ? event.data.json() : {}; } catch (e) {
     payload = { title: "Honda's Day", body: event.data ? event.data.text() : '' };
   }
-  const title = payload.title || "Honda's Day";
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body: payload.body || '',
-      tag: payload.tag || 'hondas-day-push',
-      icon: './icon-192.png',
-      badge: './icon-192.png',
-      vibrate: [120, 60, 120],
-      data: { url: payload.url || './', action: payload.action || '' }
-    })
-  );
+  const title = payload.title || 'Daily Tracker';
+  const options = {
+    body: payload.body || '',
+    tag: payload.tag || 'hondas-day-push',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    vibrate: [120, 60, 120],
+    data: { url: payload.url || './', action: payload.action || '', hour: payload.hour }
+  };
+  // Action buttons where supported (Android Chrome). Web notifications
+  // cannot take typed replies outside the app — tapping opens the
+  // quick-log popup inside the app instead.
+  if (payload.action === 'log-hour') {
+    options.actions = [{ action: 'log-hour', title: payload.lang === 'ar' ? 'تسجيل الساعة' : 'Log hour' }];
+  } else if (payload.action && payload.action.startsWith('prayer-')) {
+    options.actions = [{ action: payload.action, title: payload.lang === 'ar' ? 'تسجيل الصلاة' : 'Mark prayer' }];
+  } else if (payload.action === 'fasting') {
+    options.actions = [{ action: 'fasting', title: payload.lang === 'ar' ? 'فتح الصيام' : 'Open fasting' }];
+  }
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 // If the push service rotates/expires the subscription, resubscribe with

@@ -7325,12 +7325,12 @@ function jsonOut(obj) {
       return s < e ? (nowMin >= s && nowMin < e) : (nowMin >= s || nowMin < e);
     }
 
-    function sendAppNotification(title, body, tag = 'hondas-day-reminder', action = '') {
+    function sendAppNotification(title, body, tag = 'hondas-day-reminder', action = '', hour = '') {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const url = './' + (action ? `?action=${encodeURIComponent(action)}` : '');
+      const url = './' + (action ? `?action=${encodeURIComponent(action)}${hour !== '' ? '&hour=' + encodeURIComponent(hour) : ''}` : '');
       const options = {
         body, tag, icon: './icon-192.png', badge: './icon-192.png',
-        data: { url, action }
+        data: { url, action, hour }
       };
       // Notification action buttons where the platform supports them.
       if (action === 'log-hour') options.actions = [{ action: 'log-hour', title: state.settings.lang === 'ar' ? 'تسجيل الساعة' : 'Log hour' }];
@@ -7353,14 +7353,25 @@ function jsonOut(obj) {
       } catch (e) {}
     }
 
-    window.quickLogLastHour = function(catId) {
+    let quickLogSelection = { catId: '', start: '', end: '' };
+    window.selectQuickLogCat = function(catId) {
+      quickLogSelection.catId = catId;
+      document.querySelectorAll('[data-quick-cat]').forEach(el => {
+        const on = el.getAttribute('data-quick-cat') === catId;
+        el.classList.toggle('border-violet-500', on);
+        el.classList.toggle('bg-violet-50', on);
+        el.classList.toggle('dark:bg-violet-500/15', on);
+      });
+      const btn = document.getElementById('quick-log-save');
+      if (btn) btn.disabled = false;
+    };
+    window.quickLogLastHour = function(catId, startTime, endTime, note) {
       const nowH = new Date().getHours();
-      const prevStart = `${String((nowH + 23) % 24).padStart(2, '0')}:00`;
-      const prevEnd = `${String(nowH).padStart(2, '0')}:00`;
+      const prevStart = startTime || `${String((nowH + 23) % 24).padStart(2, '0')}:00`;
+      const prevEnd = endTime || `${String(nowH).padStart(2, '0')}:00`;
       const day = getDayRecord(getTodayStr());
       const cat = getCat(catId);
       const label = getCatLabel(catId);
-
       day.hourlyLogs.push({
         id: 'log_' + Date.now(),
         startTime: prevStart,
@@ -7368,7 +7379,7 @@ function jsonOut(obj) {
         description: label,
         category: catId,
         productivity: cat.prod,
-        notes: '',
+        notes: String(note || '').trim(),
         isAutoWork: false,
         isAutoSleep: false
       });
@@ -7379,31 +7390,41 @@ function jsonOut(obj) {
       showToast(state.settings.lang === 'ar' ? `تم تسجيل ${label} (${prevStart}–${prevEnd})` : `Logged ${label} (${prevStart}–${prevEnd})!`);
       renderCurrentView();
     };
+    window.saveQuickLog = function() {
+      if (!quickLogSelection.catId) return;
+      const note = document.getElementById('quick-log-note')?.value || '';
+      quickLogLastHour(quickLogSelection.catId, quickLogSelection.start, quickLogSelection.end, note);
+    };
 
-    window.openHourlyReminderPrompt = function() {
-      const nowH = new Date().getHours();
+    // Quick-log popup: prefilled with the last hour, category chips +
+    // optional note + one Save tap. Opens in-app when the reminder
+    // fires, and via deep link when the notification is tapped.
+    window.openHourlyReminderPrompt = function(endHour) {
+      const nowH = Number.isInteger(endHour) && endHour >= 0 && endHour <= 23 ? endHour : new Date().getHours();
       const prevStart = `${String((nowH + 23) % 24).padStart(2, '0')}:00`;
       const prevEnd = `${String(nowH).padStart(2, '0')}:00`;
+      quickLogSelection = { catId: '', start: prevStart, end: prevEnd };
       const isAr = state.settings.lang === 'ar';
       const quickCats = ['work', 'studying', 'learning', 'prayer', 'quran', 'exercise', 'eating', 'sleeping', 'entertainment', 'social', 'transport', 'personal', 'wasted', 'other'];
-
       openModal(isAr ? 'ماذا فعلت خلال الساعة الماضية؟' : 'What did you do during the last hour?', `
         <div class="space-y-4">
-          <p class="text-xs text-slate-500">${isAr ? `تسجيل سريع للفترة <strong>${prevStart} – ${prevEnd}</strong> بضغطة واحدة:` : `Tap a category to quickly log <strong>${prevStart} – ${prevEnd}</strong> in one click:`}</p>
+          <p class="text-xs text-slate-500">${isAr ? `الفترة <strong>${prevStart} – ${prevEnd}</strong> جاهزة — اختار عملت إيه ودوس حفظ:` : `<strong>${prevStart} – ${prevEnd}</strong> is ready — pick what you did and tap Save:`}</p>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             ${quickCats.map(id => {
               const c = getCat(id);
               return `
-                <button type="button" onclick="quickLogLastHour('${id}')" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-violet-500 text-xs font-bold text-start transition active:scale-95">
+                <button type="button" data-quick-cat="${id}" onclick="selectQuickLogCat('${id}')" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-violet-500 text-xs font-bold text-start transition active:scale-95">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
                   <span class="truncate">${getCatLabel(id)}</span>
                 </button>
               `;
             }).join('')}
           </div>
+          <input id="quick-log-note" type="text" placeholder="${isAr ? 'ملحوظة اختيارية…' : 'Optional note…'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
           <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'لاحقاً' : 'Later'}</button>
-            <button type="button" onclick="closeModal(); setSelectedDate(getTodayStr()); openLogHourModal(null, '${prevStart}', '${prevEnd}');" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'إضافة تفاصيل / وقت مخصص' : 'Add Details / Custom Time'}</button>
+            <button type="button" onclick="closeModal(); setSelectedDate(getTodayStr()); openLogHourModal(null, '${prevStart}', '${prevEnd}');" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تفاصيل أكتر' : 'More details'}</button>
+            <button type="button" id="quick-log-save" disabled onclick="saveQuickLog()" class="px-5 py-2 rounded-xl bg-violet-600 disabled:opacity-40 text-white text-xs font-bold">${isAr ? 'حفظ' : 'Save'}</button>
           </div>
         </div>
       `);
@@ -7457,6 +7478,9 @@ function jsonOut(obj) {
         },
         prayerMethod: s.prayerMethod || 'egypt',
         prayerReminders: s.prayerReminders !== false,
+        hourlyReminders: !!s.hourlyReminders,
+        quietStart: s.quietStart || '23:00',
+        quietEnd: s.quietEnd || '07:00',
         fastingReminders: s.fastingReminders !== false,
         fastingReminderTime: s.fastingReminderTime || '20:00',
         fastingSuhoorReminder: !!s.fastingSuhoorReminder,
@@ -7689,7 +7713,7 @@ function jsonOut(obj) {
             sendAppNotification(
               isAr ? `تذكير ${APP_NAME} الساعي` : `${APP_NAME} Hourly Check-In`,
               isAr ? 'ماذا فعلت خلال الساعة الماضية؟' : 'What did you do during the last hour?',
-              'hondas-day-hourly', 'log-hour'
+              'hondas-day-hourly', 'log-hour', now.getHours()
             );
             const modalEl = document.getElementById('app-modal');
             if (modalEl && modalEl.classList.contains('hidden')) {
@@ -7816,12 +7840,12 @@ function jsonOut(obj) {
       }, 15 * 60 * 1000);
     }
 
-    function handleDeepLinkAction(action) {
+    function handleDeepLinkAction(action, hour) {
       if (!action) return;
       if (action === 'log-hour') {
         state.selectedDate = getTodayStr();
         renderCurrentView();
-        openHourlyReminderPrompt();
+        openHourlyReminderPrompt(hour);
       } else if (action === 'fasting') {
         openView('fasting');
       } else if (action.startsWith('prayer-')) {
@@ -7868,7 +7892,8 @@ function jsonOut(obj) {
         const emailParam = params.get('email');
         const actionParam = params.get('action');
         if (actionParam && !loginGateRequired()) {
-          setTimeout(() => handleDeepLinkAction(actionParam), 400);
+          const hourParam = parseInt(params.get('hour'), 10);
+          setTimeout(() => handleDeepLinkAction(actionParam, Number.isInteger(hourParam) ? hourParam : undefined), 400);
           if (history && history.replaceState && !driveParam) {
             history.replaceState({}, document.title, location.pathname);
           }

@@ -889,6 +889,11 @@ check('push fields device-local in merge', html.includes('pushServerUrl: state.s
 check('no committed VAPID private key', !/VAPID_PRIVATE_KEY\s*=\s*['"][A-Za-z0-9_-]{40,}['"]/.test(html + sw));
 check('SW push handler + resubscribe', sw.includes("addEventListener('push'") && sw.includes('pushsubscriptionchange') && sw.includes('showNotification'));
 const workerSrc = fs.readFileSync(path.join(root, 'push/worker.js'), 'utf8');
+check('hourly quick-log popup: chips+note+save, prefilled range', html.includes('quick-log-note') && html.includes('saveQuickLog') && html.includes('data-quick-cat') && html.includes('openHourlyReminderPrompt = function(endHour)'));
+check('hourly deep link carries hour', html.includes("params.get('hour')") && html.includes("'hondas-day-hourly', 'log-hour', now.getHours()"));
+check('SW push action buttons + hour data', sw.includes("payload.action === 'log-hour'") && sw.includes('options.actions') && sw.includes('hour: payload.hour'));
+check('worker hourly reminder + deep link', workerSrc.includes('hourlyReminders') && workerSrc.includes('action=log-hour&hour='));
+
 check('worker endpoints + cron', ['/subscribe', '/unsubscribe', '/test', '/health', '/vapid-public-key', 'scheduled'].every(s => workerSrc.includes(s)));
 check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangler.toml'), 'utf8').includes('* * * * *'));
 
