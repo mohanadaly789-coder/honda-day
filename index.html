@@ -230,8 +230,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.4';
-    const SW_CACHE_NAME = 'daily-tracker-v11';
+    const APP_VERSION = '2026.12.24-v6.5';
+    const SW_CACHE_NAME = 'daily-tracker-v12';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -5033,19 +5033,6 @@
               </div>
             </div>
 
-            ${!('Notification' in window) || Notification.permission !== 'granted' ? `
-            <p class="text-[11px] leading-relaxed rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 p-3">
-              ${isAr ? '⚠️ الإشعارات غير مفعّلة على هذا الجهاز — لن تصلك تذكيرات الأذان والصيام خارج التطبيق. فعّلها من الزر بالأسفل. ملاحظة: التذكيرات تعمل أثناء فتح التطبيق أو عند العودة إليه خلال 10 دقائق من وقتها؛ الإشعار المضمون والتطبيق مغلق تماماً يحتاج خادم Push.' : '⚠️ Notifications are not enabled on this device — adhan/fasting reminders will not reach you outside the app. Enable them below. Note: reminders fire while the app is open or when you return within 10 minutes of their time; guaranteed delivery with the app fully closed needs a Push server.'}
-            </p>` : ''}
-            <div class="flex flex-wrap gap-2">
-              <button onclick="requestNotificationPermission()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">
-                ${isAr ? 'تفعيل الإشعارات' : 'Enable Notifications'}
-              </button>
-              <button onclick="openHourlyReminderPrompt()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'تجربة تذكير الساعة' : 'Test Hourly Prompt'}
-              </button>
-            </div>
-            <p class="text-[11px] text-slate-400 leading-relaxed">${isAr ? `ملاحظة: تعمل الإشعارات المجدولة أثناء فتح ${APP_NAME} أو عمله في الخلفية ضمن قيود المتصفح ونظام Android/iOS.` : `Note: Browser & PWA local reminders run reliably while ${APP_NAME} is open or active in the background. OS battery rules prevent exact offline timers when completely force-closed without a push server.`}</p>
           </div>
 
           <!-- Web Push (server push, works with the app fully closed) -->
@@ -5053,7 +5040,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-bold text-sm flex items-center gap-2">
                 <i data-lucide="bell-ring" class="w-4 h-4 text-violet-500"></i>
-                ${isAr ? 'إشعارات Push (حتى لو التطبيق مقفول)' : 'Push Notifications (even with the app closed)'}
+                ${isAr ? 'التنبيهات (حتى لو التطبيق مقفول)' : 'Notifications (even with the app closed)'}
               </h3>
               <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${getPushStatus().subscribed ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
                 ${getPushStatus().subscribed ? (isAr ? 'مفعّلة على الجهاز ده ✓' : 'Enabled on this device ✓') : (isAr ? 'غير مفعّلة' : 'Not enabled')}
@@ -5061,35 +5048,15 @@
             </div>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               ${isAr
-                ? 'دي الإشعارات الحقيقية: سيرفر صغير مجاني على Cloudflare بيبعتلك تذكير الأذان والإفطار والسحور في وقته حتى لو التطبيق مقفول تماماً. الإعداد مرة واحدة — الخطوات في ملف push/README.md في الريبو. كل جهاز له اشتراكه وإعداداته لوحده.'
-                : 'Real server push: a small free Cloudflare worker sends adhan/iftar/suhoor reminders on time even with the app fully closed. One-time setup — steps are in push/README.md in the repo. Each device subscribes separately.'}
-              ${getPushStatus().lastSync ? `<br>${isAr ? 'آخر مزامنة للإعدادات مع السيرفر' : 'Last prefs sync'}: ${new Date(getPushStatus().lastSync).toLocaleString(isAr ? 'ar-EG' : 'en-US')}` : ''}
+                ? 'تذكيرات الأذان والإفطار والسحور هتوصلك في وقتها حتى لو التطبيق مقفول. دوس تفعيل ووافق مرة واحدة، وخلاص — مفيش أكواد ولا إعدادات تانية.'
+                : 'Adhan, iftar and suhoor reminders arrive on time even with the app closed. Tap Enable and approve once — no codes, nothing else to set up.'}
             </p>
-            <details class="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
-              <summary class="text-[11px] font-bold text-slate-500 cursor-pointer">${isAr ? 'إعدادات متقدمة (للمالك بس — المستخدم مش محتاجها)' : 'Advanced (owner only — users never need this)'}</summary>
-            <div class="space-y-2.5 pt-3">
-              <div>
-                <label class="block text-[11px] font-semibold mb-1">${isAr ? 'رابط سيرفر الـ Push (Cloudflare Worker)' : 'Push server URL (Cloudflare Worker)'}</label>
-                <input type="url" dir="ltr" value="${escapeHtml(s.pushServerUrl || '')}" placeholder="https://honda-day-push.mohanad-personal-17.workers.dev" onchange="state.settings.pushServerUrl=this.value.trim(); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block text-[11px] font-semibold mb-1">${isAr ? 'VAPID Public Key (اختياري — بييجي من السيرفر لوحده)' : 'VAPID Public Key (optional — fetched from server)'}</label>
-                  <input type="text" dir="ltr" value="${escapeHtml(s.pushVapidPublicKey || '')}" placeholder="B..." onchange="state.settings.pushVapidPublicKey=this.value.trim(); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold mb-1">${isAr ? 'كلمة سر التجربة TEST_SECRET (لزر التجربة)' : 'Test secret TEST_SECRET (for the test button)'}</label>
-                  <input type="password" dir="ltr" value="${escapeHtml(s.pushTestSecret || '')}" placeholder="••••••••" onchange="state.settings.pushTestSecret=this.value; saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
-                </div>
-              </div>
-            </div>
-            </details>
             <div class="flex flex-wrap gap-2">
               <button onclick="enablePushNotifications()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">
-                ${isAr ? 'تفعيل إشعارات Push' : 'Enable Push Notifications'}
+                ${isAr ? 'تفعيل التنبيهات' : 'Enable Notifications'}
               </button>
               <button onclick="testPushNotification()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'إشعار تجريبي' : 'Send Test Push'}
+                ${isAr ? 'إشعار تجريبي' : 'Test Notification'}
               </button>
               <button onclick="disablePushNotifications()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
                 ${isAr ? 'إيقاف على الجهاز ده' : 'Disable on This Device'}
@@ -7507,7 +7474,7 @@ function jsonOut(obj) {
     }
     async function pushFetch(path, options) {
       const base = pushServerBase();
-      if (!base) throw new Error(state.settings.lang === 'ar' ? 'حط رابط سيرفر الـ Push الأول' : 'Enter the Push server URL first');
+      if (!base) throw new Error(state.settings.lang === 'ar' ? 'خدمة التنبيهات مش متاحة دلوقتي' : 'Notification service unavailable right now');
       const res = await fetch(base + path, options);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -7553,10 +7520,6 @@ function jsonOut(obj) {
           showToast(isAr ? 'المتصفح ده مش بيدعم Push — جرّب Chrome على أندرويد' : 'This browser does not support Push — try Chrome on Android', 'error');
           return;
         }
-        if (!pushServerBase()) {
-          showToast(isAr ? 'حط رابط سيرفر الـ Push الأول (شوف push/README.md)' : 'Enter the Push server URL first (see push/README.md)', 'error');
-          return;
-        }
         const perm = await Notification.requestPermission();
         if (perm !== 'granted') {
           showToast(isAr ? 'تم رفض إذن الإشعارات' : 'Notification permission was denied', 'error');
@@ -7578,9 +7541,9 @@ function jsonOut(obj) {
           });
         }
         await postPushSubscription(subscription);
-        showToast(isAr ? '🔔 تم تفعيل إشعارات Push — هتوصلك حتى لو التطبيق مقفول' : '🔔 Push enabled — reminders will arrive even with the app closed');
+        showToast(isAr ? '🔔 تم تفعيل التنبيهات — هتوصلك حتى لو التطبيق مقفول' : '🔔 Notifications enabled — reminders will arrive even with the app closed');
       } catch (e) {
-        showToast((isAr ? 'فشل تفعيل الـ Push: ' : 'Push setup failed: ') + (e.message || e), 'error');
+        showToast((isAr ? 'فشل تفعيل التنبيهات: ' : 'Could not enable notifications: ') + (e.message || e), 'error');
       }
       if (state.currentView === 'settings') renderCurrentView();
     };
@@ -7600,36 +7563,49 @@ function jsonOut(obj) {
           await subscription.unsubscribe();
         }
         setPushStatus({ subscribed: false, endpoint: '', lastSync: '' });
-        showToast(isAr ? 'تم إيقاف إشعارات Push على الجهاز ده' : 'Push disabled on this device');
+        showToast(isAr ? 'تم إيقاف التنبيهات على الجهاز ده' : 'Notifications disabled on this device');
       } catch (e) {
         showToast((isAr ? 'فشل الإيقاف: ' : 'Disable failed: ') + (e.message || e), 'error');
       }
       if (state.currentView === 'settings') renderCurrentView();
     };
 
+    // Test button: a LOCAL notification shown by the service worker.
+    // It needs no secret and proves permission + display work on this
+    // device. It does NOT prove closed-app server delivery — that path
+    // (worker /test) stays owner-only behind TEST_SECRET; see
+    // push/README.md for the signed-token change that would enable a
+    // true closed-app test without asking users for a secret.
     window.testPushNotification = async function() {
       const isAr = state.settings.lang === 'ar';
       try {
-        const subscription = await getPushSubscription();
-        if (!subscription) {
-          showToast(isAr ? 'فعّل إشعارات Push الأول' : 'Enable Push first', 'error');
+        if (!('Notification' in window)) {
+          showToast(isAr ? 'المتصفح ده مش بيدعم الإشعارات' : 'This browser does not support notifications', 'error');
           return;
         }
-        if (!state.settings.pushTestSecret) {
-          showToast(isAr ? 'حط كلمة سر التجربة (TEST_SECRET) الأول' : 'Enter the test secret (TEST_SECRET) first', 'error');
+        let perm = Notification.permission;
+        if (perm === 'default') perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          showToast(isAr ? 'فعّل التنبيهات الأول عشان التجربة تشتغل' : 'Enable notifications first so the test can show', 'error');
           return;
         }
-        await postPushSubscription(subscription); // make sure prefs are fresh
-        await pushFetch('/test', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-test-secret': state.settings.pushTestSecret },
-          body: JSON.stringify({ endpoint: subscription.endpoint })
-        });
-        showToast(isAr ? 'اتبعت إشعار تجريبي — اقفل التطبيق وشوفه بيوصلك' : 'Test push sent — close the app and watch it arrive');
+        const title = isAr ? 'إشعار تجريبي 🔔' : 'Test notification 🔔';
+        const body = isAr
+          ? 'ده اختبار محلي من جهازك — التنبيهات شغالة. تذكيرات الأذان والصيام بتيجي من السيرفر حتى لو التطبيق مقفول.'
+          : 'Local test from your device — notifications work. Adhan/fasting reminders come from the server even with the app closed.';
+        let shown = false;
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.ready;
+            await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'daily-tracker-test' });
+            shown = true;
+          } catch (e) {}
+        }
+        if (!shown) new Notification(title, { body, icon: 'icon-192.png' });
+        showToast(isAr ? 'اتبعت إشعار تجريبي محلي — شوفه في إشعارات جهازك' : 'Local test notification sent — check your notifications');
       } catch (e) {
-        showToast((isAr ? 'فشل الإشعار التجريبي: ' : 'Test push failed: ') + (e.message || e), 'error');
+        showToast((isAr ? 'فشل الإشعار التجريبي: ' : 'Test notification failed: ') + (e.message || e), 'error');
       }
-      if (state.currentView === 'settings') renderCurrentView();
     };
 
     // Keep the server's copy of this device's prefs fresh when settings,

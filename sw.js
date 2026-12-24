@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-tracker-v11';
+const CACHE_NAME = 'daily-tracker-v12';
 const RUNTIME_CACHE = 'daily-tracker-runtime-v11';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 

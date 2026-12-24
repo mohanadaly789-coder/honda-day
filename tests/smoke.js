@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.4 + SW cache v11', html.includes("APP_VERSION = '2026.12.24-v6.4'") && sw.includes('daily-tracker-v11'));
+check('version v6.5 + SW cache v12', html.includes("APP_VERSION = '2026.12.24-v6.5'") && sw.includes('daily-tracker-v12'));
 
 
 console.log('Design identity (violet, no green)');
@@ -825,7 +825,10 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
   check('offline queue for account sync', html.includes('SUPABASE_QUEUE_KEY') && html.includes('queueSupabaseDay'));
   check('old storage key + backup folder compat',
     html.includes("const STORAGE_KEY = 'myday_app_state_v3'") && html.includes('"Honda\'s Day Backups"'));
-  check('push advanced fields folded', html.includes('<details') && html.includes('إعدادات متقدمة'));
+  check('no codes in settings UI', !html.includes('إعدادات متقدمة') && !html.includes('رابط سيرفر الـ Push') && !html.includes('كلمة سر التجربة') && !html.includes('onchange="state.settings.pushServerUrl') && !html.includes('onchange="state.settings.pushTestSecret'));
+check('simple notifications card', html.includes('التنبيهات (حتى لو التطبيق مقفول)') && html.includes('مفيش أكواد') && html.includes('تفعيل التنبيهات'));
+check('test is local, no secret needed', html.includes('اختبار محلي من جهازك') && !html.includes("'x-test-secret': state.settings.pushTestSecret"));
+check('push defaults hardcoded + keys preserved', html.includes("DEFAULT_PUSH_SERVER_URL = 'https://honda-day-push.mohanad-personal-17.workers.dev'") && html.includes("pushFetch('/vapid-public-key')") && html.includes("'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret'"));
 }
 
 // Login-first gate (v6.4): gate before app, password auth, offline session.
@@ -880,7 +883,7 @@ console.log('Web Push (client + service worker)');
 for (const f of ['push/worker.js', 'push/wrangler.toml', 'push/README.md', 'push/keygen.html']) {
   check(f + ' exists', fs.existsSync(path.join(root, f)));
 }
-check('push settings UI present', html.includes('إشعارات Push (حتى لو التطبيق مقفول)') && html.includes('enablePushNotifications') && html.includes('testPushNotification') && html.includes('disablePushNotifications'));
+check('push settings UI present', html.includes('التنبيهات (حتى لو التطبيق مقفول)') && html.includes('enablePushNotifications') && html.includes('testPushNotification') && html.includes('disablePushNotifications'));
 check('push prefs sync on change', html.includes('syncPushPrefsDebounced') && html.includes("pushFetch('/subscribe'"));
 check('push fields device-local in merge', html.includes('pushServerUrl: state.settings.pushServerUrl'));
 check('no committed VAPID private key', !/VAPID_PRIVATE_KEY\s*=\s*['"][A-Za-z0-9_-]{40,}['"]/.test(html + sw));
