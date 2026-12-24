@@ -466,7 +466,7 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.13 + SW cache v20', html.includes("APP_VERSION = '2026.12.24-v6.13'") && sw.includes('daily-tracker-v20'));
+check('version v6.14 + SW cache v21', html.includes("APP_VERSION = '2026.12.24-v6.14'") && sw.includes('daily-tracker-v21'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
@@ -589,6 +589,43 @@ check('schema allows tasks kind + widening SQL',
     ns.taskDeadlineReminderAt(T('r3',{deadlineDate:'2026-12-26',deadlineTime:'18:00',deadlineReminder:'hour-before'})).getHours()===17);
   check('nearest deadline in stats',
     ns.taskStatsToday(dlTasks,'2026-12-24',600).nearestDeadline.id==='dlpast');
+
+  // Dashboard rows: nearest-deadline task appears as a row even when it is
+  // unscheduled/later (his screenshot: سيشن today + ورق الجيش deadline Dec 31)
+  const dashTasks=[T('session',{time:'19:00',durationMin:120}),
+    T('army',{date:'',durationMin:120,deadlineDate:'2026-12-31'})];
+  const dash=ns.dashboardTaskList(dashTasks,'2026-12-24',16*60);
+  check('dashboard list includes deadline task row',
+    dash.list.map(t=>t.id).join(',')==='session,army' && dash.nearestDeadline.id==='army');
+  const dashFull=ns.dashboardTaskList([
+    T('o1',{date:'2026-12-23'}),T('t1',{time:'18:00'}),T('t2',{time:'19:00'}),
+    T('t3',{time:'20:00'}),T('dl',{date:'',deadlineDate:'2026-12-31'})],'2026-12-24',16*60);
+  check('dashboard list max 3 today + deadline, overdue ids kept',
+    dashFull.list.map(t=>t.id).join(',')==='o1,t1,t2,dl' && dashFull.overdueIds.join(',')==='o1');
+  const dashDedupe=ns.dashboardTaskList([
+    T('both',{time:'19:00',deadlineDate:'2026-12-31'})],'2026-12-24',16*60);
+  check('dashboard list dedupes deadline already listed',
+    dashDedupe.list.length===1 && dashDedupe.list[0].id==='both');
+  check('dashboard deadline row wired with done/snooze row',
+    html.includes('dashboardTaskList(state.tasks') && html.includes('overdueIds.includes(t.id)'));
+
+  // Dashboard visibility windows (default every day; 7/3/1 days before; due day only)
+  const vis=(show,dl)=>ns.taskDashboardVisible(T('v',{date:'',deadlineDate:dl,dashboardShow:show}),'2026-12-24',600);
+  check('dashboard visibility windows',
+    vis('always','2026-12-31')===true && vis(undefined,'2026-12-31')===true &&
+    vis('7','2026-12-31')===true && vis('7','2027-01-05')===false &&
+    vis('3','2026-12-27')===true && vis('3','2026-12-31')===false &&
+    vis('1','2026-12-25')===true && vis('1','2026-12-27')===false &&
+    vis('due','2026-12-24')===true && vis('due','2026-12-25')===false &&
+    vis('always','2026-12-23')===false);
+  const pinnedMany=ns.dashboardTaskList([1,2,3,4].map(i=>
+    T('p'+i,{date:'',deadlineDate:'2026-12-2'+(4+i),dashboardShow:'always'})),'2026-12-24',600);
+  check('dashboard pinned deadline tasks cap 3 nearest',
+    pinnedMany.list.map(t=>t.id).join(',')==='p1,p2,p3');
+  check('dashboardShow normalize default + merge additive + UI chips',
+    ns.normalizeTask(T('z',{dashboardShow:'bogus'})).dashboardShow==='always' &&
+    ns.mergeTasks([T('a')],[T('a',{dashboardShow:'3',updatedAt:'2026-12-24T10:00:00Z'})],{},{},false).tasks[0].dashboardShow==='3' &&
+    html.includes('اظهرها في الداشبورد') && html.includes('متظهرش غير في يومها'));
 
   // Streak badge states + colors (done = yellow ring + lit flame, no halo)
   check('streak badge states done/pending/zero',
@@ -827,7 +864,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.13 + SW cache v20', html.includes("APP_VERSION = '2026.12.24-v6.13'") && sw.includes('daily-tracker-v20'));
+check('version v6.14 + SW cache v21 (settings section)', html.includes("APP_VERSION = '2026.12.24-v6.14'") && sw.includes('daily-tracker-v21'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');

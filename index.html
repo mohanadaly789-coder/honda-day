@@ -235,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.13';
-    const SW_CACHE_NAME = 'daily-tracker-v20';
+    const APP_VERSION = '2026.12.24-v6.14';
+    const SW_CACHE_NAME = 'daily-tracker-v21';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -1160,6 +1160,10 @@
         deadlineDate: /^\d{4}-\d{2}-\d{2}$/.test(t.deadlineDate || '') ? t.deadlineDate : '',
         deadlineTime: /^\d{2}:\d{2}$/.test(t.deadlineTime || '') ? t.deadlineTime : '',
         deadlineReminder: ['day-before','morning','hour-before'].includes(t.deadlineReminder) ? t.deadlineReminder : null,
+        // Dashboard visibility for deadline tasks: 'always' (default, every
+        // day), '1'/'3'/'7' (from that many days before the deadline), or
+        // 'due' (only on the deadline day itself).
+        dashboardShow: ['always','1','3','7','due'].includes(String(t.dashboardShow)) ? String(t.dashboardShow) : 'always',
         done: !!t.done,
         doneAt: t.doneAt || '',
         createdAt: t.createdAt || '',
@@ -1286,6 +1290,33 @@
         totalCount: datedToday.length,
         overdueCount: g.overdue.length
       };
+    }
+    // Is a deadline task inside its chosen dashboard visibility window?
+    // Default 'always' = in front of his eyes every day until done.
+    function taskDashboardVisible(t, todayStr, nowMin) {
+      const n = normalizeTask(t);
+      if (!n || n.done || !n.deadlineDate) return false;
+      const st = taskDeadlineState(n, todayStr, nowMin);
+      if (!st || st.passed) return false; // passed already shows as overdue
+      if (n.dashboardShow === 'always') return true;
+      if (n.dashboardShow === 'due') return st.daysLeft === 0;
+      return st.daysLeft <= Number(n.dashboardShow);
+    }
+    // Dashboard rows: up to 3 overdue/today tasks, plus deadline tasks inside
+    // their visibility window as their own rows when not already listed
+    // (even if scheduled later or unscheduled), nearest deadline first,
+    // capped at 3 pinned so the card stays calm.
+    function dashboardTaskList(tasks, todayStr, nowMin) {
+      const g = taskGroups(tasks, todayStr, nowMin);
+      const list = [...g.overdue, ...g.today].slice(0, 3);
+      const all = (tasks || []).map(normalizeTask).filter(Boolean);
+      const nearestDeadline = all
+        .filter(t => !t.done && t.deadlineDate).sort(taskCompare)[0] || null;
+      const pinned = all
+        .filter(t => taskDashboardVisible(t, todayStr, nowMin) && !list.some(x => x.id === t.id))
+        .sort(taskCompare).slice(0, 3);
+      list.push(...pinned);
+      return { list, overdueIds: g.overdue.map(t => t.id), nearestDeadline };
     }
     function taskDurationLabel(min, isAr) {
       const m = Math.round(Number(min) || 0);
@@ -4956,16 +4987,16 @@
           <button type="submit" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold">${isAr ? 'ضيف' : 'Add'}</button>
         </form>`;
     }
-    // Dashboard card: hero + next open tasks with one-tap check.
+    // Dashboard card: hero + next open tasks with one-tap check, plus the
+    // nearest-deadline task as a row when it is not already among them.
     function dashboardTasksHtml() {
       const isAr = state.settings.lang === 'ar';
-      const g = taskGroups(state.tasks, getTodayStr(), timeToMin(getCurrentHHMM()));
-      const open = [...g.overdue, ...g.today].slice(0, 3);
+      const { list: open, overdueIds } = dashboardTaskList(state.tasks, getTodayStr(), timeToMin(getCurrentHHMM()));
       return `
         <div class="space-y-3">
           ${tasksHeroHtml()}
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-2">
-            ${open.length ? open.map(t => taskRowHtml(t, g.overdue.includes(t) ? 'overdue' : 'today')).join('')
+            ${open.length ? open.map(t => taskRowHtml(t, overdueIds.includes(t.id) ? 'overdue' : 'today')).join('')
               : `<p class="text-xs text-slate-500 px-4 py-3">${isAr ? 'اكتب اللي محتاج تفتكره هنا، وهنفكرك في وقته.' : 'Write what you need to remember here, and we will remind you in time.'}</p>`}
             ${tasksQuickAddHtml()}
             <button onclick="openView('tasks')" class="w-full text-center text-xs font-bold text-violet-600 dark:text-violet-300 py-2.5">${isAr ? 'كل التاسكس' : 'All tasks'} →</button>
@@ -5125,8 +5156,9 @@
       const today = getTodayStr();
       taskDraft = existing ? { ...existing } : {
         id: '', title: '', notes: '', date: today, time: '',
-        durationMin: 60, reminderMinBefore: 15, deadlineDate: '', deadlineTime: '', deadlineReminder: null, done: false
+        durationMin: 60, reminderMinBefore: 15, deadlineDate: '', deadlineTime: '', deadlineReminder: null, dashboardShow: 'always', done: false
       };
+      if (!taskDraft.dashboardShow) taskDraft.dashboardShow = 'always';
       const when = !taskDraft.date ? 'later'
         : taskDraft.date === today ? 'today'
         : taskDraft.date === addDaysStr(today, 1) ? 'tomorrow' : 'date';
@@ -5195,6 +5227,16 @@
               ${chip('deadlineReminder','hour-before', isAr ? 'قبلها بساعة' : '1h before', taskDraft.deadlineReminder==='hour-before')}
               ${chip('deadlineReminder','none', isAr ? 'من غير تنبيه' : 'No reminder', !taskDraft.deadlineReminder)}
             </div>
+            <div class="${taskDraft.deadlineDate ? '' : 'hidden'}" id="task-dashboard-show">
+              <p class="text-xs font-extrabold mb-2 mt-4">${isAr ? 'اظهرها في الداشبورد' : 'Show on dashboard'}</p>
+              <div class="flex flex-wrap gap-2">
+                ${chip('dashboardShow','always', isAr ? 'كل يوم' : 'Every day', taskDraft.dashboardShow==='always')}
+                ${chip('dashboardShow','7', isAr ? 'قبل آخر معاد بأسبوع' : '1 week before deadline', taskDraft.dashboardShow==='7')}
+                ${chip('dashboardShow','3', isAr ? 'قبل آخر معاد بـ 3 أيام' : '3 days before deadline', taskDraft.dashboardShow==='3')}
+                ${chip('dashboardShow','1', isAr ? 'قبل آخر معاد بيوم' : '1 day before deadline', taskDraft.dashboardShow==='1')}
+                ${chip('dashboardShow','due', isAr ? 'متظهرش غير في يومها' : 'Only on its day', taskDraft.dashboardShow==='due')}
+              </div>
+            </div>
           </div>
           ${gapHint}
           <textarea id="task-notes" rows="2" maxlength="1000" placeholder="${isAr ? 'ملاحظة (اختياري)' : 'Note (optional)'}"
@@ -5229,11 +5271,13 @@
         else if (value === 'today') taskDraft.deadlineDate = today;
         else if (value === 'tomorrow') taskDraft.deadlineDate = addDaysStr(today,1);
         else if (value === 'date' && !taskDraft.deadlineDate) taskDraft.deadlineDate = addDaysStr(today,2);
-        const f=document.getElementById('task-deadline-fields'), r=document.getElementById('task-deadline-reminders');
+        const f=document.getElementById('task-deadline-fields'), r=document.getElementById('task-deadline-reminders'), s=document.getElementById('task-dashboard-show');
         if (f) f.classList.toggle('hidden', !taskDraft.deadlineDate);
         if (r) r.classList.toggle('hidden', !taskDraft.deadlineDate);
+        if (s) s.classList.toggle('hidden', !taskDraft.deadlineDate);
         const dd=document.getElementById('task-deadline-date'); if (dd && taskDraft.deadlineDate) dd.value=taskDraft.deadlineDate;
       } else if (group === 'deadlineReminder') taskDraft.deadlineReminder = value==='none' ? null : value;
+      else if (group === 'dashboardShow') taskDraft.dashboardShow = value;
       else if (group === 'duration') taskDraft.durationMin = Number(value);
       else if (group === 'reminder') taskDraft.reminderMinBefore = value === 'none' ? null : Number(value);
       document.querySelectorAll('[data-task-chip]').forEach(el => {
