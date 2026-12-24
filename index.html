@@ -997,8 +997,56 @@
     function calcDurationMin(start, end) {
       if (!start || !end) return 0;
       let diff = timeToMin(end) - timeToMin(start);
-      if (diff <= 0) diff += 1440;
+      if (diff < 0) diff += 1440;
       return diff;
+    }
+
+    // Split sleep: the main sleep interval plus every additional
+    // 'sleeping' hourly log (naps / second sleep), unioned so overlaps
+    // and the auto sleep block (identical to the main interval) never
+    // double-count. Overnight intervals wrap past midnight; equal
+    // start/end is zero, never 24h.
+    function sleepIntervalParts(start, end) {
+      const valid = v => /^\d{1,2}:\d{2}$/.test(v || '') &&
+        timeToMin(v) >= 0 && timeToMin(v) < 1440;
+      if (!valid(start) || !valid(end)) return [];
+      const a = timeToMin(start), b = timeToMin(end);
+      if (a === b) return [];
+      if (b > a) return [[a, b]];
+      const parts = [[a, 1440]];
+      if (b > 0) parts.push([0, b]);
+      return parts;
+    }
+
+    function computeSleepSessions(day) {
+      if (!day) return [];
+      const parts = [];
+      if (day.sleep) parts.push(...sleepIntervalParts(day.sleep.bedtime, day.sleep.wakeTime));
+      (day.hourlyLogs || []).forEach(l => {
+        if (l && l.category === 'sleeping') {
+          parts.push(...sleepIntervalParts(l.startTime, l.endTime));
+        }
+      });
+      parts.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      const merged = [];
+      parts.forEach(iv => {
+        const last = merged[merged.length - 1];
+        if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]);
+        else merged.push([...iv]);
+      });
+      // Re-join an overnight session split at midnight for display.
+      if (merged.length > 1 && merged[0][0] === 0 && merged[merged.length - 1][1] === 1440) {
+        const first = merged.shift(), last = merged.pop();
+        merged.push([last[0], first[1] + 1440]);
+      }
+      return merged.map(([a, b]) => ({
+        startMin: a, endMin: b, minutes: b - a,
+        startTime: minToHHMM(a), endTime: minToHHMM(b)
+      }));
+    }
+
+    function computeSleepMinutes(day) {
+      return computeSleepSessions(day).reduce((sum, x) => sum + x.minutes, 0);
     }
 
     function minToHoursStr(min) {
@@ -1645,9 +1693,8 @@
         ? Math.max(0, calcDurationMin(day.work.startTime, day.work.endTime) - (Number(day.work.breakMin) || 0))
         : 0;
 
-      const sleepMin = (day.sleep?.bedtime && day.sleep?.wakeTime)
-        ? calcDurationMin(day.sleep.bedtime, day.sleep.wakeTime)
-        : 0;
+      const sleepSessions = computeSleepSessions(day);
+      const sleepMin = sleepSessions.reduce((sum, x) => sum + x.minutes, 0);
 
       const remainingFreeMin = Math.max(0, 1440 - workScheduledMin - (sleepMin || 480));
       const clampedTrackedMin = Math.min(1440, trackedMin);
@@ -1678,7 +1725,7 @@
 
       return {
         productiveMin, workMin, studyMin, entertainmentMin, wastedMin, trackedMin: clampedTrackedMin,
-        untrackedMin, workScheduledMin, sleepMin, remainingFreeMin,
+        untrackedMin, workScheduledMin, sleepMin, sleepSessions, remainingFreeMin,
         prayersDone, prayersOnTime, prayersDelayed, prayersMissed,
         habitsDone, habitsTotal, quranJuzCount, quranRubsToday, progressPct, fastingDone
       };
@@ -4038,7 +4085,9 @@
     function renderSleepView(el) {
       const day = getDayRecord(state.selectedDate);
       const sl = day.sleep || { bedtime: '', wakeTime: '', quality: 4, notes: '' };
-      const durMin = (sl.bedtime && sl.wakeTime) ? calcDurationMin(sl.bedtime, sl.wakeTime) : 0;
+      const sleepSessions = computeSleepSessions(day);
+      const durMin = sleepSessions.reduce((sum, x) => sum + x.minutes, 0);
+      const isAr = state.settings.lang === 'ar';
 
       const labels = [], data = [];
       const [y, m, d] = state.selectedDate.split('-').map(Number);
@@ -4046,8 +4095,7 @@
         const dt = new Date(y, m - 1, d - i);
         const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
         labels.push(ds.slice(5));
-        const r = state.days[ds]?.sleep;
-        data.push(r?.bedtime && r?.wakeTime ? +(calcDurationMin(r.bedtime, r.wakeTime) / 60).toFixed(1) : 0);
+        data.push(+(computeSleepMinutes(state.days[ds]) / 60).toFixed(1));
       }
 
       el.innerHTML = `
@@ -4073,10 +4121,22 @@
               <input type="text" id="sl-notes" value="${escapeHtml(sl.notes || '')}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-sm font-bold text-violet-500">${state.settings.lang === 'ar' ? 'المدة:' : 'Duration:'} ${durMin ? minToHoursStr(durMin) : '--'}</span>
+              <span class="text-sm font-bold text-violet-500">${isAr ? 'إجمالي النوم:' : 'Total sleep:'} ${durMin ? minToHoursStr(durMin) : '--'}${sleepSessions.length > 1 ? ` (${sleepSessions.length} ${isAr ? 'فترات' : 'sessions'})` : ''}</span>
               <button type="submit" class="px-6 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">${t('save')}</button>
             </div>
           </form>
+
+          ${sleepSessions.length ? `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
+            <h3 class="font-bold text-sm mb-3">${isAr ? 'فترات النوم' : 'Sleep sessions'} - ${minToHoursStr(durMin)}</h3>
+            <div class="space-y-2">
+              ${sleepSessions.map(x => `
+                <div class="flex items-center justify-between text-sm">
+                  <span dir="ltr" class="font-semibold">${x.startTime} - ${x.endTime}</span>
+                  <span class="text-violet-500 font-bold">${minToHoursStr(x.minutes)}</span>
+                </div>`).join('')}
+            </div>
+          </div>` : ''}
 
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800">
             <h3 class="font-bold text-sm mb-3">${state.settings.lang === 'ar' ? 'ساعات النوم (آخر 7 أيام)' : 'Last 7 Days Sleep (Hours)'}</h3>
@@ -7967,7 +8027,7 @@ function jsonOut(obj) {
         habitsCompleted += hDone;
         hourlyLogs += (day.hourlyLogs || []).length;
         if (day.work?.isWorkingDay === true) workDays++;
-        if (day.sleep?.bedtime && day.sleep?.wakeTime) sleepNights++;
+        if (computeSleepMinutes(day) > 0) sleepNights++;
         dailyFlags[ds] = {
           prayersDone: pDone, habitsDone: hDone,
           prayers: Object.fromEntries(prayerIds.map(id => [id,

@@ -55,6 +55,7 @@ function extract(startMarker, endMarker) {
   return html.slice(a, b);
 }
 const logic = [
+  extract('function timeToMin', 'function getCurrentHHMM'),
   extract('const HIJRI_MONTHS_EN', '// Offline Astronomical Fallback'),
   extract('function tsMs(v)', 'function getDayRecord'),
   extract('function mergeDayRecords', 'async function fetchCloudPayload'),
@@ -1025,6 +1026,43 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
     gs.unloggedMinutesForDate('2026-12-24') === gs.unloggedGapsForDate('2026-12-24').reduce((s, g) => s + g.minutes, 0));
   check('hourly UI whole-gap fill + grouped rows', html.includes('Fill whole gap') && html.includes('unloggedGapsForDate') && html.includes('<details'));
   check('no fixed 6-23 gap loop', !html.includes('for (let h = 6; h < 23; h++)'));
+}
+// Split sleep: main interval + additional sleeping logs, unioned.
+{
+  const sleepLogic = extract('function timeToMin', 'function getCurrentHHMM');
+  const ss = { console };
+  vm.createContext(ss);
+  vm.runInContext(sleepLogic +
+    '\nthis.computeSleepMinutes=computeSleepMinutes;this.computeSleepSessions=computeSleepSessions;this.calcDurationMin=calcDurationMin;', ss);
+  const shotDay = { sleep: { bedtime: '00:00', wakeTime: '04:30' }, hourlyLogs: [
+    { startTime: '00:00', endTime: '04:30', category: 'sleeping', isAutoSleep: true },
+    { startTime: '06:00', endTime: '11:30', category: 'sleeping' },
+    { startTime: '11:30', endTime: '12:00', category: 'wasted' }] };
+  check('split sleep screenshot day = 10h not 4h30', ss.computeSleepMinutes(shotDay) === 600);
+  check('split sleep sessions listed', ss.computeSleepSessions(shotDay)
+    .map(x => x.startTime + '-' + x.endTime).join() === '00:00-04:30,06:00-11:30');
+  check('auto sleep block identical to main deduped', ss.computeSleepMinutes({
+    sleep: { bedtime: '23:00', wakeTime: '07:00' },
+    hourlyLogs: [{ startTime: '23:00', endTime: '07:00', category: 'sleeping', isAutoSleep: true }] }) === 480);
+  check('overlapping sleep logs unioned, not summed', ss.computeSleepMinutes({
+    sleep: { bedtime: '00:00', wakeTime: '04:30' },
+    hourlyLogs: [{ startTime: '04:00', endTime: '06:00', category: 'sleeping' }] }) === 360);
+  check('nap-only day counts', ss.computeSleepMinutes({
+    sleep: { bedtime: '', wakeTime: '' },
+    hourlyLogs: [{ startTime: '13:00', endTime: '14:30', category: 'sleeping' }] }) === 90);
+  check('overnight main + morning extension unioned', ss.computeSleepMinutes({
+    sleep: { bedtime: '23:00', wakeTime: '07:00' },
+    hourlyLogs: [{ startTime: '06:00', endTime: '08:00', category: 'sleeping' }] }) === 540);
+  check('overnight session shown as one', ss.computeSleepSessions({
+    sleep: { bedtime: '23:00', wakeTime: '07:00' }, hourlyLogs: [] })
+    .map(x => x.startTime + '-' + x.endTime + ':' + x.minutes).join() === '23:00-07:00:480');
+  check('equal sleep times = 0, not 24h', ss.computeSleepMinutes({
+    sleep: { bedtime: '07:00', wakeTime: '07:00' },
+    hourlyLogs: [{ startTime: '07:00', endTime: '07:00', category: 'sleeping' }] }) === 0 &&
+    ss.calcDurationMin('07:00', '07:00') === 0);
+  check('sleep view shows total + sessions, chart uses helper',
+    html.includes('computeSleepSessions(day)') && html.includes('فترات النوم') &&
+    html.includes('computeSleepMinutes(state.days[ds])'));
 }
 // Prayer place + per-prayer streak + dashboard edit.
 {
