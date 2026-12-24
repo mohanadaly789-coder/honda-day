@@ -465,7 +465,8 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.12 + SW cache v19', html.includes("APP_VERSION = '2026.12.24-v6.12'") && sw.includes('daily-tracker-v19'));
+check('version v6.13 + SW cache v20', html.includes("APP_VERSION = '2026.12.24-v6.13'") && sw.includes('daily-tracker-v20'));
+check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
   html.includes('dashboardTasksHtml') && html.includes('تاسكس النهاردة'));
@@ -563,6 +564,30 @@ check('schema allows tasks kind + widening SQL',
     '2026-12-24', 14);
   check('upcoming task reminders window + open only',
     upcoming.length === 1 && upcoming[0].id === 'r');
+
+  // Deadline: passed -> overdue regardless schedule; today/tomorrow grouping; urgency sort; labels; reminder
+  const dlTasks=[T('dlpast',{date:'',deadlineDate:'2026-12-23'}),
+    T('dltoday',{date:'2026-12-30',deadlineDate:'2026-12-24'}),
+    T('dltmr',{date:'',deadlineDate:'2026-12-25'}),
+    T('dllater',{date:'',deadlineDate:'2026-12-27'}),
+    T('dlpassedtime',{date:'2026-12-30',deadlineDate:'2026-12-24',deadlineTime:'15:00'})];
+  const dg=ns.taskGroups(dlTasks,'2026-12-24',16*60);
+  check('deadline grouping overdue/today/tomorrow/later',
+    dg.overdue.map(t=>t.id).join(',')==='dlpast,dlpassedtime' && dg.today.map(t=>t.id).join(',')==='dltoday' &&
+    dg.tomorrow.map(t=>t.id).join(',')==='dltmr' && dg.later.map(t=>t.id).join(',')==='dllater');
+  check('deadline labels countdown ar/en',
+    ns.taskDeadlineLabel(dlTasks[3],'2026-12-24',600,true).includes('باقي 3 أيام') &&
+    ns.taskDeadlineLabel(dlTasks[1],'2026-12-24',600,true).includes('النهاردة آخر يوم') &&
+    ns.taskDeadlineLabel(dlTasks[0],'2026-12-24',600,false).includes('deadline passed'));
+  check('deadline normalize + merge additive',
+    ns.normalizeTask(T('z',{deadlineDate:'bad',deadlineReminder:'x'})).deadlineDate==='' &&
+    ns.mergeTasks([T('a')], [T('a',{deadlineDate:'2026-12-26',updatedAt:'2026-12-24T10:00:00Z'})],{},{},false).tasks[0].deadlineDate==='2026-12-26');
+  const dlRem=ns.taskDeadlineReminderAt(T('r2',{deadlineDate:'2026-12-26',deadlineReminder:'day-before'}));
+  check('deadline reminder day-before/morning/hour',
+    dlRem.getDate()===25 && dlRem.getHours()===20 &&
+    ns.taskDeadlineReminderAt(T('r3',{deadlineDate:'2026-12-26',deadlineTime:'18:00',deadlineReminder:'hour-before'})).getHours()===17);
+  check('nearest deadline in stats',
+    ns.taskStatsToday(dlTasks,'2026-12-24',600).nearestDeadline.id==='dlpast');
 
   // Streak badge states + colors (done = yellow ring + lit flame, no halo)
   check('streak badge states done/pending/zero',
@@ -801,7 +826,8 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.12 + SW cache v19', html.includes("APP_VERSION = '2026.12.24-v6.12'") && sw.includes('daily-tracker-v19'));
+check('version v6.13 + SW cache v20', html.includes("APP_VERSION = '2026.12.24-v6.13'") && sw.includes('daily-tracker-v20'));
+check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');
 check('place key per-device + hash routing present',
