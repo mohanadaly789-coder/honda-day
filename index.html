@@ -235,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.9';
-    const SW_CACHE_NAME = 'daily-tracker-v16';
+    const APP_VERSION = '2026.12.24-v6.10';
+    const SW_CACHE_NAME = 'daily-tracker-v17';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -2123,8 +2123,9 @@
 
     // All unlogged gaps for the day up to endMin (now for today, 1440
     // for past days): before the first log, between logs, and after the
-    // last log. Blocks are 30 min anchored at each gap start (logged to
-    // 15:30 -> 15:30-16:00, 16:00-16:30) plus one whole-gap fill.
+    // last log. Blocks are 1 hour anchored at each gap start (logged to
+    // 15:30 -> 15:30-16:30, 16:30-17:30; last block may be partial)
+    // plus one whole-gap fill.
     // Future time is never a gap. Sleep/work blocks are logs, so they
     // count as covered; overnight logs wrap past midnight.
     function computeUnloggedGaps(logs, opts = {}) {
@@ -2148,8 +2149,8 @@
         const end = Math.min(gapEnd, endLimit);
         if (end - gapStart < 5 || gapStart >= endLimit) return;
         const blocks = [];
-        for (let t = gapStart; t < end; t += 30) {
-          blocks.push({ start: minToHHMM(t), end: minToHHMM(Math.min(t + 30, end)) });
+        for (let t = gapStart; t < end; t += 60) {
+          blocks.push({ start: minToHHMM(t), end: minToHHMM(Math.min(t + 60, end)) });
         }
         gaps.push({ start: minToHHMM(gapStart), end: minToHHMM(end), minutes: end - gapStart, blocks });
       };
@@ -3115,7 +3116,7 @@
           ${gaps.length ? `
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
               <h3 class="font-bold text-sm mb-1 text-slate-500">${state.settings.lang === 'ar' ? 'وقت غير مسجّل' : 'Unlogged Time'} (${minToHoursStr(gaps.reduce((s, g) => s + g.minutes, 0))})</h3>
-              <p class="text-[11px] text-slate-400 mb-3">${state.settings.lang === 'ar' ? 'كل الفجوات من أول اليوم لحد دلوقتي. املأ الفجوة كلها مرة واحدة، أو افتحها واختار بلوك نص ساعة.' : 'Every gap from the start of the day until now. Fill a whole gap at once, or expand it and pick a 30-minute block.'}</p>
+              <p class="text-[11px] text-slate-400 mb-3">${state.settings.lang === 'ar' ? 'كل الفجوات من أول اليوم لحد دلوقتي. املأ الفجوة كلها مرة واحدة، أو افتحها واختار بلوك ساعة.' : 'Every gap from the start of the day until now. Fill a whole gap at once, or expand it and pick a 1-hour block.'}</p>
               <div class="space-y-2.5">
                 ${gaps.map((g, gi) => `
                   <details ${gi === gaps.length - 1 ? 'open' : ''} class="rounded-xl border ${gi === gaps.length - 1 ? 'border-violet-300 dark:border-violet-700 bg-violet-50/50 dark:bg-violet-500/10' : 'border-slate-200 dark:border-slate-700'} p-2.5">

@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.9 + SW cache v16', html.includes("APP_VERSION = '2026.12.24-v6.9'") && sw.includes('daily-tracker-v16'));
+check('version v6.10 + SW cache v17', html.includes("APP_VERSION = '2026.12.24-v6.10'") && sw.includes('daily-tracker-v17'));
 
 console.log('Keep-place refresh navigation');
 check('place key per-device + hash routing present',
@@ -786,7 +786,7 @@ check('no exact-minute prayer matching', !html.includes('pTimes[p.id] === nowHHM
 
 
 console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, updates');
-// Dynamic gaps: logged to 15:30, next log 16:30 -> 15:30-16:00, 16:00-16:30.
+// Dynamic gaps: logged to 15:30, next log 16:30 -> one 1-hour block 15:30-16:30.
 {
   const gapLogic = extract('function timeToMin', 'function calcDurationMin') +
     extract('// All unlogged gaps', 'window.quickMarkPrayer');
@@ -800,8 +800,8 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
   ], { endMin: 18 * 60 });
   check('leading gap before first log 00:00-14:00', gaps[0].start === '00:00' && gaps[0].end === '14:00');
   check('gap from actual logging end 15:30-16:30', gaps[1].start === '15:30' && gaps[1].end === '16:30');
-  check('gap blocks 15:30-16:00 + 16:00-16:30',
-    gaps[1].blocks.map(b => b.start + '-' + b.end).join() === '15:30-16:00,16:00-16:30');
+  check('gap block is 1 hour 15:30-16:30',
+    gaps[1].blocks.map(b => b.start + '-' + b.end).join() === '15:30-16:30');
   check('trailing gap to now', gaps[2].start === '17:00' && gaps[2].end === '18:00');
   check('no logs -> one gap from midnight to now',
     JSON.stringify(gs.computeUnloggedGaps([], { endMin: 600 }).map(g => g.start + '-' + g.end)) === '["00:00-10:00"]');
@@ -813,8 +813,12 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
     shot.map(g => g.start + '-' + g.end).join() === '00:00-12:00,14:00-14:23');
   check('gap total matches header (12h23m, future excluded)',
     shot.reduce((s, g) => s + g.minutes, 0) === 743);
-  check('long gap blocks anchored 00:00,00:30...',
-    shot[0].blocks.length === 24 && shot[0].blocks[1].start === '00:30');
+  check('long gap 1-hour blocks anchored 00:00,01:00...',
+    shot[0].blocks.length === 12 && shot[0].blocks[1].start === '01:00' && shot[0].blocks[11].end === '12:00');
+  check('latest gap partial block 14:00-14:23',
+    shot[1].blocks.map(b => b.start + '-' + b.end).join() === '14:00-14:23');
+  check('block labels say 1 hour ar/en',
+    html.includes('بلوك ساعة') && html.includes('1-hour block') && !html.includes('بلوك نص ساعة'));
   const overnight = gs.computeUnloggedGaps([
     { startTime: '23:00', endTime: '06:00' }, { startTime: '07:00', endTime: '08:00' }
   ], { endMin: 1440 });
