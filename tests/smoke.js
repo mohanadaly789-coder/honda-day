@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.3 + SW cache v10', html.includes("APP_VERSION = '2026.12.24-v6.3'") && sw.includes('daily-tracker-v10'));
+check('version v6.4 + SW cache v11', html.includes("APP_VERSION = '2026.12.24-v6.4'") && sw.includes('daily-tracker-v11'));
 
 
 console.log('Design identity (violet, no green)');
@@ -826,6 +826,44 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
   check('old storage key + backup folder compat',
     html.includes("const STORAGE_KEY = 'myday_app_state_v3'") && html.includes('"Honda\'s Day Backups"'));
   check('push advanced fields folded', html.includes('<details') && html.includes('إعدادات متقدمة'));
+}
+
+// Login-first gate (v6.4): gate before app, password auth, offline session.
+{
+  check('login gate overlay + early decision before paint',
+    html.includes('id="login-gate"') && html.includes('daily_tracker_supabase_session_v1') &&
+    html.includes('access_token=') && html.includes('z-[80]'));
+  check('gate: google + magic link alternatives, no guest skip',
+    html.includes("supabaseSignInGoogle(false)") && html.includes("supabaseSignInEmail('gate-email')") &&
+    !html.includes('gateSkip') && !html.includes('Continue as guest') && !html.includes('أكمل من غير حساب'));
+  check('email+password sign-in endpoint', html.includes('/auth/v1/token?grant_type=password'));
+  check('email+password sign-up endpoint + confirm-email notice',
+    html.includes('/auth/v1/signup?redirect_to=') && html.includes('رابط تأكيد على الإيميل') &&
+    html.includes('confirmation link to your email'));
+  check('forgot password recover endpoint', html.includes('/auth/v1/recover?redirect_to='));
+  check('password show/hide + min length hint',
+    html.includes('gateTogglePassword') && html.includes('minlength="6"') && html.includes('6 حروف على الأقل'));
+  check('auth errors arabic/english mapped',
+    html.includes('invalid login credentials') && html.includes('الإيميل أو كلمة السر غلط') &&
+    html.includes('email not confirmed'));
+  check('sign-out returns to gate', /supabaseSignOut[\s\S]{0,600}applyLoginGate\(\)/.test(html));
+  check('onboarding deferred behind gate, after login enters',
+    html.includes('if (!loginGateRequired()) { maybeOnboardDisplayName();') &&
+    html.includes('enterAppAfterLogin'));
+  check('password reset return prompts new password (PUT /auth/v1/user)',
+    html.includes('dt_password_recovery_v1') && html.includes("method: 'PUT'") && html.includes('maybePromptPasswordReset'));
+  // Behavior matrix for the gate decision itself.
+  const src = extract('function loginGateRequired()', 'function gateMsg');
+  const mk = (configured, sess) => {
+    const ns = { console, supabaseConfigured: () => configured, supabaseSession: () => sess };
+    vm.createContext(ns); vm.runInContext(src + '\nthis.f=loginGateRequired;', ns); return ns.f();
+  };
+  check('gate: new user no session -> gate', mk(true, null) === true);
+  check('gate: returning online session -> app', mk(true, { access_token: 'x', refresh_token: 'y' }) === false);
+  check('gate: expired/offline session (refresh only) -> app, never locked out',
+    mk(true, { access_token: '', refresh_token: 'y', expires_at: 1 }) === false);
+  check('gate: signed out -> gate', mk(true, {}) === true);
+  check('gate: unconfigured backend -> no gate', mk(false, null) === false);
 }
 // Fast updates: prompt banner, frequent checks, no surprise skipWaiting.
 check('update prompt banner + later', html.includes('app-update-banner') &&

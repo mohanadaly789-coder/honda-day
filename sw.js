@@ -1,5 +1,5 @@
-const CACHE_NAME = 'daily-tracker-v10';
-const RUNTIME_CACHE = 'daily-tracker-runtime-v10';
+const CACHE_NAME = 'daily-tracker-v11';
+const RUNTIME_CACHE = 'daily-tracker-runtime-v11';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 // Pinned CDN assets the app needs to render offline after the first
