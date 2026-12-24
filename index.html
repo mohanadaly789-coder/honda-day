@@ -106,9 +106,10 @@
   <aside class="hidden md:flex flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 h-screen sticky top-0 z-30">
     <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shadow-sm">
-          <span class="font-extrabold text-lg leading-none">H</span>
-        </div>
+        <button onclick="openView('settings')" class="w-10 h-10 rounded-full bg-violet-600 text-white flex items-center justify-center shadow-sm overflow-hidden shrink-0" aria-label="Profile">
+          <img id="sidebar-avatar" alt="" class="w-full h-full object-cover hidden" />
+          <span id="sidebar-avatar-initial" class="font-extrabold text-lg leading-none">D</span>
+        </button>
         <div>
           <h1 id="app-title" class="font-extrabold text-base tracking-tight leading-tight">Daily Tracker</h1>
           <p id="sidebar-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Personalized Day Center</p>
@@ -180,6 +181,10 @@
           <i data-lucide="moon" class="w-4 h-4"></i>
         </button>
         <button onclick="toggleLang()" class="md:hidden px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold active:scale-95 transition" id="mobile-lang-btn">ع</button>
+        <button onclick="openView('settings')" class="w-8 h-8 rounded-full bg-violet-600 text-white flex items-center justify-center overflow-hidden shrink-0 active:scale-95 transition" aria-label="Profile">
+          <img id="header-avatar" alt="" class="w-full h-full object-cover hidden" />
+          <span id="header-avatar-initial" class="font-extrabold text-sm leading-none">D</span>
+        </button>
       </div>
     </header>
 
@@ -230,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.4';
-    const SW_CACHE_NAME = 'daily-tracker-v11';
+    const APP_VERSION = '2026.12.24-v6.5';
+    const SW_CACHE_NAME = 'daily-tracker-v12';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -514,9 +519,39 @@
         document.title = personalAppName();
         const el = document.getElementById('app-title');
         if (el) el.textContent = personalAppName();
+        applyAvatar();
       } catch (e) {}
     }
 
+    // Profile picture: custom upload (Supabase Storage 'avatars'
+    // bucket, per-user folder) > Google account picture > initial.
+    // Local preview key keeps the photo visible on this device until
+    // the bucket exists / upload succeeds.
+    const AVATAR_PREVIEW_KEY = 'dt_avatar_preview_v1';
+    function googleAvatarUrl() {
+      try {
+        const sess = JSON.parse(localStorage.getItem('daily_tracker_supabase_session_v1') || 'null');
+        const m = sess?.user?.user_metadata || {};
+        return m.avatar_url || m.picture || '';
+      } catch (e) { return ''; }
+    }
+    function currentAvatarUrl() {
+      let preview = '';
+      try { preview = localStorage.getItem(AVATAR_PREVIEW_KEY) || ''; } catch (e) {}
+      return state.settings.avatarUrl || preview || googleAvatarUrl() || '';
+    }
+    function applyAvatar() {
+      try {
+        const url = currentAvatarUrl();
+        const name = (state.settings.displayNameEn || state.settings.displayNameAr || 'D').trim();
+        ['sidebar', 'header'].forEach(p => {
+          const img = document.getElementById(p + '-avatar');
+          const ini = document.getElementById(p + '-avatar-initial');
+          if (img) { img.src = url || ''; img.classList.toggle('hidden', !url); }
+          if (ini) { ini.textContent = (name[0] || 'D').toUpperCase(); ini.classList.toggle('hidden', !!url); }
+        });
+      } catch (e) {}
+    }
     const state = {
       currentView: 'dashboard',
       selectedDate: getTodayStr(),
@@ -563,7 +598,7 @@
         fastingIftarReminder: true,
         fastingIftarReminderMinBefore: 15,
         userEmail: '',
-        displayName: '', displayNameAr: '', displayNameEn: '',
+        displayName: '', displayNameAr: '', displayNameEn: '', avatarUrl: '',
         // Device name labels this device's Drive backup folder
         // (Daily Tracker Backups/<deviceName>/). Device-local, never synced:
         // phone says "Phone", laptop says "Laptop".
@@ -4299,8 +4334,14 @@
       const res = await fetch(SUPABASE_CONFIG.url.replace(/\/+$/, '') + path, {
         ...opts, headers
       });
-      if (!res.ok) throw new Error('Supabase ' + res.status + ': ' + (await res.text()).slice(0, 200));
-      return res.status === 204 ? null : res.json();
+      // Read text first: PostgREST upserts/inserts with the default
+      // return=minimal answer 201 with an EMPTY body (not 204), and
+      // res.json() on that throws "Unexpected end of JSON input" even
+      // though the write succeeded. Empty body on success -> null.
+      const text = await res.text();
+      if (!res.ok) throw new Error('Supabase ' + res.status + ': ' + text.slice(0, 200));
+      if (!text) return null;
+      try { return JSON.parse(text); } catch (e) { return null; }
     }
     // Capture session from OAuth/magic-link redirect hash, if present.
     function captureSupabaseSessionFromUrl() {
@@ -4565,6 +4606,110 @@
         } catch (err) { showToast(authErrorMessage(err, isAr), 'error'); }
       };
     }
+    // Set/change password for a signed-in user. Google sign-in never
+    // creates a password; this lets the same account also sign in with
+    // email + password later. No codes shown, password never stored.
+    window.openSetPasswordModal = function() {
+      const isAr = state.settings.lang === 'ar';
+      if (!supabaseSession()) { showToast(isAr ? 'سجل دخولك الأول' : 'Sign in first', 'error'); return; }
+      openModal(isAr ? 'تعيين / تغيير كلمة السر' : 'Set / change password', `
+        <form id="set-pw-form" class="space-y-3">
+          <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">${isAr
+            ? 'لو دخلت بجوجل، حسابك ملوش كلمة سر لسه. عيّن واحدة هنا عشان تقدر تدخل بعد كده بالإيميل وكلمة السر كمان، من أي جهاز.'
+            : 'If you signed in with Google, your account has no password yet. Set one here so you can also sign in with email + password on any device.'}</p>
+          <input type="password" id="set-pw" dir="ltr" autocomplete="new-password" minlength="6"
+            placeholder="${isAr ? 'كلمة السر الجديدة' : 'New password'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <input type="password" id="set-pw-confirm" dir="ltr" autocomplete="new-password" minlength="6"
+            placeholder="${isAr ? 'اكتبها تاني للتأكيد' : 'Type it again to confirm'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <p class="text-[11px] text-slate-400">${isAr ? '6 حروف على الأقل.' : 'At least 6 characters.'}</p>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-violet-600 text-white font-extrabold text-sm">${isAr ? 'حفظ كلمة السر' : 'Save password'}</button>
+        </form>`);
+      document.getElementById('set-pw-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const password = document.getElementById('set-pw').value;
+        const confirm = document.getElementById('set-pw-confirm').value;
+        if (password.length < 6) { showToast(isAr ? 'كلمة السر قصيرة: 6 حروف على الأقل.' : 'Too short: at least 6 characters.', 'error'); return; }
+        if (password !== confirm) { showToast(isAr ? 'كلمتين السر مش زي بعض، جرّب تاني.' : 'Passwords do not match, try again.', 'error'); return; }
+        try {
+          await supabaseFetch('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password }) });
+          closeModal();
+          showToast(isAr ? 'كلمة السر اتحفظت ✓ تقدر تدخل بيها مع إيميلك من أي جهاز' : 'Password saved ✓ you can now sign in with it and your email anywhere');
+        } catch (err) { showToast(authErrorMessage(err, isAr), 'error'); }
+      };
+    };
+    // Upload/change/remove profile picture. Client-side square crop +
+    // resize to 256px JPEG, stored in Supabase Storage bucket
+    // 'avatars' under the user's own folder; profiles.avatar_url
+    // syncs it across devices. Until the bucket SQL is run, the photo
+    // is kept as a local preview on this device with a clear message.
+    async function avatarBlobFromFile(file) {
+      const bmp = await createImageBitmap(file);
+      const side = Math.min(bmp.width, bmp.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 256;
+      canvas.getContext('2d').drawImage(bmp,
+        (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256);
+      return new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+    }
+    window.uploadAvatar = async function(file) {
+      const isAr = state.settings.lang === 'ar';
+      if (!file) return;
+      const sess = supabaseSession();
+      if (!sess?.user?.id) { showToast(isAr ? 'سجل دخولك الأول' : 'Sign in first', 'error'); return; }
+      try {
+        const blob = await avatarBlobFromFile(file);
+        if (!blob) throw new Error('image');
+        // Local preview first: visible immediately on this device.
+        const reader = new FileReader();
+        reader.onload = () => {
+          try { localStorage.setItem(AVATAR_PREVIEW_KEY, String(reader.result || '')); } catch (e) {}
+          applyAvatar(); if (state.currentView === 'settings') renderCurrentView();
+        };
+        reader.readAsDataURL(blob);
+        const path = `${sess.user.id}/avatar.jpg`;
+        const res = await fetch(SUPABASE_CONFIG.url.replace(/\/+$/, '') + '/storage/v1/object/avatars/' + path, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_CONFIG.anonKey,
+            Authorization: 'Bearer ' + sess.access_token,
+            'Content-Type': 'image/jpeg',
+            'x-upsert': 'true'
+          },
+          body: blob
+        });
+        if (!res.ok) throw new Error('storage ' + res.status);
+        state.settings.avatarUrl = SUPABASE_CONFIG.url.replace(/\/+$/, '') +
+          '/storage/v1/object/public/avatars/' + path + '?v=' + Date.now();
+        saveState();
+        try { localStorage.removeItem(AVATAR_PREVIEW_KEY); } catch (e) {}
+        applyAvatar();
+        showToast(isAr ? 'صورتك اتحفظت ✓ هتظهر على كل أجهزتك' : 'Photo saved ✓ it will show on all your devices');
+        supabaseSyncNow();
+      } catch (e) {
+        showToast(isAr
+          ? 'الصورة ظاهرة على الجهاز ده بس دلوقتي — مكان حفظ الصور لسه بيجهز، وهنرفعها لما يشتغل.'
+          : 'Photo shows on this device for now — photo storage is still being set up.', 'info');
+      }
+      if (state.currentView === 'settings') renderCurrentView();
+    };
+    window.removeAvatar = async function() {
+      const isAr = state.settings.lang === 'ar';
+      const sess = supabaseSession();
+      state.settings.avatarUrl = '';
+      try { localStorage.removeItem(AVATAR_PREVIEW_KEY); } catch (e) {}
+      saveState(); applyAvatar();
+      if (sess?.user?.id) {
+        try {
+          await fetch(SUPABASE_CONFIG.url.replace(/\/+$/, '') + '/storage/v1/object/avatars/' + sess.user.id + '/avatar.jpg', {
+            method: 'DELETE',
+            headers: { apikey: SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + sess.access_token }
+          });
+        } catch (e) {}
+        supabaseSyncNow();
+      }
+      showToast(isAr ? 'الصورة اتحذفت' : 'Photo removed');
+      if (state.currentView === 'settings') renderCurrentView();
+    };
     function supabaseQueue() {
       try { return JSON.parse(localStorage.getItem(SUPABASE_QUEUE_KEY) || '[]'); }
       catch (e) { return []; }
@@ -4616,16 +4761,35 @@
           headers: { Prefer: 'resolution=merge-duplicates' },
           body: JSON.stringify(docs)
         });
-        await supabaseFetch('/rest/v1/profiles?on_conflict=user_id', {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates' },
-          body: JSON.stringify([{ user_id: uid,
-            display_name: state.settings.displayNameEn || state.settings.displayNameAr || '',
-            display_name_ar: state.settings.displayNameAr || '',
-            display_name_en: state.settings.displayNameEn || '',
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo',
-            updated_at: new Date().toISOString() }])
-        });
+        const profileRow = { user_id: uid,
+          display_name: state.settings.displayNameEn || state.settings.displayNameAr || '',
+          display_name_ar: state.settings.displayNameAr || '',
+          display_name_en: state.settings.displayNameEn || '',
+          avatar_url: state.settings.avatarUrl || '',
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo',
+          updated_at: new Date().toISOString() };
+        try {
+          await supabaseFetch('/rest/v1/profiles?on_conflict=user_id', {
+            method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+            body: JSON.stringify([profileRow])
+          });
+        } catch (e) {
+          // avatar_url column may not exist yet (schema block pending):
+          // sync the rest of the profile instead of failing everything.
+          delete profileRow.avatar_url;
+          await supabaseFetch('/rest/v1/profiles?on_conflict=user_id', {
+            method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+            body: JSON.stringify([profileRow])
+          });
+        }
+        try {
+          const prof = await supabaseFetch(`/rest/v1/profiles?user_id=eq.${uid}&select=avatar_url`);
+          const remoteAvatar = prof && prof[0] && prof[0].avatar_url;
+          if (remoteAvatar && remoteAvatar !== state.settings.avatarUrl) {
+            state.settings.avatarUrl = remoteAvatar;
+            saveState(false); applyAvatar();
+          }
+        } catch (e) {}
         localStorage.removeItem(SUPABASE_QUEUE_KEY);
         showToast(isAr ? 'تمت مزامنة الحساب ✓' : 'Account synced ✓');
         renderCurrentView();
@@ -4760,9 +4924,22 @@
                 : 'Accounts are being set up. The app works as today: data stays on your device and current sync keeps working. Once accounts are on, sign in with the same account on phone and website and your data syncs by itself — no links, no setup.'}
             </p>` : sess ? `
             <p class="text-[11px] text-slate-500">${isAr ? 'مسجل دخول ✓ — نفس الحساب على الفون والموقع يربطهم ببعض.' : 'Signed in ✓ — the same account on phone and website links them.'}</p>
+            <div class="flex items-center gap-3">
+              ${currentAvatarUrl()
+                ? `<img src="${escapeHtml(currentAvatarUrl())}" alt="" class="w-14 h-14 rounded-full object-cover border-2 border-violet-300" />`
+                : `<span class="w-14 h-14 rounded-full bg-violet-600 text-white flex items-center justify-center font-extrabold text-xl">${escapeHtml((state.settings.displayNameEn || state.settings.displayNameAr || 'D').trim()[0] || 'D')}</span>`}
+              <div class="flex flex-wrap gap-2">
+                <label class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold cursor-pointer">
+                  ${isAr ? 'تغيير الصورة' : 'Change photo'}
+                  <input type="file" accept="image/*" class="hidden" onchange="uploadAvatar(this.files && this.files[0]); this.value='';" />
+                </label>
+                ${state.settings.avatarUrl ? `<button onclick="removeAvatar()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'حذف الصورة' : 'Remove photo'}</button>` : ''}
+              </div>
+            </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="supabaseSyncNow()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'مزامنة الحساب الآن' : 'Sync account now'}</button>
               <button onclick="driveSafetyBackupNow()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'نسخة احتياطية على درايفك (للأمان)' : 'Safety backup to your Drive'}</button>
+              <button onclick="openSetPasswordModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تعيين / تغيير كلمة السر' : 'Set / change password'}</button>
               <button onclick="supabaseSignOut()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تسجيل الخروج' : 'Sign out'}</button>
             </div>` : `
             <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -5033,19 +5210,6 @@
               </div>
             </div>
 
-            ${!('Notification' in window) || Notification.permission !== 'granted' ? `
-            <p class="text-[11px] leading-relaxed rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 p-3">
-              ${isAr ? '⚠️ الإشعارات غير مفعّلة على هذا الجهاز — لن تصلك تذكيرات الأذان والصيام خارج التطبيق. فعّلها من الزر بالأسفل. ملاحظة: التذكيرات تعمل أثناء فتح التطبيق أو عند العودة إليه خلال 10 دقائق من وقتها؛ الإشعار المضمون والتطبيق مغلق تماماً يحتاج خادم Push.' : '⚠️ Notifications are not enabled on this device — adhan/fasting reminders will not reach you outside the app. Enable them below. Note: reminders fire while the app is open or when you return within 10 minutes of their time; guaranteed delivery with the app fully closed needs a Push server.'}
-            </p>` : ''}
-            <div class="flex flex-wrap gap-2">
-              <button onclick="requestNotificationPermission()" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">
-                ${isAr ? 'تفعيل الإشعارات' : 'Enable Notifications'}
-              </button>
-              <button onclick="openHourlyReminderPrompt()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'تجربة تذكير الساعة' : 'Test Hourly Prompt'}
-              </button>
-            </div>
-            <p class="text-[11px] text-slate-400 leading-relaxed">${isAr ? `ملاحظة: تعمل الإشعارات المجدولة أثناء فتح ${APP_NAME} أو عمله في الخلفية ضمن قيود المتصفح ونظام Android/iOS.` : `Note: Browser & PWA local reminders run reliably while ${APP_NAME} is open or active in the background. OS battery rules prevent exact offline timers when completely force-closed without a push server.`}</p>
           </div>
 
           <!-- Web Push (server push, works with the app fully closed) -->
@@ -5053,7 +5217,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-bold text-sm flex items-center gap-2">
                 <i data-lucide="bell-ring" class="w-4 h-4 text-violet-500"></i>
-                ${isAr ? 'إشعارات Push (حتى لو التطبيق مقفول)' : 'Push Notifications (even with the app closed)'}
+                ${isAr ? 'التنبيهات (حتى لو التطبيق مقفول)' : 'Notifications (even with the app closed)'}
               </h3>
               <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${getPushStatus().subscribed ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
                 ${getPushStatus().subscribed ? (isAr ? 'مفعّلة على الجهاز ده ✓' : 'Enabled on this device ✓') : (isAr ? 'غير مفعّلة' : 'Not enabled')}
@@ -5061,35 +5225,15 @@
             </div>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               ${isAr
-                ? 'دي الإشعارات الحقيقية: سيرفر صغير مجاني على Cloudflare بيبعتلك تذكير الأذان والإفطار والسحور في وقته حتى لو التطبيق مقفول تماماً. الإعداد مرة واحدة — الخطوات في ملف push/README.md في الريبو. كل جهاز له اشتراكه وإعداداته لوحده.'
-                : 'Real server push: a small free Cloudflare worker sends adhan/iftar/suhoor reminders on time even with the app fully closed. One-time setup — steps are in push/README.md in the repo. Each device subscribes separately.'}
-              ${getPushStatus().lastSync ? `<br>${isAr ? 'آخر مزامنة للإعدادات مع السيرفر' : 'Last prefs sync'}: ${new Date(getPushStatus().lastSync).toLocaleString(isAr ? 'ar-EG' : 'en-US')}` : ''}
+                ? 'تذكيرات الأذان والإفطار والسحور هتوصلك في وقتها حتى لو التطبيق مقفول. دوس تفعيل ووافق مرة واحدة، وخلاص — مفيش أكواد ولا إعدادات تانية.'
+                : 'Adhan, iftar and suhoor reminders arrive on time even with the app closed. Tap Enable and approve once — no codes, nothing else to set up.'}
             </p>
-            <details class="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
-              <summary class="text-[11px] font-bold text-slate-500 cursor-pointer">${isAr ? 'إعدادات متقدمة (للمالك بس — المستخدم مش محتاجها)' : 'Advanced (owner only — users never need this)'}</summary>
-            <div class="space-y-2.5 pt-3">
-              <div>
-                <label class="block text-[11px] font-semibold mb-1">${isAr ? 'رابط سيرفر الـ Push (Cloudflare Worker)' : 'Push server URL (Cloudflare Worker)'}</label>
-                <input type="url" dir="ltr" value="${escapeHtml(s.pushServerUrl || '')}" placeholder="https://honda-day-push.mohanad-personal-17.workers.dev" onchange="state.settings.pushServerUrl=this.value.trim(); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block text-[11px] font-semibold mb-1">${isAr ? 'VAPID Public Key (اختياري — بييجي من السيرفر لوحده)' : 'VAPID Public Key (optional — fetched from server)'}</label>
-                  <input type="text" dir="ltr" value="${escapeHtml(s.pushVapidPublicKey || '')}" placeholder="B..." onchange="state.settings.pushVapidPublicKey=this.value.trim(); saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold mb-1">${isAr ? 'كلمة سر التجربة TEST_SECRET (لزر التجربة)' : 'Test secret TEST_SECRET (for the test button)'}</label>
-                  <input type="password" dir="ltr" value="${escapeHtml(s.pushTestSecret || '')}" placeholder="••••••••" onchange="state.settings.pushTestSecret=this.value; saveState();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-left" />
-                </div>
-              </div>
-            </div>
-            </details>
             <div class="flex flex-wrap gap-2">
               <button onclick="enablePushNotifications()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">
-                ${isAr ? 'تفعيل إشعارات Push' : 'Enable Push Notifications'}
+                ${isAr ? 'تفعيل التنبيهات' : 'Enable Notifications'}
               </button>
               <button onclick="testPushNotification()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                ${isAr ? 'إشعار تجريبي' : 'Send Test Push'}
+                ${isAr ? 'إشعار تجريبي' : 'Test Notification'}
               </button>
               <button onclick="disablePushNotifications()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
                 ${isAr ? 'إيقاف على الجهاز ده' : 'Disable on This Device'}
@@ -7358,12 +7502,12 @@ function jsonOut(obj) {
       return s < e ? (nowMin >= s && nowMin < e) : (nowMin >= s || nowMin < e);
     }
 
-    function sendAppNotification(title, body, tag = 'hondas-day-reminder', action = '') {
+    function sendAppNotification(title, body, tag = 'hondas-day-reminder', action = '', hour = '') {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const url = './' + (action ? `?action=${encodeURIComponent(action)}` : '');
+      const url = './' + (action ? `?action=${encodeURIComponent(action)}${hour !== '' ? '&hour=' + encodeURIComponent(hour) : ''}` : '');
       const options = {
         body, tag, icon: './icon-192.png', badge: './icon-192.png',
-        data: { url, action }
+        data: { url, action, hour }
       };
       // Notification action buttons where the platform supports them.
       if (action === 'log-hour') options.actions = [{ action: 'log-hour', title: state.settings.lang === 'ar' ? 'تسجيل الساعة' : 'Log hour' }];
@@ -7386,14 +7530,25 @@ function jsonOut(obj) {
       } catch (e) {}
     }
 
-    window.quickLogLastHour = function(catId) {
+    let quickLogSelection = { catId: '', start: '', end: '' };
+    window.selectQuickLogCat = function(catId) {
+      quickLogSelection.catId = catId;
+      document.querySelectorAll('[data-quick-cat]').forEach(el => {
+        const on = el.getAttribute('data-quick-cat') === catId;
+        el.classList.toggle('border-violet-500', on);
+        el.classList.toggle('bg-violet-50', on);
+        el.classList.toggle('dark:bg-violet-500/15', on);
+      });
+      const btn = document.getElementById('quick-log-save');
+      if (btn) btn.disabled = false;
+    };
+    window.quickLogLastHour = function(catId, startTime, endTime, note) {
       const nowH = new Date().getHours();
-      const prevStart = `${String((nowH + 23) % 24).padStart(2, '0')}:00`;
-      const prevEnd = `${String(nowH).padStart(2, '0')}:00`;
+      const prevStart = startTime || `${String((nowH + 23) % 24).padStart(2, '0')}:00`;
+      const prevEnd = endTime || `${String(nowH).padStart(2, '0')}:00`;
       const day = getDayRecord(getTodayStr());
       const cat = getCat(catId);
       const label = getCatLabel(catId);
-
       day.hourlyLogs.push({
         id: 'log_' + Date.now(),
         startTime: prevStart,
@@ -7401,7 +7556,7 @@ function jsonOut(obj) {
         description: label,
         category: catId,
         productivity: cat.prod,
-        notes: '',
+        notes: String(note || '').trim(),
         isAutoWork: false,
         isAutoSleep: false
       });
@@ -7412,31 +7567,41 @@ function jsonOut(obj) {
       showToast(state.settings.lang === 'ar' ? `تم تسجيل ${label} (${prevStart}–${prevEnd})` : `Logged ${label} (${prevStart}–${prevEnd})!`);
       renderCurrentView();
     };
+    window.saveQuickLog = function() {
+      if (!quickLogSelection.catId) return;
+      const note = document.getElementById('quick-log-note')?.value || '';
+      quickLogLastHour(quickLogSelection.catId, quickLogSelection.start, quickLogSelection.end, note);
+    };
 
-    window.openHourlyReminderPrompt = function() {
-      const nowH = new Date().getHours();
+    // Quick-log popup: prefilled with the last hour, category chips +
+    // optional note + one Save tap. Opens in-app when the reminder
+    // fires, and via deep link when the notification is tapped.
+    window.openHourlyReminderPrompt = function(endHour) {
+      const nowH = Number.isInteger(endHour) && endHour >= 0 && endHour <= 23 ? endHour : new Date().getHours();
       const prevStart = `${String((nowH + 23) % 24).padStart(2, '0')}:00`;
       const prevEnd = `${String(nowH).padStart(2, '0')}:00`;
+      quickLogSelection = { catId: '', start: prevStart, end: prevEnd };
       const isAr = state.settings.lang === 'ar';
       const quickCats = ['work', 'studying', 'learning', 'prayer', 'quran', 'exercise', 'eating', 'sleeping', 'entertainment', 'social', 'transport', 'personal', 'wasted', 'other'];
-
       openModal(isAr ? 'ماذا فعلت خلال الساعة الماضية؟' : 'What did you do during the last hour?', `
         <div class="space-y-4">
-          <p class="text-xs text-slate-500">${isAr ? `تسجيل سريع للفترة <strong>${prevStart} – ${prevEnd}</strong> بضغطة واحدة:` : `Tap a category to quickly log <strong>${prevStart} – ${prevEnd}</strong> in one click:`}</p>
+          <p class="text-xs text-slate-500">${isAr ? `الفترة <strong>${prevStart} – ${prevEnd}</strong> جاهزة — اختار عملت إيه ودوس حفظ:` : `<strong>${prevStart} – ${prevEnd}</strong> is ready — pick what you did and tap Save:`}</p>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             ${quickCats.map(id => {
               const c = getCat(id);
               return `
-                <button type="button" onclick="quickLogLastHour('${id}')" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-violet-500 text-xs font-bold text-start transition active:scale-95">
+                <button type="button" data-quick-cat="${id}" onclick="selectQuickLogCat('${id}')" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-violet-500 text-xs font-bold text-start transition active:scale-95">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
                   <span class="truncate">${getCatLabel(id)}</span>
                 </button>
               `;
             }).join('')}
           </div>
+          <input id="quick-log-note" type="text" placeholder="${isAr ? 'ملحوظة اختيارية…' : 'Optional note…'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
           <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'لاحقاً' : 'Later'}</button>
-            <button type="button" onclick="closeModal(); setSelectedDate(getTodayStr()); openLogHourModal(null, '${prevStart}', '${prevEnd}');" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'إضافة تفاصيل / وقت مخصص' : 'Add Details / Custom Time'}</button>
+            <button type="button" onclick="closeModal(); setSelectedDate(getTodayStr()); openLogHourModal(null, '${prevStart}', '${prevEnd}');" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تفاصيل أكتر' : 'More details'}</button>
+            <button type="button" id="quick-log-save" disabled onclick="saveQuickLog()" class="px-5 py-2 rounded-xl bg-violet-600 disabled:opacity-40 text-white text-xs font-bold">${isAr ? 'حفظ' : 'Save'}</button>
           </div>
         </div>
       `);
@@ -7490,6 +7655,9 @@ function jsonOut(obj) {
         },
         prayerMethod: s.prayerMethod || 'egypt',
         prayerReminders: s.prayerReminders !== false,
+        hourlyReminders: !!s.hourlyReminders,
+        quietStart: s.quietStart || '23:00',
+        quietEnd: s.quietEnd || '07:00',
         fastingReminders: s.fastingReminders !== false,
         fastingReminderTime: s.fastingReminderTime || '20:00',
         fastingSuhoorReminder: !!s.fastingSuhoorReminder,
@@ -7507,7 +7675,7 @@ function jsonOut(obj) {
     }
     async function pushFetch(path, options) {
       const base = pushServerBase();
-      if (!base) throw new Error(state.settings.lang === 'ar' ? 'حط رابط سيرفر الـ Push الأول' : 'Enter the Push server URL first');
+      if (!base) throw new Error(state.settings.lang === 'ar' ? 'خدمة التنبيهات مش متاحة دلوقتي' : 'Notification service unavailable right now');
       const res = await fetch(base + path, options);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -7553,10 +7721,6 @@ function jsonOut(obj) {
           showToast(isAr ? 'المتصفح ده مش بيدعم Push — جرّب Chrome على أندرويد' : 'This browser does not support Push — try Chrome on Android', 'error');
           return;
         }
-        if (!pushServerBase()) {
-          showToast(isAr ? 'حط رابط سيرفر الـ Push الأول (شوف push/README.md)' : 'Enter the Push server URL first (see push/README.md)', 'error');
-          return;
-        }
         const perm = await Notification.requestPermission();
         if (perm !== 'granted') {
           showToast(isAr ? 'تم رفض إذن الإشعارات' : 'Notification permission was denied', 'error');
@@ -7578,9 +7742,9 @@ function jsonOut(obj) {
           });
         }
         await postPushSubscription(subscription);
-        showToast(isAr ? '🔔 تم تفعيل إشعارات Push — هتوصلك حتى لو التطبيق مقفول' : '🔔 Push enabled — reminders will arrive even with the app closed');
+        showToast(isAr ? '🔔 تم تفعيل التنبيهات — هتوصلك حتى لو التطبيق مقفول' : '🔔 Notifications enabled — reminders will arrive even with the app closed');
       } catch (e) {
-        showToast((isAr ? 'فشل تفعيل الـ Push: ' : 'Push setup failed: ') + (e.message || e), 'error');
+        showToast((isAr ? 'فشل تفعيل التنبيهات: ' : 'Could not enable notifications: ') + (e.message || e), 'error');
       }
       if (state.currentView === 'settings') renderCurrentView();
     };
@@ -7600,36 +7764,49 @@ function jsonOut(obj) {
           await subscription.unsubscribe();
         }
         setPushStatus({ subscribed: false, endpoint: '', lastSync: '' });
-        showToast(isAr ? 'تم إيقاف إشعارات Push على الجهاز ده' : 'Push disabled on this device');
+        showToast(isAr ? 'تم إيقاف التنبيهات على الجهاز ده' : 'Notifications disabled on this device');
       } catch (e) {
         showToast((isAr ? 'فشل الإيقاف: ' : 'Disable failed: ') + (e.message || e), 'error');
       }
       if (state.currentView === 'settings') renderCurrentView();
     };
 
+    // Test button: a LOCAL notification shown by the service worker.
+    // It needs no secret and proves permission + display work on this
+    // device. It does NOT prove closed-app server delivery — that path
+    // (worker /test) stays owner-only behind TEST_SECRET; see
+    // push/README.md for the signed-token change that would enable a
+    // true closed-app test without asking users for a secret.
     window.testPushNotification = async function() {
       const isAr = state.settings.lang === 'ar';
       try {
-        const subscription = await getPushSubscription();
-        if (!subscription) {
-          showToast(isAr ? 'فعّل إشعارات Push الأول' : 'Enable Push first', 'error');
+        if (!('Notification' in window)) {
+          showToast(isAr ? 'المتصفح ده مش بيدعم الإشعارات' : 'This browser does not support notifications', 'error');
           return;
         }
-        if (!state.settings.pushTestSecret) {
-          showToast(isAr ? 'حط كلمة سر التجربة (TEST_SECRET) الأول' : 'Enter the test secret (TEST_SECRET) first', 'error');
+        let perm = Notification.permission;
+        if (perm === 'default') perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          showToast(isAr ? 'فعّل التنبيهات الأول عشان التجربة تشتغل' : 'Enable notifications first so the test can show', 'error');
           return;
         }
-        await postPushSubscription(subscription); // make sure prefs are fresh
-        await pushFetch('/test', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-test-secret': state.settings.pushTestSecret },
-          body: JSON.stringify({ endpoint: subscription.endpoint })
-        });
-        showToast(isAr ? 'اتبعت إشعار تجريبي — اقفل التطبيق وشوفه بيوصلك' : 'Test push sent — close the app and watch it arrive');
+        const title = isAr ? 'إشعار تجريبي 🔔' : 'Test notification 🔔';
+        const body = isAr
+          ? 'ده اختبار محلي من جهازك — التنبيهات شغالة. تذكيرات الأذان والصيام بتيجي من السيرفر حتى لو التطبيق مقفول.'
+          : 'Local test from your device — notifications work. Adhan/fasting reminders come from the server even with the app closed.';
+        let shown = false;
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.ready;
+            await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'daily-tracker-test' });
+            shown = true;
+          } catch (e) {}
+        }
+        if (!shown) new Notification(title, { body, icon: 'icon-192.png' });
+        showToast(isAr ? 'اتبعت إشعار تجريبي محلي — شوفه في إشعارات جهازك' : 'Local test notification sent — check your notifications');
       } catch (e) {
-        showToast((isAr ? 'فشل الإشعار التجريبي: ' : 'Test push failed: ') + (e.message || e), 'error');
+        showToast((isAr ? 'فشل الإشعار التجريبي: ' : 'Test notification failed: ') + (e.message || e), 'error');
       }
-      if (state.currentView === 'settings') renderCurrentView();
     };
 
     // Keep the server's copy of this device's prefs fresh when settings,
@@ -7713,7 +7890,7 @@ function jsonOut(obj) {
             sendAppNotification(
               isAr ? `تذكير ${APP_NAME} الساعي` : `${APP_NAME} Hourly Check-In`,
               isAr ? 'ماذا فعلت خلال الساعة الماضية؟' : 'What did you do during the last hour?',
-              'hondas-day-hourly', 'log-hour'
+              'hondas-day-hourly', 'log-hour', now.getHours()
             );
             const modalEl = document.getElementById('app-modal');
             if (modalEl && modalEl.classList.contains('hidden')) {
@@ -7840,12 +8017,12 @@ function jsonOut(obj) {
       }, 15 * 60 * 1000);
     }
 
-    function handleDeepLinkAction(action) {
+    function handleDeepLinkAction(action, hour) {
       if (!action) return;
       if (action === 'log-hour') {
         state.selectedDate = getTodayStr();
         renderCurrentView();
-        openHourlyReminderPrompt();
+        openHourlyReminderPrompt(hour);
       } else if (action === 'fasting') {
         openView('fasting');
       } else if (action.startsWith('prayer-')) {
@@ -7892,7 +8069,8 @@ function jsonOut(obj) {
         const emailParam = params.get('email');
         const actionParam = params.get('action');
         if (actionParam && !loginGateRequired()) {
-          setTimeout(() => handleDeepLinkAction(actionParam), 400);
+          const hourParam = parseInt(params.get('hour'), 10);
+          setTimeout(() => handleDeepLinkAction(actionParam, Number.isInteger(hourParam) ? hourParam : undefined), 400);
           if (history && history.replaceState && !driveParam) {
             history.replaceState({}, document.title, location.pathname);
           }

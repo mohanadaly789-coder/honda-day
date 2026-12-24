@@ -110,6 +110,34 @@ function dueReminders(prefs, dateStr, nowMin, today, tomorrow) {
   };
   const weekday = weekdayOf(dateStr);
 
+  // Hourly check-in at the top of the hour (outside quiet hours).
+  // Tapping opens the app straight to the quick-log popup for the
+  // hour that just ended (deep link carries the end hour).
+  if (prefs.hourlyReminders) {
+    const hour = Math.floor(nowMin / 60) % 24;
+    const inQuiet = (() => {
+      const s = timeToMin(prefs.quietStart || '23:00');
+      const e = timeToMin(prefs.quietEnd || '07:00');
+      if (s === null || e === null || s === e) return false;
+      return s < e ? (nowMin >= s && nowMin < e) : (nowMin >= s || nowMin < e);
+    })();
+    if (!inQuiet && due(hour * 60)) {
+      const pad = (n) => String(n).padStart(2, '0');
+      out.push({
+        key: `hourly_${dateStr}_${hour}`,
+        title: isAr ? 'تذكير ساعي' : 'Hourly check-in',
+        body: isAr
+          ? `ماذا فعلت من ${pad((hour + 23) % 24)}:00 لـ ${pad(hour)}:00؟ دوس وسجّلها على طول.`
+          : `What did you do ${pad((hour + 23) % 24)}:00–${pad(hour)}:00? Tap to log it right away.`,
+        tag: 'hondas-day-hourly',
+        action: 'log-hour',
+        hour,
+        lang: prefs.lang,
+        url: `./?action=log-hour&hour=${hour}`
+      });
+    }
+  }
+
   if (today && prefs.prayerReminders !== false) {
     for (const p of PRAYERS) {
       const t = today.timings[p.timing];
@@ -202,6 +230,9 @@ function sanitizePrefs(raw) {
     },
     prayerMethod: METHOD_IDS[p.prayerMethod] ? p.prayerMethod : 'egypt',
     prayerReminders: p.prayerReminders !== false,
+    hourlyReminders: !!p.hourlyReminders,
+    quietStart: /^\d{2}:\d{2}$/.test(p.quietStart || '') ? p.quietStart : '23:00',
+    quietEnd: /^\d{2}:\d{2}$/.test(p.quietEnd || '') ? p.quietEnd : '07:00',
     fastingReminders: p.fastingReminders !== false,
     fastingReminderTime: /^\d{2}:\d{2}$/.test(p.fastingReminderTime || '') ? p.fastingReminderTime : '20:00',
     fastingSuhoorReminder: !!p.fastingSuhoorReminder,
@@ -393,7 +424,8 @@ async function runCron(env, now = new Date()) {
       try {
         const status = await sendPush(record.subscription, {
           title: reminder.title, body: reminder.body,
-          tag: reminder.tag, action: reminder.action, url: './'
+          tag: reminder.tag, action: reminder.action,
+          url: reminder.url || './', hour: reminder.hour, lang: reminder.lang || prefs.lang
         }, env);
         if (status === 404 || status === 410) {
           await env.PUSH_KV.delete(entry.name); // subscription expired

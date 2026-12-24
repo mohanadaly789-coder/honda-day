@@ -185,3 +185,39 @@ grant select, insert, update, delete on
   public.push_subscriptions, public.backup_metadata
   to authenticated;
 grant select, insert on public.monthly_archives to authenticated;
+
+-- ==================================================================== avatars
+-- Profile pictures. Run this block once (safe to re-run). Until it is
+-- run, the app keeps the chosen photo as a local preview on that
+-- device only and says so in Arabic/English.
+alter table public.profiles add column if not exists avatar_url text not null default '';
+
+insert into storage.buckets (id, name, public)
+values ('avatars', 'avatars', true)
+on conflict (id) do update set public = true;
+
+-- Public read (avatar URLs are shown in the app header); each user can
+-- only write inside their own folder: avatars/<auth.uid()>/avatar.jpg
+drop policy if exists avatars_public_read on storage.objects;
+create policy avatars_public_read on storage.objects
+  for select using (bucket_id = 'avatars');
+
+drop policy if exists avatars_insert_own on storage.objects;
+create policy avatars_insert_own on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'avatars'
+              and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists avatars_update_own on storage.objects;
+create policy avatars_update_own on storage.objects
+  for update to authenticated
+  using (bucket_id = 'avatars'
+         and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'avatars'
+              and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists avatars_delete_own on storage.objects;
+create policy avatars_delete_own on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'avatars'
+         and (storage.foldername(name))[1] = auth.uid()::text);

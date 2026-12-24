@@ -680,7 +680,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.4 + SW cache v11', html.includes("APP_VERSION = '2026.12.24-v6.4'") && sw.includes('daily-tracker-v11'));
+check('version v6.5 + SW cache v12', html.includes("APP_VERSION = '2026.12.24-v6.5'") && sw.includes('daily-tracker-v12'));
 
 
 console.log('Design identity (violet, no green)');
@@ -825,7 +825,10 @@ console.log('v6.3: Daily Tracker, prayer place/streak, dynamic gaps, Supabase, u
   check('offline queue for account sync', html.includes('SUPABASE_QUEUE_KEY') && html.includes('queueSupabaseDay'));
   check('old storage key + backup folder compat',
     html.includes("const STORAGE_KEY = 'myday_app_state_v3'") && html.includes('"Honda\'s Day Backups"'));
-  check('push advanced fields folded', html.includes('<details') && html.includes('إعدادات متقدمة'));
+  check('no codes in settings UI', !html.includes('إعدادات متقدمة') && !html.includes('رابط سيرفر الـ Push') && !html.includes('كلمة سر التجربة') && !html.includes('onchange="state.settings.pushServerUrl') && !html.includes('onchange="state.settings.pushTestSecret'));
+check('simple notifications card', html.includes('التنبيهات (حتى لو التطبيق مقفول)') && html.includes('مفيش أكواد') && html.includes('تفعيل التنبيهات'));
+check('test is local, no secret needed', html.includes('اختبار محلي من جهازك') && !html.includes("'x-test-secret': state.settings.pushTestSecret"));
+check('push defaults hardcoded + keys preserved', html.includes("DEFAULT_PUSH_SERVER_URL = 'https://honda-day-push.mohanad-personal-17.workers.dev'") && html.includes("pushFetch('/vapid-public-key')") && html.includes("'pushServerUrl', 'pushVapidPublicKey', 'pushTestSecret'"));
 }
 
 // Login-first gate (v6.4): gate before app, password auth, offline session.
@@ -880,12 +883,21 @@ console.log('Web Push (client + service worker)');
 for (const f of ['push/worker.js', 'push/wrangler.toml', 'push/README.md', 'push/keygen.html']) {
   check(f + ' exists', fs.existsSync(path.join(root, f)));
 }
-check('push settings UI present', html.includes('إشعارات Push (حتى لو التطبيق مقفول)') && html.includes('enablePushNotifications') && html.includes('testPushNotification') && html.includes('disablePushNotifications'));
+check('push settings UI present', html.includes('التنبيهات (حتى لو التطبيق مقفول)') && html.includes('enablePushNotifications') && html.includes('testPushNotification') && html.includes('disablePushNotifications'));
 check('push prefs sync on change', html.includes('syncPushPrefsDebounced') && html.includes("pushFetch('/subscribe'"));
 check('push fields device-local in merge', html.includes('pushServerUrl: state.settings.pushServerUrl'));
 check('no committed VAPID private key', !/VAPID_PRIVATE_KEY\s*=\s*['"][A-Za-z0-9_-]{40,}['"]/.test(html + sw));
 check('SW push handler + resubscribe', sw.includes("addEventListener('push'") && sw.includes('pushsubscriptionchange') && sw.includes('showNotification'));
 const workerSrc = fs.readFileSync(path.join(root, 'push/worker.js'), 'utf8');
+check('avatar: header/sidebar/card + upload/remove + google default', html.includes('header-avatar') && html.includes('sidebar-avatar') && html.includes('uploadAvatar') && html.includes('removeAvatar') && html.includes('googleAvatarUrl') && html.includes('تغيير الصورة'));
+check('avatar: 256px crop + storage bucket + local preview fallback', html.includes('canvas.width = 256') && html.includes('/storage/v1/object/avatars/') && html.includes('AVATAR_PREVIEW_KEY'));
+check('avatar schema: column + bucket + own-folder policies', (() => { const s = require('fs').readFileSync(require('path').join(root, 'supabase/schema.sql'), 'utf8'); return s.includes('add column if not exists avatar_url') && s.includes("'avatars', 'avatars', true") && s.includes('avatars_insert_own') && s.includes('storage.foldername(name)'); })());
+check('set/change password in account card', html.includes('openSetPasswordModal') && html.includes('تعيين / تغيير كلمة السر') && html.includes('set-pw-confirm'));
+check('hourly quick-log popup: chips+note+save, prefilled range', html.includes('quick-log-note') && html.includes('saveQuickLog') && html.includes('data-quick-cat') && html.includes('openHourlyReminderPrompt = function(endHour)'));
+check('hourly deep link carries hour', html.includes("params.get('hour')") && html.includes("'hondas-day-hourly', 'log-hour', now.getHours()"));
+check('SW push action buttons + hour data', sw.includes("payload.action === 'log-hour'") && sw.includes('options.actions') && sw.includes('hour: payload.hour'));
+check('worker hourly reminder + deep link', workerSrc.includes('hourlyReminders') && workerSrc.includes('action=log-hour&hour='));
+
 check('worker endpoints + cron', ['/subscribe', '/unsubscribe', '/test', '/health', '/vapid-public-key', 'scheduled'].every(s => workerSrc.includes(s)));
 check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangler.toml'), 'utf8').includes('* * * * *'));
 
@@ -975,6 +987,31 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
     worker.b64urlToBytes(js), te.encode(jh + '.' + jp));
   const claims = JSON.parse(new TextDecoder().decode(worker.b64urlToBytes(jp)));
   check('worker: VAPID JWT verifies + claims', jwtOk && claims.aud === 'https://fcm.googleapis.com' && claims.sub === 'mailto:test@example.com' && claims.exp > Date.now() / 1000);
+
+  // Regression: PostgREST upsert success = 201 + EMPTY body (return=minimal).
+  // supabaseFetch must not throw "Unexpected end of JSON input" on it.
+  {
+    const src = extract('async function supabaseFetch', '// Capture session from OAuth');
+    const mkFetch = (status, body) => async () => ({
+      ok: status >= 200 && status < 300, status,
+      text: async () => body,
+      json: async () => { throw new SyntaxError('Unexpected end of JSON input'); }
+    });
+    const run = async (status, body) => {
+      const ns = { console, fetch: mkFetch(status, body),
+        SUPABASE_CONFIG: { url: 'https://x.supabase.co', anonKey: 'sb_publishable_test' },
+        supabaseSession: () => ({ access_token: 'tok' }) };
+      vm.createContext(ns);
+      vm.runInContext(src + '\nthis.f=supabaseFetch;', ns);
+      return ns.f('/rest/v1/day_records', { method: 'POST', body: '[]' });
+    };
+    check('supabaseFetch: 201 empty body (upsert) -> null, no throw', await run(201, '') === null);
+    check('supabaseFetch: 204 empty body -> null', await run(204, '') === null);
+    check('supabaseFetch: 200 JSON body parsed', JSON.stringify(await run(200, '[{"id":1}]')) === '[{"id":1}]');
+    let errMsg = '';
+    try { await run(401, '{"message":"denied"}'); } catch (e) { errMsg = e.message; }
+    check('supabaseFetch: error status throws with body', errMsg.includes('401') && errMsg.includes('denied'));
+  }
 
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');
   process.exit(failures ? 1 : 0);
