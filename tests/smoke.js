@@ -889,6 +889,7 @@ check('push fields device-local in merge', html.includes('pushServerUrl: state.s
 check('no committed VAPID private key', !/VAPID_PRIVATE_KEY\s*=\s*['"][A-Za-z0-9_-]{40,}['"]/.test(html + sw));
 check('SW push handler + resubscribe', sw.includes("addEventListener('push'") && sw.includes('pushsubscriptionchange') && sw.includes('showNotification'));
 const workerSrc = fs.readFileSync(path.join(root, 'push/worker.js'), 'utf8');
+check('set/change password in account card', html.includes('openSetPasswordModal') && html.includes('تعيين / تغيير كلمة السر') && html.includes('set-pw-confirm'));
 check('hourly quick-log popup: chips+note+save, prefilled range', html.includes('quick-log-note') && html.includes('saveQuickLog') && html.includes('data-quick-cat') && html.includes('openHourlyReminderPrompt = function(endHour)'));
 check('hourly deep link carries hour', html.includes("params.get('hour')") && html.includes("'hondas-day-hourly', 'log-hour', now.getHours()"));
 check('SW push action buttons + hour data', sw.includes("payload.action === 'log-hour'") && sw.includes('options.actions') && sw.includes('hour: payload.hour'));

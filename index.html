@@ -4565,6 +4565,37 @@
         } catch (err) { showToast(authErrorMessage(err, isAr), 'error'); }
       };
     }
+    // Set/change password for a signed-in user. Google sign-in never
+    // creates a password; this lets the same account also sign in with
+    // email + password later. No codes shown, password never stored.
+    window.openSetPasswordModal = function() {
+      const isAr = state.settings.lang === 'ar';
+      if (!supabaseSession()) { showToast(isAr ? 'سجل دخولك الأول' : 'Sign in first', 'error'); return; }
+      openModal(isAr ? 'تعيين / تغيير كلمة السر' : 'Set / change password', `
+        <form id="set-pw-form" class="space-y-3">
+          <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">${isAr
+            ? 'لو دخلت بجوجل، حسابك ملوش كلمة سر لسه. عيّن واحدة هنا عشان تقدر تدخل بعد كده بالإيميل وكلمة السر كمان، من أي جهاز.'
+            : 'If you signed in with Google, your account has no password yet. Set one here so you can also sign in with email + password on any device.'}</p>
+          <input type="password" id="set-pw" dir="ltr" autocomplete="new-password" minlength="6"
+            placeholder="${isAr ? 'كلمة السر الجديدة' : 'New password'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <input type="password" id="set-pw-confirm" dir="ltr" autocomplete="new-password" minlength="6"
+            placeholder="${isAr ? 'اكتبها تاني للتأكيد' : 'Type it again to confirm'}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <p class="text-[11px] text-slate-400">${isAr ? '6 حروف على الأقل.' : 'At least 6 characters.'}</p>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-violet-600 text-white font-extrabold text-sm">${isAr ? 'حفظ كلمة السر' : 'Save password'}</button>
+        </form>`);
+      document.getElementById('set-pw-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const password = document.getElementById('set-pw').value;
+        const confirm = document.getElementById('set-pw-confirm').value;
+        if (password.length < 6) { showToast(isAr ? 'كلمة السر قصيرة: 6 حروف على الأقل.' : 'Too short: at least 6 characters.', 'error'); return; }
+        if (password !== confirm) { showToast(isAr ? 'كلمتين السر مش زي بعض، جرّب تاني.' : 'Passwords do not match, try again.', 'error'); return; }
+        try {
+          await supabaseFetch('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password }) });
+          closeModal();
+          showToast(isAr ? 'كلمة السر اتحفظت ✓ تقدر تدخل بيها مع إيميلك من أي جهاز' : 'Password saved ✓ you can now sign in with it and your email anywhere');
+        } catch (err) { showToast(authErrorMessage(err, isAr), 'error'); }
+      };
+    };
     function supabaseQueue() {
       try { return JSON.parse(localStorage.getItem(SUPABASE_QUEUE_KEY) || '[]'); }
       catch (e) { return []; }
@@ -4763,6 +4794,7 @@
             <div class="flex flex-wrap gap-2">
               <button onclick="supabaseSyncNow()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">${isAr ? 'مزامنة الحساب الآن' : 'Sync account now'}</button>
               <button onclick="driveSafetyBackupNow()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'نسخة احتياطية على درايفك (للأمان)' : 'Safety backup to your Drive'}</button>
+              <button onclick="openSetPasswordModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تعيين / تغيير كلمة السر' : 'Set / change password'}</button>
               <button onclick="supabaseSignOut()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${isAr ? 'تسجيل الخروج' : 'Sign out'}</button>
             </div>` : `
             <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
