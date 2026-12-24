@@ -235,8 +235,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.24-v6.11';
-    const SW_CACHE_NAME = 'daily-tracker-v18';
+    const APP_VERSION = '2026.12.24-v6.12';
+    const SW_CACHE_NAME = 'daily-tracker-v19';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -409,7 +409,7 @@
         navDashboard: 'My Day', navHourly: 'Hourly Tracker', navWork: 'Work Schedule', navFasting: 'Fasting (Sawm)',
         navPrayers: 'Prayers', navHabits: 'Habits', navQuran: 'Quran Tracker',
         navSleep: 'Sleep', navLibrary: 'Library', navAnalytics: 'Daily Review',
-        navStreaks: 'Streaks', navCalendar: 'Calendar', navSettings: 'Settings & Drive',
+        navStreaks: 'Streaks', navCalendar: 'Calendar', navSettings: 'Settings & Drive', navTasks: 'Tasks',
         today: 'Today', logHour: 'Log Hour', theme: 'Theme', save: 'Save', cancel: 'Cancel',
         edit: 'Edit', delete: 'Delete', add: 'Add', more: 'View All', notes: 'Notes',
         productiveHours: 'Productive Hours', freeTime: 'Remaining Free Time',
@@ -427,7 +427,7 @@
         testConn: 'Test Connection', copyPhoneLink: 'Copy Phone Link',
         checkUpdate: 'Check for App Update',
         shortDashboard: 'My Day', shortHourly: 'Hourly', shortPrayers: 'Prayers',
-        shortHabits: 'Habits', shortMore: 'More',
+        shortHabits: 'Habits', shortMore: 'More', shortTasks: 'Tasks',
         backToToday: 'Back to Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday',
         allSections: 'All Sections', allSectionsSub: "Quick access to every Daily Tracker feature"
       },
@@ -435,7 +435,7 @@
         navDashboard: 'يومي', navHourly: 'تتبع الساعات', navWork: 'جدول العمل', navFasting: 'الصيام',
         navPrayers: 'الصلوات', navHabits: 'العادات', navQuran: 'القرآن الكريم',
         navSleep: 'النوم', navLibrary: 'المكتبة', navAnalytics: 'المراجعة اليومية',
-        navStreaks: 'السلاسل', navCalendar: 'التقويم', navSettings: 'الإعدادات و Drive',
+        navStreaks: 'السلاسل', navCalendar: 'التقويم', navTasks: 'التاسكس', navSettings: 'الإعدادات و Drive',
         today: 'اليوم', logHour: 'تسجيل ساعة', theme: 'المظهر', save: 'حفظ', cancel: 'إلغاء',
         edit: 'تعديل', delete: 'حذف', add: 'إضافة', more: 'عرض الكل', notes: 'ملاحظات',
         productiveHours: 'ساعات الإنتاجية', freeTime: 'وقت الفراغ المتبقي',
@@ -453,7 +453,7 @@
         testConn: 'اختبار الاتصال', copyPhoneLink: 'نسخ رابط ربط الهاتف',
         checkUpdate: 'تحديث التطبيق الآن',
         shortDashboard: 'يومي', shortHourly: 'الساعات', shortPrayers: 'الصلوات',
-        shortHabits: 'العادات', shortMore: 'المزيد',
+        shortHabits: 'العادات', shortMore: 'المزيد', shortTasks: 'التاسكس',
         backToToday: 'العودة لليوم', tomorrow: 'غداً', yesterday: 'أمس',
         allSections: 'كل الأقسام', allSectionsSub: "وصول سريع لجميع مميزات Daily Tracker"
       }
@@ -463,7 +463,8 @@
       { id: 'dashboard', key: 'navDashboard', shortKey: 'shortDashboard', icon: 'layout-dashboard', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'hourly', key: 'navHourly', shortKey: 'shortHourly', icon: 'clock', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'prayers', key: 'navPrayers', shortKey: 'shortPrayers', icon: 'moon-star', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
-      { id: 'habits', key: 'navHabits', shortKey: 'shortHabits', icon: 'check-square', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'tasks', key: 'navTasks', shortKey: 'shortTasks', icon: 'list-checks', mobile: true, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
+      { id: 'habits', key: 'navHabits', shortKey: 'shortHabits', icon: 'check-square', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'fasting', key: 'navFasting', icon: 'moon', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'work', key: 'navWork', icon: 'briefcase', mobile: false, badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400' },
       { id: 'quran', key: 'navQuran', icon: 'book-open', mobile: false, badge: 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400' },
@@ -622,7 +623,13 @@
         media: [],
         playlists: [],
         books: []
-      }
+      },
+      // Tasks (v6.12): day-independent collection, synced like library
+      // items (per-item updatedAt) with tombstones for deletions, so a
+      // task added on the phone appears on the laptop and a deleted one
+      // is not resurrected by a stale device.
+      tasks: [],
+      deletedTaskIds: {}
     };
 
     let activeCharts = [];
@@ -656,6 +663,8 @@
               books: parsed.library.books || []
             };
           }
+          if (Array.isArray(parsed.tasks)) state.tasks = parsed.tasks.map(normalizeTask).filter(Boolean);
+          if (parsed.deletedTaskIds && typeof parsed.deletedTaskIds === 'object') state.deletedTaskIds = parsed.deletedTaskIds;
           if (parsed.lastSyncedAt) state.lastSyncedAt = parsed.lastSyncedAt;
           if (parsed.lastCloudUpdatedAt) state.lastCloudUpdatedAt = parsed.lastCloudUpdatedAt;
           if (parsed.lastSyncedAtISO) state.lastSyncedAtISO = parsed.lastSyncedAtISO;
@@ -690,7 +699,8 @@
           reason: reason || 'manual',
           payload: {
             settings: state.settings, habits: state.habits, days: state.days, monthSummaries: state.monthSummaries,
-            library: state.library, updatedAt: state.updatedAt, settingsUpdatedAt: state.settingsUpdatedAt,
+            library: state.library, tasks: state.tasks, deletedTaskIds: state.deletedTaskIds,
+            updatedAt: state.updatedAt, settingsUpdatedAt: state.settingsUpdatedAt,
             lastSyncedAt: state.lastSyncedAt, lastCloudUpdatedAt: state.lastCloudUpdatedAt
           }
         };
@@ -713,6 +723,8 @@
         if (Array.isArray(d.habits) && d.habits.length) state.habits = normalizeHabits(d.habits);
         if (d.days) state.days = d.days;
         if (d.library) state.library = { media: d.library.media || [], playlists: d.library.playlists || [], books: d.library.books || [] };
+        if (Array.isArray(d.tasks)) state.tasks = d.tasks.map(normalizeTask).filter(Boolean);
+        if (d.deletedTaskIds && typeof d.deletedTaskIds === 'object') state.deletedTaskIds = d.deletedTaskIds;
         if (d.updatedAt) state.updatedAt = d.updatedAt;
         if (d.settingsUpdatedAt) state.settingsUpdatedAt = d.settingsUpdatedAt;
         saveState();
@@ -784,7 +796,9 @@
           media: itemsJsonById(state.library?.media),
           playlists: itemsJsonById(state.library?.playlists),
           books: itemsJsonById(state.library?.books)
-        }
+        },
+        tasks: itemsJsonById(state.tasks),
+        deletedTaskIds: JSON.stringify(state.deletedTaskIds || {})
       };
     }
     const TOMBSTONE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -847,6 +861,12 @@
         Object.keys(prevMap).forEach(id => { if (!seen.has(id)) changed = true; });
         return changed;
       };
+      if (stampItems(state.tasks, lastSavedDiff.tasks || {})) dataChanged = true;
+      // Prune old task tombstones (90 days, same as log tombstones).
+      Object.keys(state.deletedTaskIds || {}).forEach(id => {
+        if (nowMs - tsMs(state.deletedTaskIds[id]) > TOMBSTONE_MAX_AGE_MS) delete state.deletedTaskIds[id];
+      });
+      if (JSON.stringify(state.deletedTaskIds || {}) !== (lastSavedDiff.deletedTaskIds || '{}')) dataChanged = true;
       if (stampItems(state.habits, lastSavedDiff.habits)) dataChanged = true;
       ['media', 'playlists', 'books'].forEach(tab => {
         if (stampItems(state.library?.[tab], lastSavedDiff.library[tab])) dataChanged = true;
@@ -871,6 +891,8 @@
           days: state.days,
           monthSummaries: state.monthSummaries,
           library: state.library,
+          tasks: state.tasks,
+          deletedTaskIds: state.deletedTaskIds,
           lastSyncedAt: state.lastSyncedAt,
           lastSyncedAtISO: state.lastSyncedAtISO,
           lastCloudUpdatedAt: state.lastCloudUpdatedAt,
@@ -1065,6 +1087,148 @@
       const [y, m, d] = dateStr.split('-').map(Number);
       const dt = new Date(y, m - 1, d + delta);
       return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+
+    // =====================================================================
+    // Tasks (v6.12) — pure logic (unit-tested from tests/smoke.js).
+    // A task: { id, title, notes, date 'YYYY-MM-DD'|'', time 'HH:MM'|'',
+    // durationMin, reminderMinBefore (null = no reminder), done, doneAt,
+    // createdAt, updatedAt }. Quick-add = title only (today, no time).
+    // =====================================================================
+    function normalizeTask(t) {
+      if (!t || typeof t !== 'object' || !t.id || !String(t.title || '').trim()) return null;
+      const dur = Number(t.durationMin);
+      const rem = t.reminderMinBefore;
+      return {
+        id: String(t.id),
+        title: String(t.title).trim().slice(0, 200),
+        notes: String(t.notes || '').slice(0, 1000),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') ? t.date : '',
+        time: /^\d{2}:\d{2}$/.test(t.time || '') ? t.time : '',
+        durationMin: Number.isFinite(dur) && dur > 0 ? Math.min(1440, Math.round(dur)) : 30,
+        reminderMinBefore: (rem === null || rem === undefined || rem === '') ? null
+          : Math.min(1440, Math.max(0, Math.round(Number(rem) || 0))),
+        done: !!t.done,
+        doneAt: t.doneAt || '',
+        createdAt: t.createdAt || '',
+        updatedAt: t.updatedAt || ''
+      };
+    }
+    // Merge two task collections by id; newer updatedAt wins per task,
+    // tombstones delete unless the task was edited after its deletion.
+    // Missing/legacy sides (old app version without tasks) never wipe.
+    function mergeTasks(localTasks, cloudTasks, localDeleted, cloudDeleted, preferCloudLegacy) {
+      const tombstones = {};
+      [localDeleted, cloudDeleted].forEach(src => {
+        Object.keys(src || {}).forEach(id => {
+          if (!tombstones[id] || tsMs(src[id]) > tsMs(tombstones[id])) tombstones[id] = src[id];
+        });
+      });
+      const map = new Map();
+      (localTasks || []).forEach(t => { const n = normalizeTask(t); if (n) map.set(n.id, n); });
+      (cloudTasks || []).forEach(t => {
+        const n = normalizeTask(t);
+        if (!n) return;
+        if (!map.has(n.id)) map.set(n.id, n);
+        else if (JSON.stringify(map.get(n.id)) !== JSON.stringify(n)) {
+          const lTs = tsMs(map.get(n.id).updatedAt), cTs = tsMs(n.updatedAt);
+          if (cTs > lTs || (cTs === lTs && preferCloudLegacy)) map.set(n.id, n);
+        }
+      });
+      const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+      Object.keys(tombstones).forEach(id => { if (tsMs(tombstones[id]) < cutoff) delete tombstones[id]; });
+      const tasks = Array.from(map.values()).filter(t => {
+        const delTs = tsMs(tombstones[t.id]);
+        return !delTs || tsMs(t.updatedAt) > delTs;
+      });
+      return { tasks, deletedTaskIds: tombstones };
+    }
+    function taskSortKey(t) {
+      return (t.date || '9999-99-99') + 'T' + (t.time || '99:99') + '|' + (t.createdAt || '');
+    }
+    // Groups for the tasks view. Overdue = open, dated before today, or
+    // today with its scheduled slot (start + duration) already passed.
+    // It stays visible until done or snoozed — never silently dropped.
+    function taskGroups(tasks, todayStr, nowMin) {
+      const tomorrowStr = addDaysStr(todayStr, 1);
+      const g = { overdue: [], today: [], tomorrow: [], later: [], doneToday: [] };
+      (tasks || []).map(normalizeTask).filter(Boolean).forEach(t => {
+        if (t.done) {
+          if ((t.doneAt || '').slice(0, 10) === todayStr || t.date === todayStr) g.doneToday.push(t);
+          return;
+        }
+        if (t.date && t.date < todayStr) g.overdue.push(t);
+        else if (t.date === todayStr) {
+          if (t.time && timeToMin(t.time) + t.durationMin <= nowMin) g.overdue.push(t);
+          else g.today.push(t);
+        }
+        else if (t.date === tomorrowStr) g.tomorrow.push(t);
+        else g.later.push(t); // future date or no date yet
+      });
+      Object.keys(g).forEach(k => g[k].sort((a, b) => taskSortKey(a) < taskSortKey(b) ? -1 : 1));
+      return g;
+    }
+    function taskStatsToday(tasks, todayStr, nowMin) {
+      const g = taskGroups(tasks, todayStr, nowMin);
+      const datedToday = (tasks || []).map(normalizeTask).filter(Boolean)
+        .filter(t => t.date === todayStr);
+      const plannedMin = datedToday.reduce((sum, t) => sum + t.durationMin, 0);
+      const remaining = g.overdue.length + g.today.length;
+      const next = g.overdue[0] || g.today.find(t => t.time) || g.today[0] || null;
+      return {
+        remaining, plannedMin, next,
+        doneCount: g.doneToday.length,
+        totalCount: datedToday.length,
+        overdueCount: g.overdue.length
+      };
+    }
+    function taskDurationLabel(min, isAr) {
+      const m = Math.round(Number(min) || 0);
+      if (isAr) {
+        if (m === 15) return 'ربع ساعة';
+        if (m === 30) return 'نص ساعة';
+        if (m === 45) return '45 دقيقة';
+        if (m === 60) return 'ساعة';
+        if (m === 90) return 'ساعة ونص';
+        if (m === 120) return 'ساعتين';
+        if (m < 60) return m + ' دقيقة';
+        const h = Math.floor(m / 60), r = m % 60;
+        return r ? h + ' ساعة و' + r + ' دقيقة' : h + ' ساعة';
+      }
+      if (m < 60) return m + ' min';
+      const h = Math.floor(m / 60), r = m % 60;
+      return r ? h + 'h ' + r + 'm' : h + 'h';
+    }
+    function taskPlannedLabel(min, isAr) {
+      // «مخطط ساعتين وربع» style for the hero card.
+      if (isAr) {
+        if (min === 135) return 'مخطط ساعتين وربع';
+        if (min === 75) return 'مخطط ساعة وربع';
+        if (min === 150) return 'مخطط ساعتين ونص';
+        return 'مخطط ' + taskDurationLabel(min, true);
+      }
+      return 'Planned ' + taskDurationLabel(min, false);
+    }
+    // When the reminder for a task fires (local Date), or null.
+    function taskReminderAt(t) {
+      const n = normalizeTask(t);
+      if (!n || n.done || !n.date || !n.time || n.reminderMinBefore === null) return null;
+      const [y, mo, d] = n.date.split('-').map(Number);
+      const [h, mi] = n.time.split(':').map(Number);
+      return new Date(y, mo - 1, d, h, mi - n.reminderMinBefore);
+    }
+    // Upcoming reminders to hand to the push server (closed-app delivery
+    // after the worker is redeployed; local reminders work regardless).
+    function upcomingTaskReminders(tasks, todayStr, limitDays) {
+      const until = addDaysStr(todayStr, limitDays || 14);
+      return (tasks || []).map(normalizeTask).filter(Boolean)
+        .filter(t => !t.done && t.date && t.time && t.reminderMinBefore !== null &&
+          t.date >= todayStr && t.date <= until)
+        .sort((a, b) => taskSortKey(a) < taskSortKey(b) ? -1 : 1)
+        .slice(0, 50)
+        .map(t => ({ id: t.id, title: t.title, date: t.date, time: t.time,
+          durationMin: t.durationMin, reminderMinBefore: t.reminderMinBefore }));
     }
 
     function prayerCacheKey(dateStr, loc, methodKey) {
@@ -2641,6 +2805,7 @@
           case 'sleep': renderSleepView(el); break;
           case 'library': renderLibraryView(el); break;
           case 'analytics': renderAnalyticsView(el); break;
+          case 'tasks': renderTasksView(el); break;
           case 'streaks': renderStreaksView(el); break;
           case 'calendar': renderCalendarView(el); break;
           case 'settings': renderSettingsView(el); break;
@@ -2697,6 +2862,8 @@
             </div>
           </div>
 
+
+          ${state.selectedDate === getTodayStr() ? dashboardTasksHtml() : ''}
 
           <!-- Fasting card: shown ONLY on an actual fasting day, or as the
                evening-before advance reminder. Never on ordinary days. -->
@@ -4379,10 +4546,25 @@
       state.streakSelectedTracker = id;
       renderCurrentView();
     };
-    function streakFlameSvg(active) {
-      const fill = active ? '#F59E0B' : '#B8B2CC';
-      const inner = active ? '#FDE68A' : '#E7E3F2';
-      return `<svg viewBox="0 0 24 24" class="w-7 h-7" aria-hidden="true"><path fill="${fill}" d="M12 1.8c.7 3.2 4.9 5.6 4.9 10a4.9 4.9 0 1 1-9.8 0c0-1.7.8-3 1.7-4.2.3 1 .9 1.8 1.8 2.3C10.3 6.9 11 4.2 12 1.8z"/><ellipse cx="12" cy="15.6" rx="2.1" ry="3" fill="${inner}"/></svg>`;
+    // Badge states: 'done' = today's worship complete (whole ring bright
+    // yellow + flame itself lit bright yellow-orange, NO halo around it);
+    // 'pending' = streak running, today not done yet (violet ring, muted
+    // amber flame); 'zero' = no streak (grey). v3 layout unchanged.
+    function streakBadgeState(current, todayComplete, isCurrentMonth) {
+      if (isCurrentMonth && todayComplete) return 'done';
+      if (current > 0) return 'pending';
+      return 'zero';
+    }
+    function streakBadgeColors(badgeState) {
+      if (badgeState === 'done') return { ring: '#FACC15', flame: '#FF9E00', inner: '#FFF3B0' };
+      if (badgeState === 'pending') return { ring: '#9F86C0', flame: '#D97706', inner: '#FDE68A' };
+      return { ring: '#C9C2DE', flame: '#B8B2CC', inner: '#E7E3F2' };
+    }
+    function streakFlameSvg(activeOrState) {
+      const badgeState = typeof activeOrState === 'string'
+        ? activeOrState : (activeOrState ? 'pending' : 'zero');
+      const c = streakBadgeColors(badgeState);
+      return `<svg viewBox="0 0 24 24" class="w-7 h-7" aria-hidden="true"><path fill="${c.flame}" d="M12 1.8c.7 3.2 4.9 5.6 4.9 10a4.9 4.9 0 1 1-9.8 0c0-1.7.8-3 1.7-4.2.3 1 .9 1.8 1.8 2.3C10.3 6.9 11 4.2 12 1.8z"/><ellipse cx="12" cy="15.6" rx="2.1" ry="3" fill="${c.inner}"/></svg>`;
     }
 
     function renderStreaksView(el) {
@@ -4443,6 +4625,8 @@
       const rowHtml = tr => {
         const s = tr.stats, p = tr.prev;
         const active = s.current > 0;
+        const badgeState = streakBadgeState(s.current, s.todayComplete, isCurrentMonth);
+        const badgeColors = streakBadgeColors(badgeState);
         const unit = tr.id === 'fasting'
           ? (isAr ? (isCurrentMonth ? 'يوم صيام عدّى' : 'يوم صيام') : (isCurrentMonth ? 'fasting days so far' : 'fasting days'))
           : (isAr ? (isCurrentMonth ? 'يوم عدّى' : 'يوم') : (isCurrentMonth ? 'days so far' : 'days'));
@@ -4465,9 +4649,9 @@
             class="w-full text-start flex items-center gap-4 px-4 sm:px-5 py-4 rounded-2xl ${tr.id === selected.id ? 'ring-2 ring-violet-500/40 bg-violet-50/60 dark:bg-violet-500/10' : ''}">
             <span class="flex flex-col items-center shrink-0">
               <span class="w-[84px] h-[84px] rounded-full border-4 bg-violet-50 dark:bg-slate-800 flex flex-col items-center justify-center leading-none"
-                style="border-color:${active ? '#F59E0B' : '#C9C2DE'}">
-                ${streakFlameSvg(active)}
-                <span class="text-2xl font-extrabold mt-0.5 ${active ? '' : 'text-slate-400'}">${s.current}</span>
+                data-badge-state="${badgeState}" style="border-color:${badgeColors.ring}">
+                ${streakFlameSvg(badgeState)}
+                <span class="text-2xl font-extrabold mt-0.5 ${badgeState === 'zero' ? 'text-slate-400' : ''}">${s.current}</span>
               </span>
               <span class="text-[11px] text-slate-500 mt-1.5">${isAr ? (s.current === 1 ? 'يوم متتالي' : 'أيام متتالية') : 'day streak'}</span>
             </span>
@@ -4488,7 +4672,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-xl font-bold">${t('navStreaks')}</h2>
-              <p class="text-xs text-slate-500">${isAr ? 'افتح أي مجموعة، وسلسلتك الحالية باينة في الدايرة' : 'Open any group — your current streak is in the circle'}</p>
+              <p class="text-xs text-slate-500">${isAr ? 'الحلقة الصفرا كلها والشعلة المنورة يعني خلصت النهاردة' : 'A full yellow ring and lit flame mean done today'}</p>
             </div>
             <div class="flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
               <button onclick="state.streakMonth=shiftMonthStr(state.streakMonth,-1); renderCurrentView();" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="chevron-left" class="w-4 h-4 rtl:rotate-180"></i></button>
@@ -4548,6 +4732,394 @@
           </div>
         </div>
       `;
+    }
+
+
+    // =====================================================================
+    // Tasks UI (v6.12) — approved design: dashboard hero card, quick add,
+    // groups متأخر/النهاردة/بكرة/بعدين, add sheet with chips.
+    // =====================================================================
+    function taskTimeLabel(t, isAr) {
+      if (!t.time) return isAr ? 'من غير وقت' : 'No time';
+      const [h, m] = t.time.split(':').map(Number);
+      if (!isAr) return t.time;
+      const period = h < 12 ? 'الصبح' : h < 17 ? 'العصر' : 'بالليل';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `الساعة ${h12}${m ? ':' + String(m).padStart(2, '0') : ''} ${period}`;
+    }
+    function taskReminderLabel(t, isAr) {
+      if (t.reminderMinBefore === null || !t.time) return '';
+      if (t.reminderMinBefore === 0) return isAr ? 'تنبيه في وقتها' : 'Remind at start';
+      if (t.reminderMinBefore === 15) return isAr ? 'تنبيه قبلها بربع ساعة' : 'Remind 15 min before';
+      if (t.reminderMinBefore === 60) return isAr ? 'تنبيه قبلها بساعة' : 'Remind 1h before';
+      return isAr ? `تنبيه قبلها بـ${t.reminderMinBefore} دقيقة` : `Remind ${t.reminderMinBefore} min before`;
+    }
+    // Future free gaps today (from logged time incl. work/sleep blocks):
+    // a task "fits" when its slot sits inside an unlogged stretch.
+    function taskFreeGapsToday() {
+      const today = getTodayStr();
+      const day = state.days[today];
+      const nowMin = timeToMin(getCurrentHHMM());
+      const gaps = computeUnloggedGaps(day?.hourlyLogs || [], { endMin: 1440 });
+      return gaps.filter(g => timeToMin(g.end) > nowMin);
+    }
+    function taskFitsFreeTime(t) {
+      if (!t.time || t.date !== getTodayStr() || t.done) return false;
+      const start = timeToMin(t.time), end = start + t.durationMin;
+      return taskFreeGapsToday().some(g =>
+        start >= timeToMin(g.start) && end <= timeToMin(g.end));
+    }
+    function taskRowHtml(t, group) {
+      const isAr = state.settings.lang === 'ar';
+      const today = getTodayStr();
+      const nowMin = timeToMin(getCurrentHHMM());
+      const overdue = group === 'overdue';
+      let meta = '';
+      if (overdue) {
+        const lateMin = t.date < today
+          ? (isAr ? 'من يوم فات' : 'from a past day')
+          : (isAr ? `متأخرة ${taskDurationLabel(Math.max(1, nowMin - timeToMin(t.time)), true)}`
+                  : `${taskDurationLabel(Math.max(1, nowMin - timeToMin(t.time)), false)} late`);
+        meta = `${t.date < today ? formatShortDateLabel(t.date) + ' - ' : ''}${isAr ? 'كانت' : 'Was'} ${taskTimeLabel(t, isAr)} - ${taskDurationLabel(t.durationMin, isAr)} - ${lateMin}`;
+      } else {
+        meta = [taskTimeLabel(t, isAr), taskDurationLabel(t.durationMin, isAr),
+          taskReminderLabel(t, isAr),
+          t.date && t.date > addDaysStr(today, 1) ? formatShortDateLabel(t.date) : '']
+          .filter(Boolean).join(' - ');
+      }
+      return `
+        <div class="flex items-center gap-3 px-4 py-3.5 ${overdue ? 'bg-rose-50 dark:bg-rose-500/10 rounded-2xl' : ''}">
+          <button type="button" onclick="toggleTaskDone('${t.id}')" aria-label="${isAr ? 'خلصت' : 'Done'}"
+            class="w-8 h-8 rounded-full border-2 shrink-0 flex items-center justify-center transition active:scale-90 ${t.done
+              ? 'bg-violet-600 border-violet-600 text-white'
+              : overdue ? 'border-rose-400 hover:border-rose-500' : 'border-slate-300 dark:border-slate-600 hover:border-violet-500'}">
+            ${t.done ? '<i data-lucide="check" class="w-4 h-4"></i>' : ''}
+          </button>
+          <button type="button" onclick="openTaskModal('${t.id}')" class="flex-1 min-w-0 text-start">
+            <span class="block font-bold text-sm truncate ${t.done ? 'line-through text-slate-400' : ''}">${escapeHtml(t.title)}</span>
+            <span class="block text-[11px] mt-0.5 ${overdue ? 'text-rose-500 font-semibold' : 'text-slate-500'}">${escapeHtml(meta)}</span>
+            ${t.notes ? `<span class="block text-[11px] text-slate-400 truncate">${escapeHtml(t.notes)}</span>` : ''}
+          </button>
+          ${taskFitsFreeTime(t) ? `<span class="text-[11px] font-bold text-violet-600 dark:text-violet-300 shrink-0 hidden sm:block">${isAr ? 'يناسب وقتك الفاضي' : 'Fits your free time'}</span>` : ''}
+          ${!t.done ? `<button type="button" onclick="openSnoozeTask('${t.id}')" class="text-xs font-bold text-violet-600 dark:text-violet-300 shrink-0 px-2 py-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-500/10">${isAr ? 'أجلها' : 'Snooze'}</button>` : ''}
+        </div>`;
+    }
+    function tasksHeroHtml() {
+      const isAr = state.settings.lang === 'ar';
+      const today = getTodayStr();
+      const st = taskStatsToday(state.tasks, today, timeToMin(getCurrentHHMM()));
+      const pct = st.totalCount ? Math.round((st.doneCount / st.totalCount) * 100) : 0;
+      const nextLine = st.next
+        ? (isAr ? `أقرب واحدة: ${escapeHtml(st.next.title)}${st.next.time ? ' ' + taskTimeLabel(st.next, true) : ''}`
+                : `Next: ${escapeHtml(st.next.title)}${st.next.time ? ' at ' + st.next.time : ''}`)
+        : (isAr ? 'مفيش تاسكس لسه النهاردة' : 'No tasks left today');
+      return `
+        <div class="rounded-3xl p-5 bg-[#363F72] dark:bg-[#363F72] text-white shadow-sm">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="font-extrabold text-base flex items-center gap-2"><i data-lucide="list-checks" class="w-5 h-5 text-violet-300"></i>${isAr ? 'تاسكس النهاردة' : "Today's Tasks"}</h3>
+            <span class="text-xs font-bold text-violet-200">${isAr ? `لسه ${st.remaining}` : `${st.remaining} left`}${st.overdueCount ? ` • ${isAr ? 'متأخر ' + st.overdueCount : st.overdueCount + ' overdue'}` : ''}</span>
+          </div>
+          <p class="text-xs text-violet-100 mt-1.5">${st.plannedMin ? taskPlannedLabel(st.plannedMin, isAr) + ' - ' : ''}${nextLine}</p>
+          <div class="h-2 rounded-full bg-white/15 overflow-hidden mt-3">
+            <div class="h-full bg-amber-400 rounded-full transition-all" style="width:${pct}%"></div>
+          </div>
+          <p class="text-[11px] text-violet-200 mt-1.5">${isAr ? `خلصت ${st.doneCount} من ${st.totalCount} النهاردة` : `Done ${st.doneCount} of ${st.totalCount} today`}</p>
+        </div>`;
+    }
+    function tasksQuickAddHtml() {
+      const isAr = state.settings.lang === 'ar';
+      return `
+        <form onsubmit="event.preventDefault(); quickAddTask(this.querySelector('input').value); this.reset();"
+          class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2">
+          <input type="text" maxlength="200" placeholder="${isAr ? 'اكتب تاسك بسرعة...' : 'Write a task quickly...'}"
+            class="flex-1 min-w-0 bg-transparent px-3 py-2 text-sm outline-none" />
+          <button type="button" onclick="openTaskModal()" title="${isAr ? 'تفاصيل أكتر' : 'More details'}"
+            class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i></button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold">${isAr ? 'ضيف' : 'Add'}</button>
+        </form>`;
+    }
+    // Dashboard card: hero + next open tasks with one-tap check.
+    function dashboardTasksHtml() {
+      const isAr = state.settings.lang === 'ar';
+      const g = taskGroups(state.tasks, getTodayStr(), timeToMin(getCurrentHHMM()));
+      const open = [...g.overdue, ...g.today].slice(0, 3);
+      return `
+        <div class="space-y-3">
+          ${tasksHeroHtml()}
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-2">
+            ${open.length ? open.map(t => taskRowHtml(t, g.overdue.includes(t) ? 'overdue' : 'today')).join('')
+              : `<p class="text-xs text-slate-500 px-4 py-3">${isAr ? 'اكتب اللي محتاج تفتكره هنا، وهنفكرك في وقته.' : 'Write what you need to remember here, and we will remind you in time.'}</p>`}
+            ${tasksQuickAddHtml()}
+            <button onclick="openView('tasks')" class="w-full text-center text-xs font-bold text-violet-600 dark:text-violet-300 py-2.5">${isAr ? 'كل التاسكس' : 'All tasks'} →</button>
+          </div>
+        </div>`;
+    }
+
+    function renderTasksView(el) {
+      const isAr = state.settings.lang === 'ar';
+      const today = getTodayStr();
+      const g = taskGroups(state.tasks, today, timeToMin(getCurrentHHMM()));
+      const groupSection = (key, title, items, collapsible) => {
+        if (!items.length && key !== 'today') return '';
+        const planned = items.filter(t => !t.done).reduce((s, t) => s + t.durationMin, 0);
+        const summary = items.length
+          ? (isAr ? `${items.length} ${items.length === 1 ? 'تاسك' : 'تاسكس'}${planned ? ' - ' + taskDurationLabel(planned, true) + ' مخططة' : ''}`
+                  : `${items.length} task${items.length === 1 ? '' : 's'}${planned ? ' - ' + taskDurationLabel(planned, false) + ' planned' : ''}`)
+          : (isAr ? 'مفيش حاجة هنا' : 'Nothing here');
+        const body = items.length
+          ? `<div class="divide-y divide-slate-100 dark:divide-slate-800">${items.map(t => taskRowHtml(t, key)).join('')}</div>`
+          : `<p class="text-xs text-slate-500 px-4 py-3">${isAr ? 'مفيش تاسكس النهاردة لسه — ضيف واحدة فوق.' : 'No tasks today yet — add one above.'}</p>`;
+        if (collapsible) {
+          return `
+            <details class="group bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center gap-3 px-5 py-4">
+                <span class="font-bold">${title}</span>
+                <span class="flex-1 text-xs text-slate-500 truncate">${summary}</span>
+                <i data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform group-open:rotate-180"></i>
+              </summary>
+              <div class="border-t border-slate-100 dark:border-slate-800 p-1.5">${body}</div>
+            </details>`;
+        }
+        return `
+          <div>
+            <div class="flex items-center gap-2 px-1 mb-2">
+              <h3 class="font-extrabold ${key === 'overdue' ? 'text-rose-500' : ''}">${title}</h3>
+              <span class="text-xs text-slate-400 font-bold">${items.length}</span>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-3xl border ${key === 'overdue' ? 'border-rose-200 dark:border-rose-500/30' : 'border-slate-200 dark:border-slate-800'} p-1.5">${body}</div>
+          </div>`;
+      };
+      const todayItems = [...g.today, ...g.doneToday];
+      el.innerHTML = `
+        <div class="space-y-4 max-w-3xl mx-auto">
+          <div>
+            <h2 class="text-xl font-extrabold">${isAr ? 'التاسكس' : 'Tasks'}</h2>
+            <p class="text-xs text-slate-500">${isAr ? 'اللي محتاج تفتكره، في وقته، قدام عينك' : 'What you need to remember, in time, in front of you'}</p>
+          </div>
+          ${tasksHeroHtml()}
+          ${tasksQuickAddHtml()}
+          ${groupSection('overdue', isAr ? 'متأخر' : 'Overdue', g.overdue, false)}
+          ${groupSection('today', isAr ? 'النهاردة' : 'Today', todayItems, false)}
+          ${groupSection('tomorrow', isAr ? 'بكرة' : 'Tomorrow', g.tomorrow, true)}
+          ${groupSection('later', isAr ? 'بعدين' : 'Later', g.later, true)}
+          <p class="text-[11px] text-slate-400">${isAr
+            ? 'المتأخر يفضل باين لحد ما تخلصه أو تأجله. التنبيه بيوصلك وانت فاتح التطبيق، ولو مفعّل تنبيهات الجهاز هيوصلك والتطبيق مقفول كمان بعد تحديث خدمة التنبيهات.'
+            : 'Overdue stays visible until you finish or snooze it. Reminders fire in-app, and with device notifications enabled they can also arrive with the app closed after the notification service update.'}</p>
+        </div>`;
+    }
+
+    // --- Task actions -----------------------------------------------------
+    function newTaskId() {
+      return 'task_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
+    }
+    window.quickAddTask = function(title) {
+      const isAr = state.settings.lang === 'ar';
+      const clean = String(title || '').trim();
+      if (!clean) return;
+      const nowIso = new Date().toISOString();
+      state.tasks.push(normalizeTask({
+        id: newTaskId(), title: clean, date: getTodayStr(), time: '',
+        durationMin: 30, reminderMinBefore: null,
+        createdAt: nowIso, updatedAt: nowIso
+      }));
+      saveState(); renderCurrentView();
+      showToast(isAr ? 'اتضافت لليوم ✓ دوس عليها لو عايز وقت وتنبيه' : 'Added for today ✓ tap it to set a time and reminder');
+    };
+    window.toggleTaskDone = function(id) {
+      const isAr = state.settings.lang === 'ar';
+      const t = state.tasks.find(x => x.id === id);
+      if (!t) return;
+      const prev = { ...t };
+      t.done = !t.done;
+      t.doneAt = t.done ? new Date().toISOString() : '';
+      t.updatedAt = new Date().toISOString();
+      saveState(); renderCurrentView();
+      showToast(t.done ? (isAr ? 'خلصتها ✓' : 'Done ✓') : (isAr ? 'رجعتها لسه' : 'Reopened'),
+        'success', undoLabel(), () => {
+          const cur = state.tasks.find(x => x.id === id);
+          if (cur) Object.assign(cur, prev, { updatedAt: new Date().toISOString() });
+          saveState(); renderCurrentView();
+        });
+    };
+    window.deleteTask = function(id) {
+      const isAr = state.settings.lang === 'ar';
+      const idx = state.tasks.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const [removed] = state.tasks.splice(idx, 1);
+      state.deletedTaskIds = state.deletedTaskIds || {};
+      state.deletedTaskIds[id] = new Date().toISOString();
+      saveState(); closeModal(); renderCurrentView();
+      showToast(isAr ? 'اتحذفت التاسك' : 'Task deleted', 'info', undoLabel(), () => {
+        delete state.deletedTaskIds[id];
+        state.tasks.push({ ...removed, updatedAt: new Date().toISOString() });
+        saveState(); renderCurrentView();
+      });
+    };
+    window.openSnoozeTask = function(id) {
+      const isAr = state.settings.lang === 'ar';
+      const t = state.tasks.find(x => x.id === id);
+      if (!t) return;
+      const opt = (mode, label) => `
+        <button onclick="snoozeTask('${id}', '${mode}')" class="w-full text-start px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 font-bold text-sm hover:bg-violet-50 dark:hover:bg-violet-500/10">${label}</button>`;
+      openModal(isAr ? 'أجلها لامتى؟' : 'Snooze until when?', `
+        <div class="space-y-2">
+          <p class="text-xs text-slate-500">${escapeHtml(t.title)}</p>
+          ${opt('hour', isAr ? 'بعد ساعة' : 'In one hour')}
+          ${opt('tonight', isAr ? 'الليلة الساعة 8' : 'Tonight at 20:00')}
+          ${opt('tomorrow', isAr ? 'بكرة نفس الوقت' : 'Tomorrow, same time')}
+          ${opt('tomorrow-morning', isAr ? 'بكرة الصبح 9' : 'Tomorrow 09:00')}
+          ${opt('later', isAr ? 'بعدين، من غير وقت' : 'Later, no time')}
+        </div>`);
+    };
+    window.snoozeTask = function(id, mode) {
+      const isAr = state.settings.lang === 'ar';
+      const t = state.tasks.find(x => x.id === id);
+      if (!t) return;
+      const now = new Date();
+      const today = getTodayStr();
+      if (mode === 'hour') {
+        const d = new Date(now.getTime() + 60 * 60 * 1000);
+        t.date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        t.time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      } else if (mode === 'tonight') {
+        t.date = timeToMin(getCurrentHHMM()) < 20 * 60 ? today : addDaysStr(today, 1);
+        t.time = '20:00';
+      } else if (mode === 'tomorrow') {
+        t.date = addDaysStr(today, 1);
+        if (!t.time) t.time = '09:00';
+      } else if (mode === 'tomorrow-morning') {
+        t.date = addDaysStr(today, 1); t.time = '09:00';
+      } else if (mode === 'later') {
+        t.date = ''; t.time = '';
+      }
+      if (t.reminderMinBefore === null && t.time) t.reminderMinBefore = 15;
+      t.done = false; t.doneAt = '';
+      t.updatedAt = new Date().toISOString();
+      saveState(); closeModal(); renderCurrentView();
+      showToast(isAr ? 'اتأجلت ✓' : 'Snoozed ✓');
+    };
+
+    // Add / edit sheet with chips (approved design).
+    let taskDraft = null;
+    window.openTaskModal = function(id) {
+      const isAr = state.settings.lang === 'ar';
+      const existing = id ? state.tasks.find(x => x.id === id) : null;
+      const today = getTodayStr();
+      taskDraft = existing ? { ...existing } : {
+        id: '', title: '', notes: '', date: today, time: '',
+        durationMin: 60, reminderMinBefore: 15, done: false
+      };
+      const when = !taskDraft.date ? 'later'
+        : taskDraft.date === today ? 'today'
+        : taskDraft.date === addDaysStr(today, 1) ? 'tomorrow' : 'date';
+      const chip = (group, value, label, on) => `
+        <button type="button" data-task-chip="${group}:${value}" onclick="setTaskDraft('${group}', '${value}')"
+          class="px-3.5 py-2 rounded-full text-xs font-bold border transition ${on
+            ? 'bg-violet-600 border-violet-600 text-white'
+            : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300'}">${label}</button>`;
+      const gaps = taskFreeGapsToday().filter(g => g.minutes >= 15).slice(0, 1);
+      const gapHint = gaps.length && when === 'today'
+        ? `<div class="rounded-2xl px-4 py-3 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs font-bold text-amber-700 dark:text-amber-300">
+             ${isAr ? `عندك وقت فاضي من ${gaps[0].start} ل ${gaps[0].end}، التاسك دي تناسبه` : `You have free time ${gaps[0].start}–${gaps[0].end}; this task could fit there`}
+           </div>` : '';
+      openModal(existing ? (isAr ? 'تعديل التاسك' : 'Edit task') : (isAr ? 'تاسك جديد' : 'New task'), `
+        <form id="task-form" class="space-y-4">
+          <input type="text" id="task-title" maxlength="200" value="${escapeHtml(taskDraft.title)}"
+            placeholder="${isAr ? 'محتاج تفتكر إيه؟' : 'What do you need to remember?'}"
+            class="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold" />
+          <div>
+            <p class="text-xs font-extrabold mb-2">${isAr ? 'امتى؟' : 'When?'}</p>
+            <div class="flex flex-wrap gap-2">
+              ${chip('when', 'today', isAr ? 'النهاردة' : 'Today', when === 'today')}
+              ${chip('when', 'tomorrow', isAr ? 'بكرة' : 'Tomorrow', when === 'tomorrow')}
+              ${chip('when', 'later', isAr ? 'بعدين' : 'Later', when === 'later')}
+              ${chip('when', 'date', isAr ? 'يوم معين' : 'Pick a day', when === 'date')}
+            </div>
+            <div class="flex gap-2 mt-3">
+              <input type="date" id="task-date" value="${taskDraft.date || ''}"
+                class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm ${when === 'date' ? '' : 'hidden'}" />
+              <input type="time" id="task-time" value="${taskDraft.time || ''}"
+                class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+          <div>
+            <p class="text-xs font-extrabold mb-2">${isAr ? 'تاخد قد إيه؟' : 'How long?'}</p>
+            <div class="flex flex-wrap gap-2">
+              ${[15, 30, 45, 60, 90, 120].map(m => chip('duration', String(m), taskDurationLabel(m, isAr), taskDraft.durationMin === m)).join('')}
+            </div>
+          </div>
+          <div>
+            <p class="text-xs font-extrabold mb-2">${isAr ? 'تنبيه قبلها' : 'Remind me'}</p>
+            <div class="flex flex-wrap gap-2">
+              ${chip('reminder', '15', isAr ? 'بربع ساعة' : '15 min before', taskDraft.reminderMinBefore === 15)}
+              ${chip('reminder', '60', isAr ? 'بساعة' : '1h before', taskDraft.reminderMinBefore === 60)}
+              ${chip('reminder', '0', isAr ? 'في وقتها' : 'At start', taskDraft.reminderMinBefore === 0)}
+              ${chip('reminder', 'none', isAr ? 'من غير' : 'No reminder', taskDraft.reminderMinBefore === null)}
+            </div>
+          </div>
+          ${gapHint}
+          <textarea id="task-notes" rows="2" maxlength="1000" placeholder="${isAr ? 'ملاحظة (اختياري)' : 'Note (optional)'}"
+            class="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">${escapeHtml(taskDraft.notes || '')}</textarea>
+          <div class="flex items-center gap-2">
+            ${existing ? `<button type="button" onclick="deleteTask('${existing.id}')" class="px-4 py-3 rounded-2xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 text-xs font-bold">${isAr ? 'حذف' : 'Delete'}</button>` : ''}
+            <button type="button" onclick="closeModal()" class="px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
+            <button type="submit" class="flex-1 py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-extrabold">${isAr ? 'احفظ التاسك' : 'Save task'}</button>
+          </div>
+        </form>`);
+      document.getElementById('task-form').onsubmit = (e) => {
+        e.preventDefault();
+        saveTaskFromModal();
+      };
+      setTimeout(() => document.getElementById('task-title')?.focus(), 50);
+    };
+    window.setTaskDraft = function(group, value) {
+      if (!taskDraft) return;
+      const today = getTodayStr();
+      if (group === 'when') {
+        if (value === 'today') taskDraft.date = today;
+        else if (value === 'tomorrow') taskDraft.date = addDaysStr(today, 1);
+        else if (value === 'later') taskDraft.date = '';
+        else if (value === 'date' && !taskDraft.date) taskDraft.date = addDaysStr(today, 2);
+        const dateEl = document.getElementById('task-date');
+        if (dateEl) {
+          dateEl.classList.toggle('hidden', value !== 'date');
+          if (taskDraft.date) dateEl.value = taskDraft.date;
+        }
+      } else if (group === 'duration') taskDraft.durationMin = Number(value);
+      else if (group === 'reminder') taskDraft.reminderMinBefore = value === 'none' ? null : Number(value);
+      document.querySelectorAll('[data-task-chip]').forEach(el => {
+        const [g, v] = el.getAttribute('data-task-chip').split(':');
+        if (g !== group) return;
+        const on = v === value;
+        el.className = `px-3.5 py-2 rounded-full text-xs font-bold border transition ${on
+          ? 'bg-violet-600 border-violet-600 text-white'
+          : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`;
+      });
+    };
+    function saveTaskFromModal() {
+      const isAr = state.settings.lang === 'ar';
+      if (!taskDraft) return;
+      const title = document.getElementById('task-title')?.value.trim() || '';
+      if (!title) {
+        showToast(isAr ? 'اكتب عنوان التاسك الأول' : 'Write the task title first', 'info');
+        return;
+      }
+      const dateEl = document.getElementById('task-date');
+      if (dateEl && !dateEl.classList.contains('hidden') && dateEl.value) taskDraft.date = dateEl.value;
+      taskDraft.title = title;
+      taskDraft.time = document.getElementById('task-time')?.value || '';
+      taskDraft.notes = document.getElementById('task-notes')?.value.trim() || '';
+      if (!taskDraft.time) taskDraft.reminderMinBefore = taskDraft.reminderMinBefore; // kept for when a time is set
+      const nowIso = new Date().toISOString();
+      if (taskDraft.id) {
+        const cur = state.tasks.find(x => x.id === taskDraft.id);
+        if (cur) Object.assign(cur, normalizeTask({ ...taskDraft, updatedAt: nowIso }));
+      } else {
+        state.tasks.push(normalizeTask({ ...taskDraft, id: newTaskId(), createdAt: nowIso, updatedAt: nowIso }));
+      }
+      taskDraft = null;
+      saveState(); closeModal(); renderCurrentView();
+      showToast(isAr ? 'اتحفظت التاسك ✓' : 'Task saved ✓');
     }
 
     // --- VIEW 11: CALENDAR & HISTORY ---
@@ -5170,6 +5742,19 @@
         const uid = me.id;
         const storedSess = supabaseSession();
         if (storedSess && !storedSess.user?.id) setSupabaseSession({ ...storedSess, user: me });
+        // Tasks: pull-merge BEFORE pushing, so neither device overwrites
+        // the other's tasks. Missing doc (old version / SQL pending) is fine.
+        try {
+          const remoteTasks = await supabaseFetch(
+            `/rest/v1/user_documents?user_id=eq.${uid}&kind=eq.tasks&select=data`);
+          const rd = remoteTasks && remoteTasks[0] && remoteTasks[0].data;
+          if (rd && (Array.isArray(rd.items) || rd.deletedTaskIds)) {
+            const mergedTasks = mergeTasks(state.tasks, rd.items || [],
+              state.deletedTaskIds, rd.deletedTaskIds || {}, false);
+            state.tasks = mergedTasks.tasks;
+            state.deletedTaskIds = mergedTasks.deletedTaskIds;
+          }
+        } catch (e) { /* tasks doc unavailable yet; local tasks stay safe */ }
         const remoteDays = await supabaseFetch(
           `/rest/v1/day_records?user_id=eq.${uid}&select=date,data,updated_at`);
         const cloudDays = {};
@@ -5201,6 +5786,18 @@
           headers: { Prefer: 'resolution=merge-duplicates' },
           body: JSON.stringify(docs)
         });
+        // Tasks doc separately: until the one-line SQL allowing kind
+        // 'tasks' runs (supabase/schema.sql), this fails without breaking
+        // the rest of account sync; Drive backup still carries tasks.
+        try {
+          await supabaseFetch('/rest/v1/user_documents?on_conflict=user_id,kind', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates' },
+            body: JSON.stringify([{ user_id: uid, kind: 'tasks',
+              data: { items: state.tasks, deletedTaskIds: state.deletedTaskIds },
+              updated_at: new Date().toISOString() }])
+          });
+        } catch (e) { console.warn('Tasks doc sync pending SQL:', e.message || e); }
         const profileRow = { user_id: uid,
           display_name: state.settings.displayNameEn || state.settings.displayNameAr || '',
           display_name_ar: state.settings.displayNameAr || '',
@@ -6494,6 +7091,8 @@ function jsonOut(obj) {
           days: state.days,
           monthSummaries: state.monthSummaries,
           library: state.library,
+          tasks: state.tasks,
+          deletedTaskIds: state.deletedTaskIds,
           dataUpdatedAt: state.updatedAt || '',
           settingsUpdatedAt: state.settingsUpdatedAt || ''
         }
@@ -6741,7 +7340,12 @@ function jsonOut(obj) {
           media: unionById(state.library.media, cloudState.library?.media),
           playlists: unionById(state.library.playlists, cloudState.library?.playlists),
           books: unionById(state.library.books, cloudState.library?.books)
-        }
+        },
+        ...(() => {
+          const mt = mergeTasks(state.tasks, cloudState.tasks || [],
+            state.deletedTaskIds, cloudState.deletedTaskIds || {}, preferCloudLegacy);
+          return { tasks: mt.tasks, deletedTaskIds: mt.deletedTaskIds };
+        })()
       };
     }
 
@@ -6778,6 +7382,11 @@ function jsonOut(obj) {
           return c ? lTs > tsMs(c.updatedAt) : lTs > cloudDataTs;
         });
       };
+      if (itemNewer(state.tasks, cloudState.tasks)) return true;
+      for (const id of Object.keys(state.deletedTaskIds || {})) {
+        const lTs = tsMs(state.deletedTaskIds[id]);
+        if (lTs && lTs > tsMs(cloudState.deletedTaskIds?.[id]) && lTs > cloudDataTs) return true;
+      }
       if (itemNewer(state.habits, cloudState.habits)) return true;
       for (const tab of ['media', 'playlists', 'books']) {
         if (itemNewer(state.library?.[tab], cloudState.library?.[tab])) return true;
@@ -6810,7 +7419,12 @@ function jsonOut(obj) {
             media: fullState.library?.media || [],
             playlists: fullState.library?.playlists || [],
             books: fullState.library?.books || []
-          }
+          },
+          ...(() => {
+            const mt = mergeTasks(state.tasks, fullState.tasks || [],
+              state.deletedTaskIds, fullState.deletedTaskIds || {}, true);
+            return { tasks: mt.tasks, deletedTaskIds: mt.deletedTaskIds };
+          })()
         };
         merged.settings.userEmail = state.settings.userEmail || fullState.settings?.userEmail || '';
       } else {
@@ -6822,6 +7436,8 @@ function jsonOut(obj) {
       state.days = merged.days;
       state.monthSummaries = merged.monthSummaries || state.monthSummaries || {};
       state.library = merged.library;
+      if (Array.isArray(merged.tasks)) state.tasks = merged.tasks;
+      if (merged.deletedTaskIds) state.deletedTaskIds = merged.deletedTaskIds;
       // Regenerate auto work/sleep timeline blocks from merged records.
       Object.keys(state.days).forEach(ds => {
         getDayRecord(ds);
@@ -7011,7 +7627,8 @@ function jsonOut(obj) {
       return {
         settings: state.settings, habits: state.habits, days: state.days,
         monthSummaries: state.monthSummaries,
-        library: state.library, dataUpdatedAt: state.updatedAt || '',
+        library: state.library, tasks: state.tasks, deletedTaskIds: state.deletedTaskIds,
+        dataUpdatedAt: state.updatedAt || '',
         settingsUpdatedAt: state.settingsUpdatedAt || ''
       };
     }
@@ -7105,6 +7722,14 @@ function jsonOut(obj) {
       if (Array.isArray(payload.habits) && payload.habits.length) state.habits = normalizeHabits(payload.habits);
       if (payload.days && typeof payload.days === 'object') state.days = JSON.parse(JSON.stringify(payload.days));
       if (payload.library) state.library = { media: payload.library.media || [], playlists: payload.library.playlists || [], books: payload.library.books || [] };
+      // Tasks merge on restore too: an old backup without tasks must not
+      // wipe tasks created since; tombstones keep deletions deleted.
+      if (Array.isArray(payload.tasks) || payload.deletedTaskIds) {
+        const mt = mergeTasks(state.tasks, payload.tasks || [],
+          state.deletedTaskIds, payload.deletedTaskIds || {}, true);
+        state.tasks = mt.tasks.map(t => ({ ...t, updatedAt: nowIso }));
+        state.deletedTaskIds = mt.deletedTaskIds;
+      }
       // A restore is an explicit rollback: stamp it as current so the
       // next pull-merge does not immediately undo it.
       Object.values(state.days).forEach(d => { if (d && typeof d === 'object') d.updatedAt = nowIso; });
@@ -7891,6 +8516,9 @@ function jsonOut(obj) {
         habits: state.habits,
         days: state.days,
         library: state.library,
+        tasks: state.tasks,
+        deletedTaskIds: state.deletedTaskIds,
+        monthSummaries: state.monthSummaries,
         dataUpdatedAt: state.updatedAt || '',
         settingsUpdatedAt: state.settingsUpdatedAt || ''
       };
@@ -7928,6 +8556,11 @@ function jsonOut(obj) {
               books: data.library.books || []
             };
           }
+          if (Array.isArray(data.tasks) || data.deletedTaskIds) {
+            const mt = mergeTasks(state.tasks, data.tasks || [],
+              state.deletedTaskIds, data.deletedTaskIds || {}, true);
+            state.tasks = mt.tasks; state.deletedTaskIds = mt.deletedTaskIds;
+          }
           // Explicit restore: imported data becomes current. saveState's
           // diff stamps changed days as freshly edited so the restore is
           // not immediately undone by the next pull-merge.
@@ -7951,7 +8584,9 @@ function jsonOut(obj) {
         settings: state.settings,
         habits: state.habits,
         days: state.days,
-        library: state.library
+        library: state.library,
+        tasks: state.tasks,
+        deletedTaskIds: state.deletedTaskIds
       };
       const fileName = `hondas_day_backup_${getTodayStr()}.json`;
       const jsonStr = JSON.stringify(payload, null, 2);
@@ -7986,6 +8621,7 @@ function jsonOut(obj) {
       // Notification action buttons where the platform supports them.
       if (action === 'log-hour') options.actions = [{ action: 'log-hour', title: state.settings.lang === 'ar' ? 'تسجيل الساعة' : 'Log hour' }];
       if (action === 'fasting') options.actions = [{ action: 'fasting', title: state.settings.lang === 'ar' ? 'فتح الصيام' : 'Open fasting' }];
+      if (action === 'tasks') options.actions = [{ action: 'tasks', title: state.settings.lang === 'ar' ? 'فتح التاسكس' : 'Open tasks' }];
       if (action && action.startsWith('prayer-')) options.actions = [{ action, title: state.settings.lang === 'ar' ? 'تسجيل الصلاة' : 'Mark prayer' }];
       try {
         if ('serviceWorker' in navigator) {
@@ -8136,7 +8772,8 @@ function jsonOut(obj) {
         fastingReminderTime: s.fastingReminderTime || '20:00',
         fastingSuhoorReminder: !!s.fastingSuhoorReminder,
         fastingIftarReminder: s.fastingIftarReminder !== false,
-        fastingIftarReminderMinBefore: Number(s.fastingIftarReminderMinBefore ?? 15)
+        fastingIftarReminderMinBefore: Number(s.fastingIftarReminderMinBefore ?? 15),
+        taskReminders: upcomingTaskReminders(state.tasks, getTodayStr(), 14)
       };
     }
     function urlBase64ToUint8Array(base64String) {
@@ -8448,6 +9085,26 @@ function jsonOut(obj) {
           }
         }
 
+        // Task reminders: fire within the catch-up window after the
+        // reminder moment (scheduled time minus reminderMinBefore).
+        (state.tasks || []).forEach(task => {
+          const at = taskReminderAt(task);
+          if (!at) return;
+          const diffMin = (now.getTime() - at.getTime()) / 60000;
+          if (diffMin < 0 || diffMin > REMINDER_CATCHUP_MIN) return;
+          const key = `task_${task.id}_${task.date}_${task.time}_${task.reminderMinBefore}`;
+          if (!shouldFireOnce(key)) return;
+          sendAppNotification(
+            isAr ? `⏰ تاسك: ${task.title}` : `⏰ Task: ${task.title}`,
+            isAr
+              ? `${taskTimeLabel(task, true)} - ${taskDurationLabel(task.durationMin, true)}. دوس عشان تفتح التاسكس.`
+              : `At ${task.time} - ${taskDurationLabel(task.durationMin, false)}. Tap to open tasks.`,
+            'daily-tracker-task-' + task.id, 'tasks'
+          );
+          showToast(isAr ? `⏰ تاسك: ${task.title}` : `⏰ Task: ${task.title}`, 'info');
+          if (['dashboard', 'tasks'].includes(state.currentView)) renderCurrentView();
+        });
+
         if (s.dailyReviewReminder !== false && reminderDue(nowMin, timeToMin(s.dailyReviewTime || '22:00')) >= 0 && !inQuiet) {
           if (shouldFireOnce(`review_${todayStr}`)) {
             sendAppNotification(
@@ -8471,7 +9128,7 @@ function jsonOut(obj) {
         if (minute !== lastClockMinute) {
           lastClockMinute = minute;
           // Keep next-prayer countdown / fasting banner current.
-          if (['dashboard', 'prayers', 'fasting'].includes(state.currentView)) {
+          if (['dashboard', 'prayers', 'fasting', 'tasks'].includes(state.currentView)) {
             const ae = document.activeElement;
             const modalOpen = !document.getElementById('app-modal')?.classList.contains('hidden');
             if (!modalOpen && (!ae || !['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName))) {
@@ -8499,6 +9156,8 @@ function jsonOut(obj) {
         openHourlyReminderPrompt(hour);
       } else if (action === 'fasting') {
         openView('fasting');
+      } else if (action === 'tasks') {
+        openView('tasks');
       } else if (action.startsWith('prayer-')) {
         const prayerId = action.slice('prayer-'.length);
         if (PRAYERS.some(p => p.id === prayerId)) {
@@ -8506,7 +9165,7 @@ function jsonOut(obj) {
           openView('prayers');
           quickMarkPrayer(prayerId, getTodayStr());
         }
-      } else if (['dashboard', 'hourly', 'prayers', 'habits', 'work', 'quran', 'sleep', 'library', 'analytics', 'streaks', 'calendar', 'settings'].includes(action)) {
+      } else if (['dashboard', 'tasks', 'hourly', 'prayers', 'habits', 'work', 'quran', 'sleep', 'library', 'analytics', 'streaks', 'calendar', 'settings'].includes(action)) {
         openView(action);
       }
     }
