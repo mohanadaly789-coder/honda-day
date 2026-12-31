@@ -467,7 +467,7 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.16 + SW cache v23', html.includes("APP_VERSION = '2026.12.31-v6.16'") && sw.includes('daily-tracker-v23'));
+check('version v6.17 + SW cache v24', html.includes("APP_VERSION = '2026.12.31-v6.17'") && sw.includes('daily-tracker-v24'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
@@ -865,7 +865,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.16 + SW cache v23 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.16'") && sw.includes('daily-tracker-v23'));
+check('version v6.17 + SW cache v24 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.17'") && sw.includes('daily-tracker-v24'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');
@@ -956,7 +956,7 @@ console.log('Streaks v3 redesign + math');
   check('streak past month full denominator', g.eligible === 30 && g.current === 3 && g.missed === 27);
   const h = ns.f('2027-01', mk([1, 2, 3]));
   check('streak future month empty', h.eligible === 0 && h.completed === 0 && h.current === 0);
-  // v6.16: current streak crosses month/year boundary (Jan 1 keeps Dec run).
+  // v6.17: current streak crosses month/year boundary (Jan 1 keeps Dec run).
   const nsJan = { console, getTodayStr: () => '2027-01-01' };
   vm.createContext(nsJan);
   vm.runInContext(src + '\nthis.f=computeMonthlyStreakFor;', nsJan);
@@ -1732,6 +1732,64 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
       check('Drive sync calls use timeout fetch',
         (html.match(/fetchWithTimeout\(/g) || []).length >= 3);
     }
+  }
+
+
+  // --- v6.17 phone shape + speed phase 1 ---
+  {
+    check('v6.17 version + SW cache bumped',
+      html.includes("const APP_VERSION = '2026.12.31-v6.17'") &&
+      html.includes("const SW_CACHE_NAME = 'daily-tracker-v24'") &&
+      sw.includes("const CACHE_NAME = 'daily-tracker-v24'"));
+    const navOrder = (html.match(/const MOBILE_NAV_ORDER = \[([^\]]+)\]/) || [])[1] || '';
+    check('phone bottom nav is 6 in agreed order',
+      navOrder.replace(/['\s]/g, '') === 'dashboard,hourly,prayers,habits,tasks');
+    check('habits + tasks both mobile nav items',
+      /id: 'habits'[^}]*mobile: true/.test(html) && /id: 'tasks'[^}]*mobile: true/.test(html));
+    const groupItems = [...html.matchAll(/\{ key: 'more(?:Worship|Day|Extra)', items: \[([^\]]+)\] \}/g)]
+      .flatMap(m => m[1].split(',').map(x => x.trim().replace(/'/g, '')));
+    const allSections = [...html.matchAll(/\{ id: '([a-z]+)', key: 'nav/g)].map(m => m[1]);
+    const reachable = [...navOrder.split(',').map(x => x.trim().replace(/'/g, '')), ...groupItems];
+    check('More groups cover every non-nav section exactly once (no orphans)',
+      groupItems.length === 9 && new Set(reachable).size === allSections.length &&
+      allSections.every(id => reachable.includes(id)));
+    check('tasks/habits not inside More groups',
+      !groupItems.includes('tasks') && !groupItems.includes('habits'));
+    check('More groups are worship/day/extra with analytics (review) placed',
+      html.includes("moreWorship: 'عبادات'") && html.includes("moreDay: 'يومي'") &&
+      html.includes("moreExtra: 'أكتر'") && groupItems.includes('analytics'));
+    for (const sec of ['hero', 'prayers', 'tasks', 'summary', 'quran', 'habits', 'timeline']) {
+      check('dashboard section once: ' + sec,
+        (html.match(new RegExp('data-section="' + sec + '"', 'g')) || []).length === 1);
+    }
+    check('prayer chips one row + one-tap toggle + edit preserved',
+      html.includes('grid grid-cols-5') && html.includes('data-prayer-chips') &&
+      html.includes(`onclick="quickMarkPrayer('\${p.id}')"` ) &&
+      html.includes(`openPrayerEditModal('\${p.id}')`));
+    check('habits current period expanded, others collapsed with counts',
+      html.includes('data-habit-period=') && html.includes('<details') &&
+      html.includes('habitsForCurrentPeriod(state.habits)'));
+    check('summary strip phone values present',
+      html.includes('data-section="summary"') && html.includes('m.trackedMin') &&
+      html.includes('m.quranRubsToday'));
+    check('timeline preview gap alert + last-3 phone logs',
+      html.includes('unloggedMinutesForDate(state.selectedDate) > 0') &&
+      html.includes('logIdx < day.hourlyLogs.length - 3'));
+    check('chart.js lazy only (no eager script tag)',
+      !/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/chart\.js/.test(html) &&
+      html.includes('function ensureChartJs()') &&
+      html.includes("loadChartsFor('sleep')") && html.includes("loadChartsFor('analytics')"));
+    check('lucide scoped to rendered container',
+      html.includes('function refreshIcons(root)') &&
+      (html.match(/lucide\.createIcons/g) || []).length === 2);
+    check('per-minute countdown is text-only (no full re-render in tick)',
+      html.includes('function updateCountdownText()') &&
+      html.includes('data-next-prayer-countdown') &&
+      !/lastClockMinute = minute;[\s\S]{0,400}renderCurrentView\(\)/.test(html));
+    check('below-fold content-visibility + tap feedback',
+      html.includes('content-visibility: auto') && html.includes('button:active'));
+    check('slim phone header (theme/lang moved to More)',
+      !html.includes('id="mobile-lang-btn"') && html.includes('logHourShort'));
   }
 
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');
