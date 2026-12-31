@@ -240,8 +240,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.31-v6.17';
-    const SW_CACHE_NAME = 'daily-tracker-v24';
+    const APP_VERSION = '2026.12.31-v6.18';
+    const SW_CACHE_NAME = 'daily-tracker-v25';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -3164,35 +3164,34 @@
       const nextPrayer = npInfo.prayer;
 
       el.innerHTML = `
-        <div class="flex flex-col gap-4 md:gap-5" data-dashboard>
+        <div class="space-y-5" data-dashboard>
           <!-- Hero Card -->
-          <div data-section="hero" class="order-1 md:order-none hero-card rounded-3xl p-4 sm:p-6 shadow-sm flex flex-row items-center justify-between gap-3 sm:gap-4">
+          <div data-section="hero" class="hero-card rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-bold uppercase tracking-wider ${state.selectedDate === getTodayStr() ? 'text-violet-300' : 'text-amber-300'}">${getRelativeDateLabel(state.selectedDate)}</span>
                 <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white/15 text-violet-100">🌙 ${formatHijriDate(state.selectedDate)}</span>
-                <span class="hidden sm:inline text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">${hijriSourceLabel(state.selectedDate)}</span>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">${hijriSourceLabel(state.selectedDate)}</span>
               </div>
               <h2 class="text-xl sm:text-2xl font-extrabold mt-1">${formatDisplayDate(state.selectedDate)}</h2>
               <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-300">
-                <span class="hidden sm:inline-flex items-center gap-1"><i data-lucide="briefcase" class="w-3.5 h-3.5 text-violet-300"></i> ${day.work.isWorkingDay === true ? `${t('workingDay')} (${day.work.startTime}–${day.work.endTime})` : day.work.isWorkingDay === false ? t('dayOff') : (state.settings.lang === 'ar' ? 'لم يُحدد جدول العمل' : 'Work not set')}</span>
+                <span class="inline-flex items-center gap-1"><i data-lucide="briefcase" class="w-3.5 h-3.5 text-violet-300"></i> ${day.work.isWorkingDay === true ? `${t('workingDay')} (${day.work.startTime}–${day.work.endTime})` : day.work.isWorkingDay === false ? t('dayOff') : (state.settings.lang === 'ar' ? 'لم يُحدد جدول العمل' : 'Work not set')}</span>
                 <span class="inline-flex items-center gap-1"><i data-lucide="bell" class="w-3.5 h-3.5 text-violet-300"></i> ${state.settings.lang === 'ar' ? 'الصلاة القادمة:' : 'Next Prayer:'} <strong>${state.settings.lang === 'ar' ? nextPrayer.ar : nextPrayer.en} (${npInfo.time})<span data-next-prayer-countdown>${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(npInfo.diffMin) + (npInfo.tomorrow ? (state.settings.lang === 'ar' ? ' (غداً)' : ' (tomorrow)') : '') : ''}</span></strong></span>
-                ${pTimes.sunrise ? `<span class="hidden sm:inline-flex items-center gap-1"><i data-lucide="sunrise" class="w-3.5 h-3.5 text-amber-500"></i> ${state.settings.lang === 'ar' ? 'الشروق' : 'Sunrise'} <strong>${pTimes.sunrise}</strong></span>` : ''}
+                ${pTimes.sunrise ? `<span class="inline-flex items-center gap-1"><i data-lucide="sunrise" class="w-3.5 h-3.5 text-amber-500"></i> ${state.settings.lang === 'ar' ? 'الشروق' : 'Sunrise'} <strong>${pTimes.sunrise}</strong></span>` : ''}
               </div>
             </div>
             <!-- Progress Ring -->
             <div class="flex items-center gap-3 self-start sm:self-center">
-              <div class="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center shrink-0">
-                <svg class="w-14 h-14 sm:w-16 sm:h-16 -rotate-90" viewBox="0 0 36 36">
+              <div class="relative w-16 h-16 flex items-center justify-center">
+                <svg class="w-16 h-16 -rotate-90" viewBox="0 0 36 36">
                   <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" class="text-white/20" stroke-width="3.5" />
-                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#FACC15" stroke-width="3.5" stroke-dasharray="${m.progressPct}, 100" stroke-linecap="round" />
+                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#B692F6" stroke-width="3.5" stroke-dasharray="${m.progressPct}, 100" stroke-linecap="round" />
                 </svg>
                 <span class="absolute text-sm font-extrabold">${m.progressPct}%</span>
               </div>
               <div>
-                <p class="text-xs font-bold hidden sm:block">${t('dailyProgress')}</p>
-                <p class="text-[11px] font-bold sm:hidden">${state.settings.lang === 'ar' ? `خلصت ${m.prayersDone} من 5 صلوات` : `${m.prayersDone} of 5 prayers done`}</p>
-                <button onclick="openLogHourModal()" class="hidden sm:block mt-1 px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold">+ ${t('logHour')}</button>
+                <p class="text-xs font-bold">${t('dailyProgress')}</p>
+                <button onclick="openLogHourModal()" class="mt-1 px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold">+ ${t('logHour')}</button>
               </div>
             </div>
           </div>
@@ -3215,7 +3214,7 @@
               const tDay = getDayRecord(tomorrowInfo.date);
               const tTimes = calcPrayerTimes(tomorrowInfo.date, state.settings.location, state.settings.prayerMethod);
               return `
-              <div data-section="fasting" class="order-4 md:order-none bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 flex flex-wrap items-center justify-between gap-3">
+              <div data-section="fasting" class="bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 flex flex-wrap items-center justify-between gap-3">
                 <div class="space-y-1">
                   <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-violet-500"></i> ${isAr ? 'تذكير: غداً يوم صيام' : 'Reminder: tomorrow is a fasting day'}</h3>
                   <p class="text-xs text-slate-600 dark:text-slate-300">${fastingInfoLabel(tomorrowInfo)} • ${formatHijriDate(tomorrowInfo.date)} • ${isAr ? 'السحور قبل' : 'Suhoor before'} <strong>${tTimes.fajr}</strong> • ${isAr ? 'الإفطار' : 'Iftar'} <strong>${tTimes.maghrib}</strong></p>
@@ -3228,7 +3227,7 @@
             }
             const f = day.fasting;
             return `
-            <div data-section="fasting" class="order-4 md:order-none bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 flex flex-wrap items-center justify-between gap-3">
+            <div data-section="fasting" class="bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 flex flex-wrap items-center justify-between gap-3">
               <div class="space-y-1">
                 <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-violet-500"></i> ${isAr ? 'صيام اليوم' : "Today's Fast"} — ${fastingInfoLabel(info)}</h3>
                 <p class="text-xs text-slate-600 dark:text-slate-300">${formatHijriDate(state.selectedDate)} (${hijriSourceLabel(state.selectedDate)}) • ${isAr ? 'السحور قبل الفجر' : 'Suhoor before Fajr'} <strong>${pTimes.fajr}</strong>${pTimes.imsak ? ` (${isAr ? 'الإمساك' : 'Imsak'} ${pTimes.imsak})` : ''} • ${isAr ? 'الإفطار عند المغرب' : 'Iftar at Maghrib'} <strong>${pTimes.maghrib}</strong>${f.completed && f.completedAt ? ` • ✓ ${f.completedAt}` : ''}</p>
@@ -3240,39 +3239,38 @@
             </div>`;
           })()}
 
-          <!-- Summary strip on phone (hours/sleep/Quran/productivity);
-               the same 4 metric cards on desktop. -->
-          <div data-section="summary" class="order-5 md:order-none grid grid-cols-4 lg:grid-cols-4 gap-2 md:gap-3">
-            <button onclick="openView('hourly')" class="order-1 md:order-none text-center md:text-start bg-white dark:bg-slate-900 p-2.5 md:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
-              <p class="text-base md:text-xl font-extrabold text-violet-600 md:mt-1"><span class="md:hidden">${minToHoursStr(m.trackedMin)}</span><span class="hidden md:inline">${minToHoursStr(m.productiveMin)}</span></p>
-              <p class="text-[11px] text-slate-500 font-semibold"><span class="md:hidden">${state.settings.lang === 'ar' ? 'ساعات' : 'Hours'}</span><span class="hidden md:inline">${t('productiveHours')}</span></p>
+          <!-- 4 Key Metric Cards -->
+          <div data-section="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <button onclick="openView('hourly')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
+              <p class="text-[11px] text-slate-500 font-semibold">${t('productiveHours')}</p>
+              <p class="text-xl font-extrabold mt-1 text-violet-600">${minToHoursStr(m.productiveMin)}</p>
             </button>
-            <button onclick="openView(window.innerWidth < 768 ? 'hourly' : 'work')" class="order-4 md:order-none text-center md:text-start bg-white dark:bg-slate-900 p-2.5 md:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
-              <p class="text-base md:text-xl font-extrabold text-violet-600 md:mt-1"><span class="md:hidden">${minToHoursStr(m.productiveMin)}</span><span class="hidden md:inline">${minToHoursStr(m.remainingFreeMin)}</span></p>
-              <p class="text-[11px] text-slate-500 font-semibold"><span class="md:hidden">${state.settings.lang === 'ar' ? 'إنتاجية' : 'Productive'}</span><span class="hidden md:inline">${t('freeTime')}</span></p>
+            <button onclick="openView('work')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
+              <p class="text-[11px] text-slate-500 font-semibold">${t('freeTime')}</p>
+              <p class="text-xl font-extrabold mt-1 text-violet-600">${minToHoursStr(m.remainingFreeMin)}</p>
             </button>
-            <button onclick="openView('sleep')" class="order-2 md:order-none text-center md:text-start bg-white dark:bg-slate-900 p-2.5 md:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
-              <p class="text-base md:text-xl font-extrabold text-violet-500 md:mt-1">${m.sleepMin ? minToHoursStr(m.sleepMin) : '--'}</p>
+            <button onclick="openView('sleep')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 transition">
               <p class="text-[11px] text-slate-500 font-semibold">${t('sleepDuration')}</p>
+              <p class="text-xl font-extrabold mt-1 text-violet-500">${m.sleepMin ? minToHoursStr(m.sleepMin) : '--'}</p>
             </button>
-            <button onclick="openView('quran')" class="order-3 md:order-none text-center md:text-start bg-white dark:bg-slate-900 p-2.5 md:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-amber-400 transition">
-              <p class="text-base md:text-xl font-extrabold text-amber-500 md:mt-1"><span class="md:hidden">${m.quranRubsToday}/${Math.max(1, Math.round((Number(state.settings.quranDailyTarget) || 1) * 8))}</span><span class="hidden md:inline">${m.quranJuzCount} / ${state.settings.quranDailyTarget} ${t('juz')}</span></p>
-              <p class="text-[11px] text-slate-500 font-semibold"><span class="md:hidden">${state.settings.lang === 'ar' ? 'قرآن' : 'Quran'}</span><span class="hidden md:inline">${t('quranProgress')}</span></p>
+            <button onclick="openView('quran')" class="text-start bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-amber-400 transition">
+              <p class="text-[11px] text-slate-500 font-semibold">${t('quranProgress')}</p>
+              <p class="text-xl font-extrabold mt-1 text-amber-500">${m.quranJuzCount} / ${state.settings.quranDailyTarget} ${t('juz')}</p>
             </button>
           </div>
 
           <!-- Quick Prayer Strip with Color Legend & Edit -->
-          <div data-section="prayers" class="order-2 md:order-none bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-5 border border-slate-200 dark:border-slate-800">
+          <div data-section="prayers" class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div class="flex flex-wrap items-center gap-2.5">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
                   <i data-lucide="moon-star" class="w-4 h-4 text-violet-500"></i>
                   ${t('navPrayers')} (${m.prayersDone}/5)
                 </h3>
-                <span class="hidden sm:inline text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
+                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${pTimes._source === 'online' ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">
                   ${pTimes._source === 'online' ? (state.settings.lang === 'ar' ? 'مواقيت أونلاين ✓' : 'Live Online Times ✓') : (state.settings.lang === 'ar' ? 'حساب أوفلاين' : 'Offline Calc')}
                 </span>
-                <div class="hidden sm:flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">
                     <span class="w-2 h-2 rounded-full bg-violet-500"></span> ${t('onTime')}
                   </span>
@@ -3287,7 +3285,7 @@
               <button onclick="openView('prayers')" class="text-xs font-semibold text-violet-600 hover:underline">${t('more')} →</button>
             </div>
 
-            <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5" data-prayer-chips>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5" data-prayer-chips>
               ${PRAYERS.map(p => {
                 const rec = day.prayers?.[p.id] || { status: 'not_completed', completedAt: '' };
                 const isDone = rec.status === 'on_time' || rec.status === 'delayed';
@@ -3296,21 +3294,21 @@
                   : rec.status === 'missed' ? 'bg-rose-500 text-white border-rose-500'
                   : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-violet-400';
                 return `
-                  <div onclick="quickMarkPrayer('${p.id}')" role="button" aria-label="${state.settings.lang === 'ar' ? p.ar : p.en}" class="cursor-pointer p-2 sm:p-3 rounded-xl border transition active:scale-[0.98] min-h-[76px] sm:min-h-0 ${cardStyle}">
+                  <div onclick="quickMarkPrayer('${p.id}')" role="button" aria-label="${state.settings.lang === 'ar' ? p.ar : p.en}" class="cursor-pointer p-3 rounded-xl border transition active:scale-[0.98] ${cardStyle}">
                     <div class="flex items-center justify-between gap-1">
-                      <span class="font-bold text-xs sm:text-sm">${state.settings.lang === 'ar' ? p.ar : p.en}</span>
+                      <span class="font-bold text-sm">${state.settings.lang === 'ar' ? p.ar : p.en}</span>
                       <div class="flex items-center gap-1">
-                        <button type="button" onclick="event.stopPropagation(); openPrayerEditModal('${p.id}')" title="${t('editTime')}" aria-label="${t('editTime')}" class="p-1 -m-0.5 rounded-lg ${isDone || rec.status === 'missed' ? 'hover:bg-white/20 text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'}">
+                        <button type="button" onclick="event.stopPropagation(); openPrayerEditModal('${p.id}')" title="${t('editTime')}" aria-label="${t('editTime')}" class="p-1 rounded-lg ${isDone || rec.status === 'missed' ? 'hover:bg-white/20 text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'}">
                           <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                         </button>
                         <i data-lucide="${isDone ? 'check-circle-2' : 'circle'}" class="w-4 h-4"></i>
                       </div>
                     </div>
-                    <div class="flex items-center justify-between mt-1.5 text-[11px] sm:text-xs opacity-90 tabular-nums">
+                    <div class="flex items-center justify-between mt-1.5 text-xs opacity-90 tabular-nums">
                       <span>${pTimes[p.id]}</span>
-                      ${rec.completedAt ? `<span class="hidden sm:inline text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/15">✓ ${rec.completedAt}</span>` : ''}
+                      ${rec.completedAt ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/15">✓ ${rec.completedAt}</span>` : ''}
                     </div>
-                    <div class="hidden sm:flex items-center justify-between mt-1 text-[10px] font-bold opacity-90">
+                    <div class="flex items-center justify-between mt-1 text-[10px] font-bold opacity-90">
                       <span>🔥 ${prayerStreak(p.id, state.selectedDate)}</span>
                       ${rec.place ? `<span>${prayerPlaceLabel(rec.place)}</span>` : ''}
                     </div>
@@ -3327,13 +3325,13 @@
             const isAr = state.settings.lang === 'ar';
             const rubLabel = isAr ? 'ربع' : "Rub'";
             return `
-              <div data-section="quran" class="below-fold order-6 md:order-none bg-gradient-to-r from-amber-50 to-violet-50 dark:from-amber-950/25 dark:to-violet-950/25 rounded-2xl p-4 sm:p-5 border border-amber-200/80 dark:border-amber-800/60 space-y-3">
+              <div data-section="quran" class="below-fold bg-gradient-to-r from-amber-50 to-violet-50 dark:from-amber-950/25 dark:to-violet-950/25 rounded-2xl p-4 sm:p-5 border border-amber-200/80 dark:border-amber-800/60 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div class="space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <i data-lucide="book-open" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
-                      <h3 class="font-bold text-sm"><span class="md:hidden">${isAr ? `ورد القرآن: ${qp.todayRubs} من ${qp.targetRubs} أرباع` : `Quran wird: ${qp.todayRubs} of ${qp.targetRubs} rub'`}</span><span class="hidden md:inline">${isAr ? `ورد القرآن اليوم — الجزء ${qp.startPos.juz}` : `Today's Quran — Juz ${qp.startPos.juz}`}</span></h3>
-                      <span class="hidden md:inline text-[11px] font-bold px-2 py-0.5 rounded-full ${qp.remainingForGoal === 0 ? 'bg-violet-600 text-white' : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'}">
+                      <h3 class="font-bold text-sm">${isAr ? `ورد القرآن اليوم — الجزء ${qp.startPos.juz}` : `Today's Quran — Juz ${qp.startPos.juz}`}</h3>
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${qp.remainingForGoal === 0 ? 'bg-violet-600 text-white' : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'}">
                         ${qp.remainingForGoal === 0
                           ? (qp.extraRubs > 0
                             ? (isAr ? `✓ اكتمل الورد (+${qp.extraRubs} ${rubLabel} إضافي للغد)` : `✓ Goal Done (+${qp.extraRubs} Extra ${rubLabel} carried over)`)
@@ -3341,7 +3339,7 @@
                           : (isAr ? `متبقي ${qp.remainingForGoal} ${rubLabel} اليوم` : `${qp.remainingForGoal} ${rubLabel} left today`)}
                       </span>
                     </div>
-                    <p class="hidden md:block text-xs text-slate-600 dark:text-slate-300">
+                    <p class="text-xs text-slate-600 dark:text-slate-300">
                       ${isAr
                         ? `موضعك الآن: <strong>الجزء ${qp.currentPos.juz} — الربع ${qp.currentPos.nextRubInJuz} من 8</strong> • قرأت اليوم: <strong>${qp.todayRubs}/${qp.targetRubs} أرباع</strong> (${+(qp.todayRubs / 8).toFixed(2)} جزء)`
                         : `Current Position: <strong>Juz ${qp.currentPos.juz} — Rub' ${qp.currentPos.nextRubInJuz} of 8</strong> • Read Today: <strong>${qp.todayRubs}/${qp.targetRubs} Rub'</strong> (${+(qp.todayRubs / 8).toFixed(2)} Juz)`}
@@ -3351,13 +3349,13 @@
                     <button onclick="quickAddQuranRub(1)" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm transition">
                       +1 ${rubLabel}
                     </button>
-                    <button onclick="quickAddQuranRub(2)" class="hidden md:block px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm transition">
+                    <button onclick="quickAddQuranRub(2)" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm transition">
                       +2 ${rubLabel}
                     </button>
-                    <button onclick="openLogQuranModal()" class="hidden md:block px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-violet-500 transition">
+                    <button onclick="openLogQuranModal()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-violet-500 transition">
                       + ${isAr ? 'تسجيل بوقت / إضافي' : 'Log Time / Extra'}
                     </button>
-                    <button onclick="openSetQuranPositionModal()" class="hidden md:block p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-violet-600" title="${isAr ? 'تحديد الجزء والربع الحالي' : 'Set Current Juz & Rub'}">
+                    <button onclick="openSetQuranPositionModal()" class="p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-violet-600" title="${isAr ? 'تحديد الجزء والربع الحالي' : 'Set Current Juz & Rub'}">
                       <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
                     </button>
                     <button onclick="openView('quran')" class="text-xs font-bold text-violet-700 dark:text-violet-400 hover:underline px-1">${t('more')} →</button>
@@ -3365,7 +3363,7 @@
                 </div>
 
                 <div>
-                  <div class="hidden md:flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
                     <span>${isAr ? `تقدم الجزء ${qp.currentPos.juz} (8 أرباع = جزء واحد)` : `Juz ${qp.currentPos.juz} Progress (8 Rub' = 1 Juz)`}</span>
                     <span>${qp.currentPos.rubDoneInJuz}/8 ${rubLabel}</span>
                   </div>
@@ -3381,7 +3379,7 @@
                 </div>
 
                 ${sessions.length ? `
-                  <div class="hidden md:flex flex-wrap items-center gap-1.5 pt-1">
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
                     <span class="text-[11px] font-semibold text-slate-500">${isAr ? 'جلسات اليوم:' : "Today's Sittings:"}</span>
                     ${sessions.map(s => `
                       <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-800 border border-violet-200 dark:border-violet-800 text-[11px] font-bold text-violet-700 dark:text-violet-300 tabular-nums">
@@ -3395,7 +3393,7 @@
           })()}
 
           <!-- Habits & Daily Timeline Grid -->
-          <div data-section="habits-timeline" class="below-fold order-7 md:order-none grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
+          <div data-section="habits-timeline" class="below-fold grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div data-section="habits" class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
@@ -3432,29 +3430,8 @@
                     <div class="space-y-2">${g.items.map(row).join('')}</div>
                   </div>`).join('');
                 const cur = habitsForCurrentPeriod(state.habits);
-                const curIds = new Set(cur.map(h => h.id));
-                const otherPeriods = HABIT_PERIODS
-                  .map(per => ({ per, items: state.habits.filter(h => !curIds.has(h.id) && (normalizeHabit(h), h.period === per)) }))
-                  .filter(g => g.items.length);
-                const collapsed = otherPeriods.map(g => {
-                  const doneN = g.items.filter(h => day.habits?.[h.id]?.completed).length;
-                  const left = g.items.length - doneN;
-                  return `
-                    <details class="group rounded-2xl bg-violet-50 dark:bg-violet-500/10 overflow-hidden" data-habit-period="${g.per}">
-                      <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center gap-2 px-3.5 py-3 min-h-[48px]">
-                        <span class="font-bold text-sm flex-1">${habitPeriodLabel(g.per)}</span>
-                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">${left === 0 ? (isAr ? 'خلص كله ✓' : 'All done ✓') : (isAr ? `لسه ${left}` : `${left} left`)}</span>
-                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"></i>
-                      </summary>
-                      <div class="px-2.5 pb-2.5 space-y-2">${g.items.map(row).join('')}</div>
-                    </details>`;
-                }).join('');
                 return `
-                  <div class="md:hidden space-y-3">
-                    <p class="text-[11px] font-bold text-violet-600 dark:text-violet-300">${isAr ? 'عادات دلوقتي' : 'Habits now'}: ${habitPeriodLabel(currentHabitPeriod())}</p>
-                    ${cur.length ? grouped(cur) : `<p class="text-xs text-slate-400 py-3 text-center">${isAr ? 'لا عادات لهذا الوقت.' : 'No habits for this time of day.'}</p>`}
-                    ${collapsed}
-                  </div>
+                  <div class="md:hidden space-y-3">${cur.length ? grouped(cur) : `<p class="text-xs text-slate-400 py-3 text-center">${isAr ? 'لا عادات لهذا الوقت.' : 'No habits for this time of day.'}</p>`}</div>
                   <div class="hidden md:block space-y-3">${grouped(state.habits)}</div>`;
               })()}
             </div>
@@ -3463,31 +3440,25 @@
               <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm flex items-center gap-1.5">
                   <i data-lucide="clock" class="w-4 h-4 text-violet-500"></i>
-                  <span class="md:hidden">${state.settings.lang === 'ar' ? 'آخر ساعاتك' : 'Your latest hours'}</span>
-                  <span class="hidden md:inline">${state.settings.lang === 'ar' ? 'الجدول الزمني اليومي' : 'Daily Timeline'}</span>
+                  ${state.settings.lang === 'ar' ? 'الجدول الزمني اليومي' : 'Daily Timeline'}
                 </h3>
                 <span class="flex items-center gap-2">
                   <button onclick="repeatLastActivity()" class="text-xs font-semibold text-violet-600 hover:underline">${state.settings.lang === 'ar' ? '↻ تكرار آخر نشاط' : '↻ Repeat last'}</button>
                   <button onclick="openView('hourly')" class="text-xs font-semibold text-violet-600 hover:underline">${t('more')} →</button>
                 </span>
               </div>
-              ${unloggedMinutesForDate(state.selectedDate) > 0 ? `
-                <button onclick="openView('hourly')" class="md:hidden w-full text-start p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-800">
-                  <span class="block text-sm font-extrabold text-amber-700 dark:text-amber-300">${state.settings.lang === 'ar' ? `فيه ${minToHoursStr(unloggedMinutesForDate(state.selectedDate))} مش متسجلة` : `${minToHoursStr(unloggedMinutesForDate(state.selectedDate))} unlogged`}</span>
-                  <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${state.settings.lang === 'ar' ? 'دوس عشان تسجلها بلوك ساعة' : 'Tap to log it in hour blocks'}</span>
-                </button>` : ''}
               <div class="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
                 ${day.hourlyLogs.length === 0 ? `
                   <div class="py-6 text-center space-y-2">
                     <p class="text-xs text-slate-400">${state.settings.lang === 'ar' ? 'لم تُسجّل أنشطة اليوم بعد.' : 'No activities logged for this day yet.'}</p>
                     <button onclick="openLogHourModal()" class="px-3.5 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-bold">+ ${t('logHour')}</button>
                   </div>
-                ` : day.hourlyLogs.map((log, logIdx) => {
+                ` : day.hourlyLogs.map(log => {
                   const cat = getCat(log.category);
                   const dur = calcDurationMin(log.startTime, log.endTime);
                   const prefixIcon = log.isAutoWork ? '💼 ' : log.isAutoSleep ? '🌙 ' : '';
                   return `
-                    <div class="${logIdx < day.hourlyLogs.length - 3 ? 'hidden md:flex' : 'flex'} items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                       <div class="flex items-center gap-2.5 min-w-0">
                         <div class="w-1.5 h-8 rounded-full shrink-0" style="background:${cat.color}"></div>
                         <div class="min-w-0">
@@ -5239,8 +5210,7 @@
       const isAr = state.settings.lang === 'ar';
       const { list: open, overdueIds } = dashboardTaskList(state.tasks, getTodayStr(), timeToMin(getCurrentHHMM()));
       return `
-        <div data-section="tasks" class="order-3 md:order-none space-y-3">
-          <h3 class="font-bold text-sm px-1 md:hidden">${isAr ? 'قدام عينك' : 'In front of you'}</h3>
+        <div data-section="tasks" class="space-y-3">
           ${tasksHeroHtml()}
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-2">
             ${open.length ? open.map(t => taskRowHtml(t, overdueIds.includes(t.id) ? 'overdue' : 'today')).join('')
