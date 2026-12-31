@@ -242,8 +242,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.31-v6.15';
-    const SW_CACHE_NAME = 'daily-tracker-v22';
+    const APP_VERSION = '2026.12.31-v6.16';
+    const SW_CACHE_NAME = 'daily-tracker-v23';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -4764,18 +4764,39 @@
 
       // Current streak: an incomplete today never kills the streak —
       // it is skipped once and reported as todayPending ("لسه النهاردة").
+      // For the current month the streak continues across the month/year
+      // boundary: walk backwards day by day from today through previous
+      // months (tracker checkFn reads lightened months via the summary
+      // dailyFlags), counting eligible days only (fasting). Monthly
+      // completed/eligible/rate/longest above stay month-bounded, and a
+      // past-month view keeps its in-month trailing run unchanged.
       let current = 0, todayPending = false, todayComplete = false;
-      for (let d = limitDay; d >= 1; d--) {
-        const ds = dsOf(d);
-        if (!eligibleFn(ds)) continue;
-        const st = checkFn(ds);
-        if (isCurrentMonth && ds === todayStr && st !== 'complete') {
-          todayPending = true;
-          continue;
+      if (isCurrentMonth) {
+        let ds = todayStr, eligibleSeen = 0, scanned = 0;
+        while (eligibleSeen < 3650 && scanned < 40000) {
+          scanned++;
+          if (eligibleFn(ds)) {
+            eligibleSeen++;
+            const st = checkFn(ds);
+            if (ds === todayStr && st !== 'complete') {
+              todayPending = true;
+            } else {
+              if (ds === todayStr) todayComplete = true;
+              if (st === 'complete') current++;
+              else break;
+            }
+          }
+          const [yy, mm, dd] = ds.split('-').map(Number);
+          const prev = new Date(yy, mm - 1, dd - 1);
+          ds = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-${String(prev.getDate()).padStart(2, '0')}`;
         }
-        if (isCurrentMonth && ds === todayStr) todayComplete = true;
-        if (st === 'complete') current++;
-        else break;
+      } else {
+        for (let d = limitDay; d >= 1; d--) {
+          const ds = dsOf(d);
+          if (!eligibleFn(ds)) continue;
+          if (checkFn(ds) === 'complete') current++;
+          else break;
+        }
       }
       // Longest run before the current one (the trailing run is excluded
       // when there is a current streak; with no current streak it is the

@@ -467,7 +467,7 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.15 + SW cache v22', html.includes("APP_VERSION = '2026.12.31-v6.15'") && sw.includes('daily-tracker-v22'));
+check('version v6.16 + SW cache v23', html.includes("APP_VERSION = '2026.12.31-v6.16'") && sw.includes('daily-tracker-v23'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
@@ -865,7 +865,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.15 + SW cache v22 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.15'") && sw.includes('daily-tracker-v22'));
+check('version v6.16 + SW cache v23 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.16'") && sw.includes('daily-tracker-v23'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');
@@ -956,6 +956,37 @@ console.log('Streaks v3 redesign + math');
   check('streak past month full denominator', g.eligible === 30 && g.current === 3 && g.missed === 27);
   const h = ns.f('2027-01', mk([1, 2, 3]));
   check('streak future month empty', h.eligible === 0 && h.completed === 0 && h.current === 0);
+  // v6.16: current streak crosses month/year boundary (Jan 1 keeps Dec run).
+  const nsJan = { console, getTodayStr: () => '2027-01-01' };
+  vm.createContext(nsJan);
+  vm.runInContext(src + '\nthis.f=computeMonthlyStreakFor;', nsJan);
+  const doneSet = list => ds => list.includes(ds) ? 'complete' : 'missed';
+  const decRun = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+  const janDone = nsJan.f('2027-01', doneSet([...decRun, '2027-01-01']));
+  check('streak crosses year: Dec28-31 + Jan1 = 5', janDone.current === 5 && janDone.todayComplete === true);
+  check('streak Jan monthly stats stay month-bounded',
+    janDone.completed === 1 && janDone.eligible === 1 && janDone.longest === 1 && janDone.longestBefore === 0);
+  const janPending = nsJan.f('2027-01', doneSet(decRun));
+  check('streak Jan1 pending keeps Dec run = 4', janPending.current === 4 && janPending.todayPending === true);
+  const janGap = nsJan.f('2027-01', doneSet(['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-01']));
+  check('streak gap on Dec31 breaks at boundary', janGap.current === 1);
+  // Fasting: only eligible days count, across the boundary.
+  const fastEligible = ['2026-12-28', '2026-12-31', '2027-01-04'];
+  const nsJan4 = { console, getTodayStr: () => '2027-01-04' };
+  vm.createContext(nsJan4);
+  vm.runInContext(src + '\nthis.f=computeMonthlyStreakFor;', nsJan4);
+  const fastCross = nsJan4.f('2027-01', doneSet(fastEligible),
+    { eligibleFn: ds => fastEligible.includes(ds) });
+  check('fasting streak eligible-only across boundary = 3',
+    fastCross.current === 3 && fastCross.eligible === 1 && fastCross.completed === 1);
+  // Lightened previous month: checkFn sees only summary dailyFlags.
+  const flags = { '2026-12-30': { habits: { h1: 1 } }, '2026-12-31': { habits: { h1: 1 } } };
+  const lightened = nsJan.f('2027-01', ds =>
+    ds === '2027-01-01' ? 'complete' : (flags[ds] ? (flags[ds].habits.h1 ? 'complete' : 'missed') : 'none'));
+  check('streak crosses into lightened month via dailyFlags = 3', lightened.current === 3);
+  // Past-month view unchanged: Dec view from Jan shows in-month trailing run.
+  const decView = nsJan.f('2026-12', doneSet(decRun));
+  check('streak past-month view unchanged', decView.current === 4 && decView.eligible === 31 && decView.completed === 4);
   const view = extract('function renderStreaksView', '// --- VIEW 11: CALENDAR');
   check('streaks v3 panels + missed line + no Best/Done labels',
     view.includes('العبادات الأساسية') && view.includes('الأذكار') && view.includes('الليل والنوافل') &&
