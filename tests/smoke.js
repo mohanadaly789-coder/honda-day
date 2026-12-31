@@ -467,7 +467,7 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.17 + SW cache v24', html.includes("APP_VERSION = '2026.12.31-v6.17'") && sw.includes('daily-tracker-v24'));
+check('version v6.18 + SW cache v25', html.includes("APP_VERSION = '2026.12.31-v6.18'") && sw.includes('daily-tracker-v25'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
@@ -865,7 +865,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.17 + SW cache v24 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.17'") && sw.includes('daily-tracker-v24'));
+check('version v6.18 + SW cache v25 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.18'") && sw.includes('daily-tracker-v25'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');
@@ -956,7 +956,7 @@ console.log('Streaks v3 redesign + math');
   check('streak past month full denominator', g.eligible === 30 && g.current === 3 && g.missed === 27);
   const h = ns.f('2027-01', mk([1, 2, 3]));
   check('streak future month empty', h.eligible === 0 && h.completed === 0 && h.current === 0);
-  // v6.17: current streak crosses month/year boundary (Jan 1 keeps Dec run).
+  // v6.16: current streak crosses month/year boundary (Jan 1 keeps Dec run).
   const nsJan = { console, getTodayStr: () => '2027-01-01' };
   vm.createContext(nsJan);
   vm.runInContext(src + '\nthis.f=computeMonthlyStreakFor;', nsJan);
@@ -1735,12 +1735,12 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
   }
 
 
-  // --- v6.17 phone shape + speed phase 1 ---
+  // --- v6.17 phone shape + speed phase 1, v6.18 dashboard reverted ---
   {
-    check('v6.17 version + SW cache bumped',
-      html.includes("const APP_VERSION = '2026.12.31-v6.17'") &&
-      html.includes("const SW_CACHE_NAME = 'daily-tracker-v24'") &&
-      sw.includes("const CACHE_NAME = 'daily-tracker-v24'"));
+    check('v6.18 version + SW cache bumped',
+      html.includes("const APP_VERSION = '2026.12.31-v6.18'") &&
+      html.includes("const SW_CACHE_NAME = 'daily-tracker-v25'") &&
+      sw.includes("const CACHE_NAME = 'daily-tracker-v25'"));
     const navOrder = (html.match(/const MOBILE_NAV_ORDER = \[([^\]]+)\]/) || [])[1] || '';
     check('phone bottom nav is 6 in agreed order',
       navOrder.replace(/['\s]/g, '') === 'dashboard,hourly,prayers,habits,tasks');
@@ -1762,19 +1762,25 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
       check('dashboard section once: ' + sec,
         (html.match(new RegExp('data-section="' + sec + '"', 'g')) || []).length === 1);
     }
-    check('prayer chips one row + one-tap toggle + edit preserved',
-      html.includes('grid grid-cols-5') && html.includes('data-prayer-chips') &&
+    check('prayer strip back to v6.16 grid + one-tap toggle + edit preserved',
+      html.includes('grid grid-cols-2 sm:grid-cols-5 gap-2.5') && html.includes('data-prayer-chips') &&
       html.includes(`onclick="quickMarkPrayer('\${p.id}')"` ) &&
       html.includes(`openPrayerEditModal('\${p.id}')`));
-    check('habits current period expanded, others collapsed with counts',
-      html.includes('data-habit-period=') && html.includes('<details') &&
-      html.includes('habitsForCurrentPeriod(state.habits)'));
-    check('summary strip phone values present',
-      html.includes('data-section="summary"') && html.includes('m.trackedMin') &&
-      html.includes('m.quranRubsToday'));
-    check('timeline preview gap alert + last-3 phone logs',
-      html.includes('unloggedMinutesForDate(state.selectedDate) > 0') &&
-      html.includes('logIdx < day.hourlyLogs.length - 3'));
+    check('habits back to v6.16 (current period phone, no collapsed rows)',
+      !html.includes('data-habit-period=') &&
+      html.includes('habitsForCurrentPeriod(state.habits)') &&
+      !html.includes('عادات دلوقتي'));
+    check('metric cards back to v6.16 (2-col, productive/free/sleep/quran)',
+      html.includes('data-section="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3"') &&
+      html.includes("t('productiveHours')") && html.includes("t('freeTime')") &&
+      !html.includes('m.quranRubsToday'));
+    check('timeline back to v6.16 (full list, old title, no preview)',
+      html.includes('الجدول الزمني اليومي') && !html.includes('آخر ساعاتك') &&
+      html.includes('day.hourlyLogs.map(log =>') &&
+      !html.includes('logIdx < day.hourlyLogs.length - 3'));
+    check('dashboard phone order classes removed (natural v6.16 order)',
+      !/data-section="(hero|tasks|fasting|summary|prayers|quran|habits-timeline)" class="[^"]*(?:^| )order-/.test(html) &&
+      !html.includes("'قدام عينك' : 'In front of you'") && html.includes('<div class="space-y-5" data-dashboard>'));
     check('chart.js lazy only (no eager script tag)',
       !/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/chart\.js/.test(html) &&
       html.includes('function ensureChartJs()') &&
