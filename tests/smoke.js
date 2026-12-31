@@ -85,7 +85,7 @@ const sandbox = {
   syncWorkBlockToTimeline: () => {}, syncSleepBlockToTimeline: () => {},
   snapshotLocalBackup: () => null,
   getCurrentHHMM: () => '15:50',
-  applyThemeAndLang: () => {}, renderCurrentView: () => {},
+  applyThemeAndLang: () => {}, renderCurrentView: () => {}, renderAfterSync: () => {},
   updateCloudPill: () => {}, autoSyncIfEnabled: () => {}, syncPushPrefsDebounced: () => {},
   schedulePushBackCalls: 0,
   STORAGE_KEY: 'myday_app_state_v3', BACKUP_ROTATION_KEY: 'myday_backup_snapshots_v1',
@@ -251,18 +251,19 @@ sandbox.state.days = {
 sandbox.state.updatedAt = T_NEWER; // bumped by a settings change (the incident)
 sandbox.state.settingsUpdatedAt = '';
 sandbox.state.habits = []; sandbox.state.library = { media: [], playlists: [], books: [] };
-check('stale laptop is not genuinely newer', sandbox.hasGenuinelyNewerLocal(phoneCloud, T_NEW, T_NEW) === false);
+check('stale laptop local-only log counts as unsynced (never auto-deleted)',
+  sandbox.hasGenuinelyNewerLocal(phoneCloud, T_NEW, T_NEW) === true);
 let res = sandbox.applyCloudData(JSON.parse(JSON.stringify(phoneCloud)), T_NEW, 'https://x/exec');
-check('stale laptop adopts cloud wholesale, no push-back',
-  res.replaced === true && res.genuinelyNewerLocal === false && sandbox.schedulePushBackCalls === 0 && sandbox.state.syncDirty === false);
+check('automatic sync merges, never wholesale-adopts',
+  res.replaced === false && res.genuinelyNewerLocal === true && sandbox.schedulePushBackCalls === 1 && sandbox.state.syncDirty === true);
 check('yesterday completions do not leak into today',
   sandbox.state.days['2026-12-21'].prayers.dhuhr.status === 'not_completed' &&
   sandbox.state.days['2026-12-21'].habits.h1.completed === false);
 check('stale work/sleep do not overwrite phone',
   sandbox.state.days['2026-12-21'].work.startTime === '13:00' &&
   sandbox.state.days['2026-12-21'].sleep.bedtime === '23:30');
-check('stale-only log discarded with cloud adoption',
-  sandbox.state.days['2026-12-21'].hourlyLogs.map(l => l.id).join() === 'phone1');
+check('local-only log kept by merge (explicit replace is the discard path)',
+  sandbox.state.days['2026-12-21'].hourlyLogs.map(l => l.id).sort().join() === 'phone1,stale1');
 
 // Genuinely newer local edit merges + pushes back; per-day resolution both ways.
 sandbox.state.days['2026-12-21'] = mkDay({
@@ -276,7 +277,7 @@ sandbox.state.days['2026-12-20'] = mkDay({ updatedAt: T_OLD });
 sandbox.state.updatedAt = T_NEWER;
 check('genuinely newer local detected', sandbox.hasGenuinelyNewerLocal(phoneCloud, T_NEW, T_NEW) === true);
 res = sandbox.applyCloudData(JSON.parse(JSON.stringify(phoneCloud)), T_NEW, 'https://x/exec');
-check('genuine merge pushes back', res.genuinelyNewerLocal === true && sandbox.schedulePushBackCalls === 1 && sandbox.state.syncDirty === true);
+check('genuine merge pushes back', res.genuinelyNewerLocal === true && sandbox.schedulePushBackCalls === 2 && sandbox.state.syncDirty === true);
 check('newer local day wins scalars, union keeps logs',
   sandbox.state.days['2026-12-21'].work.isWorkingDay === false &&
   sandbox.state.days['2026-12-21'].hourlyLogs.length === 2 &&
@@ -466,7 +467,7 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.14 + SW cache v21', html.includes("APP_VERSION = '2026.12.24-v6.14'") && sw.includes('daily-tracker-v21'));
+check('version v6.15 + SW cache v22', html.includes("APP_VERSION = '2026.12.31-v6.15'") && sw.includes('daily-tracker-v22'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
@@ -864,7 +865,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.14 + SW cache v21 (settings section)', html.includes("APP_VERSION = '2026.12.24-v6.14'") && sw.includes('daily-tracker-v21'));
+check('version v6.15 + SW cache v22 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.15'") && sw.includes('daily-tracker-v22'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');
@@ -1395,6 +1396,311 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
     let errMsg = '';
     try { await run(401, '{"message":"denied"}'); } catch (e) { errMsg = e.message; }
     check('supabaseFetch: error status throws with body', errMsg.includes('401') && errMsg.includes('denied'));
+  }
+
+
+  // =======================================================================
+  // Save/sync reliability v6.15 (Mohanad: prayer/habit/hour entries entered
+  // on the phone sometimes not saved on the phone itself). Each check below
+  // reproduces one audited loss path.
+  // =======================================================================
+  console.log('Save/sync reliability v6.15');
+  {
+    const pushBackBase = sandbox.schedulePushBackCalls;
+    // (1) Wholesale-adopt deletion: fresh local-only day vs cloud global
+    // clock ahead (laptop pushed yesterday at 10:00, phone entered Fajr
+    // today at 09:00, background pull lands).
+    sandbox.state.days = {
+      '2026-12-31': mkDay({ updatedAt: '2026-12-31T09:00:00.000Z',
+        prayers: { fajr: { status: 'on_time', completedAt: '05:10', place: 'mosque' } },
+        hourlyLogs: [{ id: 'phone-hour', startTime: '08:00', endTime: '09:00', description: 'x', updatedAt: '2026-12-31T09:00:00.000Z' }] })
+    };
+    sandbox.state.habits = []; sandbox.state.library = { media: [], playlists: [], books: [] };
+    sandbox.state.tasks = []; sandbox.state.deletedTaskIds = {};
+    sandbox.state.updatedAt = '2026-12-31T09:00:00.000Z'; sandbox.state.settingsUpdatedAt = '';
+    const aheadCloud = {
+      settings: {}, settingsUpdatedAt: '', dataUpdatedAt: '2026-12-31T10:00:00.000Z',
+      habits: [], library: { media: [], playlists: [], books: [] }, tasks: [], deletedTaskIds: {},
+      days: { '2026-12-30': mkDay({ updatedAt: '2026-12-31T10:00:00.000Z',
+        prayers: { fajr: { status: 'delayed', completedAt: '06:00' } } }) }
+    };
+    check('local-only day counts unsynced even when cloud clock is ahead',
+      sandbox.hasGenuinelyNewerLocal(aheadCloud, aheadCloud.dataUpdatedAt, '') === true);
+    const resAhead = sandbox.applyCloudData(JSON.parse(JSON.stringify(aheadCloud)),
+      aheadCloud.dataUpdatedAt, 'https://x/exec');
+    check('fresh phone day survives pull from ahead cloud (no wholesale delete)',
+      sandbox.state.days['2026-12-31']?.prayers?.fajr?.status === 'on_time' &&
+      sandbox.state.days['2026-12-31']?.hourlyLogs?.some(l => l.id === 'phone-hour') &&
+      sandbox.state.days['2026-12-30']?.prayers?.fajr?.status === 'delayed');
+    check('surviving local day stays dirty and pushes back',
+      resAhead.genuinelyNewerLocal === true && resAhead.replaced === false &&
+      sandbox.state.syncDirty === true && sandbox.schedulePushBackCalls === pushBackBase + 1);
+
+    // Local-only items (habit definition + library book) vs ahead clock.
+    sandbox.state.days = {};
+    sandbox.state.habits = [{ id: 'h-new', en: 'New habit', updatedAt: '2026-12-31T08:00:00.000Z' }];
+    sandbox.state.library = { media: [], playlists: [],
+      books: [{ id: 'b-new', title: 'Book', updatedAt: '2026-12-31T08:00:00.000Z' }] };
+    check('local-only habit/library items count unsynced regardless of cloud clock',
+      sandbox.hasGenuinelyNewerLocal(aheadCloud, aheadCloud.dataUpdatedAt, '') === true);
+    sandbox.applyCloudData(JSON.parse(JSON.stringify(aheadCloud)), aheadCloud.dataUpdatedAt, 'https://x/exec');
+    check('local-only habit/library items survive pull',
+      sandbox.state.habits.some(h => h.id === 'h-new') &&
+      sandbox.state.library.books.some(b => b.id === 'b-new'));
+
+    // Uncheck on the newer device wins; stale completion does not resurrect.
+    const uncheckLocal = mkDay({ updatedAt: T_NEWER,
+      prayers: { fajr: { status: 'not_completed', completedAt: '' } },
+      habits: { h1: { completed: false, completedAt: '', notes: '' } } });
+    const doneCloud = mkDay({ updatedAt: T_NEW,
+      prayers: { fajr: { status: 'on_time', completedAt: '05:10' } },
+      habits: { h1: { completed: true, completedAt: '07:00', notes: '' } } });
+    const uncheckMerged = sandbox.mergeDayRecords(uncheckLocal, doneCloud, false);
+    check('newer uncheck wins for prayer + habit (no resurrection)',
+      uncheckMerged.prayers.fajr.status === 'not_completed' &&
+      uncheckMerged.habits.h1.completed === false);
+    const staleDoneMerged = sandbox.mergeDayRecords(doneCloud, uncheckLocal, false);
+    check('stale completion loses to newer cloud uncheck',
+      staleDoneMerged.prayers.fajr.status === 'not_completed' &&
+      staleDoneMerged.habits.h1.completed === false);
+
+    // (2) Modal detached save: capture day, background sync replaces
+    // state.days, submit must re-fetch (handlers do; source-checked below).
+    sandbox.state.days = { '2026-12-31': mkDay({ updatedAt: T_OLD }) };
+    sandbox.state.habits = []; sandbox.state.library = { media: [], playlists: [], books: [] };
+    sandbox.state.tasks = []; sandbox.state.deletedTaskIds = {};
+    const capturedDay = sandbox.state.days['2026-12-31'];
+    sandbox.applyCloudData({ settings: {}, settingsUpdatedAt: '', dataUpdatedAt: T_NEW,
+      habits: [], library: { media: [], playlists: [], books: [] }, tasks: [], deletedTaskIds: {},
+      days: { '2026-12-31': mkDay({ updatedAt: T_NEW,
+        prayers: { fajr: { status: 'on_time', completedAt: '05:10' } } }) } }, T_NEW, 'https://x/exec');
+    check('background sync replaces day object (captured ref is detached)',
+      sandbox.state.days['2026-12-31'] !== capturedDay);
+    const freshDay = sandbox.getDayRecord('2026-12-31');
+    freshDay.prayers.dhuhr = { status: 'on_time', completedAt: '12:00', place: '' };
+    check('re-fetched modal save lands in live state',
+      sandbox.state.days['2026-12-31'].prayers.dhuhr.status === 'on_time' &&
+      sandbox.state.days['2026-12-31'].prayers.fajr.status === 'on_time');
+    check('prayer/habit/hourly modals re-fetch day at submit',
+      (html.match(/const freshDay = getDayRecord\(ds\);/g) || []).length >= 3 &&
+      html.includes('const entryId = existing ? existing.id'));
+    check('sync render deferred while modal/input active',
+      html.includes('function renderAfterSync()') && html.includes('pendingSyncRender = true') &&
+      html.includes('flushPendingSyncRender();'));
+    {
+      // Deferred-render helper behaviour with a fake DOM.
+      let renders = 0;
+      const modalClasses = new Set(['hidden']);
+      const ns = { console, setTimeout, window: {},
+        document: {
+          activeElement: null,
+          getElementById: () => ({ classList: {
+            contains: (c) => modalClasses.has(c),
+            add: (c) => modalClasses.add(c),
+            remove: (c) => modalClasses.delete(c) } }),
+          addEventListener: () => {} },
+        renderCurrentView: () => { renders++; } };
+      vm.createContext(ns);
+      vm.runInContext(extract('let pendingSyncRender', 'window.showToast') +
+        '\nthis.api = { renderAfterSync, flushPendingSyncRender, closeModal: window.closeModal };', ns);
+      modalClasses.delete('hidden'); // modal open
+      ns.api.renderAfterSync();
+      check('sync render deferred while modal open', renders === 0);
+      ns.api.closeModal();
+      check('deferred sync render flushes on modal close', renders === 1);
+      ns.document.activeElement = { tagName: 'INPUT' };
+      ns.api.renderAfterSync();
+      check('sync render deferred while input focused', renders === 1);
+      ns.document.activeElement = null;
+      ns.api.flushPendingSyncRender();
+      check('deferred sync render flushes on blur', renders === 2);
+    }
+
+    // (4) Silent local-save failure: quota error must surface + return false.
+    {
+      const bannerClasses = new Set(['hidden']);
+      const bannerEl = { classList: {
+        contains: (c) => bannerClasses.has(c),
+        add: (c) => bannerClasses.add(c),
+        remove: (c) => bannerClasses.delete(c) } };
+      const bannerTxt = { textContent: '' };
+      const realDocument = sandbox.document;
+      const realStorage = sandbox.localStorage;
+      sandbox.document = { getElementById: (id) =>
+        id === 'save-error-banner' ? bannerEl : id === 'save-error-text' ? bannerTxt : null };
+      sandbox.state.days = { '2026-12-31': mkDay({ updatedAt: T_OLD }) };
+      sandbox.state.saveError = '';
+      sandbox.refreshDiffSnapshot();
+      sandbox.state.days['2026-12-31'].prayers = { fajr: { status: 'on_time', completedAt: '05:10' } };
+      const quotaStorage = { _m: {},
+        getItem(k) { return this._m[k] ?? null; },
+        setItem(k, v) {
+          if (k === 'myday_app_state_v3') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; }
+          this._m[k] = String(v);
+        },
+        removeItem(k) { delete this._m[k]; } };
+      sandbox.localStorage = quotaStorage;
+      const failedSave = sandbox.saveState();
+      check('quota save failure returns false (no success toast path)', failedSave === false);
+      check('quota save failure sets saveError + shows persistent banner',
+        !!sandbox.state.saveError && !bannerClasses.has('hidden') && bannerTxt.textContent.length > 0);
+      // Retry after space frees: change was not absorbed, it persists now.
+      sandbox.localStorage = realStorage;
+      const retrySave = sandbox.saveState();
+      const persisted = JSON.parse(realStorage.getItem('myday_app_state_v3') || '{}');
+      check('save retry after quota failure persists the entry + clears error',
+        retrySave === true && persisted.days?.['2026-12-31']?.prayers?.fajr?.status === 'on_time' &&
+        sandbox.state.saveError === '' && bannerClasses.has('hidden'));
+      // Quota rescue: trimming local backups lets the state save succeed.
+      let stateAttempts = 0;
+      const rescueStorage = { _m: { myday_backup_snapshots_v1: JSON.stringify([{ savedAt: T_NEW }, { savedAt: T_OLD }, { savedAt: T_OLD }]) },
+        getItem(k) { return this._m[k] ?? null; },
+        setItem(k, v) {
+          if (k === 'myday_app_state_v3' && ++stateAttempts === 1) {
+            const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e;
+          }
+          this._m[k] = String(v);
+        },
+        removeItem(k) { delete this._m[k]; } };
+      sandbox.localStorage = rescueStorage;
+      sandbox.state.days['2026-12-31'].prayers.dhuhr = { status: 'delayed', completedAt: '12:30' };
+      check('quota retry trims local backups and saves state',
+        sandbox.saveState() === true &&
+        JSON.parse(rescueStorage._m.myday_backup_snapshots_v1).length === 2);
+      sandbox.localStorage = realStorage;
+      sandbox.document = realDocument;
+    }
+    check('handlers suppress success toast when save failed',
+      html.includes('if (savedMark) showToast(') && html.includes('if (savedHabit) showToast(') &&
+      html.includes('if (!saveState()) return;') && html.includes('if (savedToggle) showToast('));
+
+    // Load corruption: raw value preserved aside, visible warning state.
+    {
+      const store = { myday_app_state_v3: '{corrupt json!!' };
+      const ns = { console, state: { settings: { lang: 'en' }, saveError: '' },
+        STORAGE_KEY: 'myday_app_state_v3', PRAYER_CACHE_KEY: 'prayer_cache',
+        prayerCache: {}, normalizeHabits: (h) => h, normalizeTask: (t) => t,
+        refreshDiffSnapshot: () => {}, updateSaveErrorBanner: () => {},
+        localStorage: { getItem: (k) => store[k] ?? null,
+          setItem: (k, v) => { store[k] = String(v); } } };
+      vm.createContext(ns);
+      vm.runInContext(extract('function loadState()', 'function getDeviceId()') + '\nloadState();', ns);
+      check('corrupt saved state preserved aside + warning state set',
+        store['myday_app_state_v3_corrupt_backup'] === '{corrupt json!!' &&
+        ns.state.saveError === 'corrupt-load');
+    }
+
+    // Honest badge: dirty + save-error states.
+    {
+      const mkBadge = (over) => {
+        const ns = { console, navigator: { onLine: true },
+          validateScriptUrl: () => ({ ok: true }),
+          state: { settings: { lang: 'en', googleScriptUrl: 'https://x/exec' },
+            isSyncing: false, saveError: '', syncDirty: false, lastSyncError: '',
+            lastSyncedAt: '10:00', ...over } };
+        vm.createContext(ns);
+        vm.runInContext(extract('function getSyncBadgeInfo()', 'function updateCloudPill()') +
+          '\nthis.info = getSyncBadgeInfo();', ns);
+        return ns.info;
+      };
+      check('badge shows unsynced changes instead of connected',
+        mkBadge({ syncDirty: true }).text.includes('not synced yet'));
+      check('badge shows device save error',
+        mkBadge({ saveError: 'QuotaExceededError', syncDirty: true }).text.includes('Save error'));
+      check('badge connected only when clean',
+        mkBadge({}).text.includes('Online'));
+    }
+
+    // Local backup cap: count + bytes.
+    check('local backup keep capped at 3', html.includes('const LOCAL_BACKUP_KEEP = 3;'));
+    {
+      const big = Array.from({ length: 5 }, (_, i) => ({
+        savedAt: new Date(Date.UTC(2026, 11, 31, 12 - i)).toISOString(),
+        payload: 'x'.repeat(800000) }));
+      const kept = sandbox.pruneLocalBackups(big);
+      check('local backups capped by bytes (newest kept)', kept.length === 2 && kept[0] === big[0]);
+    }
+
+    // (3) Push race + short-circuit + single in-flight guard + timeout.
+    sandbox.AbortController = AbortController;
+    sandbox.setTimeout = setTimeout; sandbox.clearTimeout = clearTimeout;
+    vm.runInContext(extract('// One Drive sync at a time.', '// --- Merge'), sandbox);
+    vm.runInContext(extract('async function syncToGoogleSheetsNowInternal', 'function smartBackgroundSync'), sandbox);
+    sandbox.loadFromGoogleDrive = (...a) => sandbox.window.loadFromGoogleDrive(...a);
+    sandbox.syncToGoogleSheetsNow = (...a) => sandbox.window.syncToGoogleSheetsNow(...a);
+    sandbox.buildSyncPayload = () => ({ fullState: {} });
+    sandbox.state.settings = { ...sandbox.state.settings, lang: 'en',
+      googleScriptUrl: 'https://script.google.com/macros/s/LOCAL/exec', autoSyncSheets: false };
+    sandbox.state.days = { '2026-12-31': mkDay({ updatedAt: T_OLD }) };
+    sandbox.state.saveError = ''; sandbox.state.lastSyncError = '';
+    sandbox.refreshDiffSnapshot();
+    const tick = () => new Promise(r => setTimeout(r, 0));
+    {
+      // Edit during in-flight push must stay dirty.
+      let resolveFetch;
+      sandbox.fetch = () => new Promise(res => {
+        resolveFetch = () => res({ text: async () =>
+          JSON.stringify({ status: 'ok', updatedAt: '2026-12-31T12:00:00.000Z' }) });
+      });
+      sandbox.state.syncDirty = true;
+      const pushPromise = sandbox.window.syncToGoogleSheetsNow(true);
+      await tick();
+      sandbox.state.days['2026-12-31'].prayers = { fajr: { status: 'on_time', completedAt: '05:10' } };
+      sandbox.saveState();
+      resolveFetch();
+      await pushPromise;
+      check('edit during in-flight push stays dirty (not silently synced)',
+        sandbox.state.syncDirty === true);
+      // Clean push clears dirty.
+      sandbox.fetch = async () => ({ text: async () =>
+        JSON.stringify({ status: 'ok', updatedAt: '2026-12-31T12:05:00.000Z' }) });
+      await sandbox.window.syncToGoogleSheetsNow(true);
+      check('clean push clears dirty flag', sandbox.state.syncDirty === false);
+    }
+    {
+      // Load short-circuit with dirty local must push.
+      let posts = 0;
+      sandbox.fetchCloudPayload = async () => ({
+        payload: { days: { '2026-12-31': mkDay({ updatedAt: T_OLD }) },
+          settings: {}, habits: [], library: { media: [], playlists: [], books: [] },
+          tasks: [], deletedTaskIds: {}, dataUpdatedAt: T_OLD, settingsUpdatedAt: '' },
+        cloudUpdatedAt: 'CLOUD1' });
+      sandbox.fetch = async () => { posts++; return { text: async () =>
+        JSON.stringify({ status: 'ok', updatedAt: 'CLOUD2' }) }; };
+      sandbox.state.lastCloudUpdatedAt = 'CLOUD1';
+      sandbox.state.syncDirty = true;
+      await sandbox.window.loadFromGoogleDrive(true);
+      check('unchanged cloud + dirty local pushes instead of stopping',
+        posts === 1 && sandbox.state.syncDirty === false);
+    }
+    {
+      // Single in-flight guard: second sync queues, never parallels.
+      const order = [];
+      const p1 = sandbox.runDriveSync(() => new Promise(res =>
+        setTimeout(() => { order.push('first'); res(); }, 30)));
+      const p2 = sandbox.runDriveSync(async () => { order.push('second'); });
+      const queuedResult = await p2;
+      check('second sync queued while first in flight',
+        queuedResult.queued === true && order.length === 0);
+      await p1;
+      await new Promise(r => setTimeout(r, 10));
+      check('queued sync runs after first completes', order.join() === 'first,second');
+    }
+    {
+      // Fetch timeout aborts a hung Apps Script request.
+      sandbox.fetch = (url, opts) => new Promise((_, rej) => {
+        opts.signal.addEventListener('abort', () => {
+          const e = new Error('The operation was aborted'); e.name = 'AbortError'; rej(e);
+        });
+      });
+      let timeoutErr = null;
+      try { await sandbox.fetchWithTimeout('https://x/exec', {}, 10); }
+      catch (e) { timeoutErr = e; }
+      check('hung Drive fetch times out + is recognised',
+        !!timeoutErr && sandbox.isSyncTimeout(timeoutErr) === true);
+      check('Drive sync calls use timeout fetch',
+        (html.match(/fetchWithTimeout\(/g) || []).length >= 3);
+    }
   }
 
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');

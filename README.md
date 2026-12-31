@@ -18,15 +18,21 @@ and Drive is checked on open, on return to the app, on reconnect, and every
 minute while open. Every day record carries its own `updatedAt`, settings
 have a separate clock, and conflicting edits resolve **per day** — a
 settings/theme/language change can never make stale data look newer.
-Auto-sync always pull-merges first and pushes back only genuinely newer
-local changes; a stale device adopts the cloud copy instead of mixing its
-old records in (Settings also has "Replace this device with cloud copy").
+Auto-sync always pull-merges first and pushes back local changes the cloud
+does not have yet. Automatic sync never adopts the cloud copy wholesale —
+a local-only day or item survives a pull even when the cloud clock is
+ahead — while shared records resolve by their per-day/per-item
+timestamps. Discarding a stale device's data is the explicit Settings
+action "Replace this device with cloud copy" (local snapshot first).
+A failed local save (e.g. storage quota) shows a persistent banner
+instead of a success toast, and the sync badge shows unsynced changes
+honestly.
 Hourly-log deletions propagate via per-day tombstones (90 days); deleting
 a library item still does not propagate (union merge). Language, theme and
 the sync URL are device-local and are never overwritten by another device.
 
 **Backups:** a dated backup is created automatically every 6 hours while
-the app is open — local rotation keeps the last 8, and cloud backups are
+the app is open — local rotation keeps the last 3 (byte-capped so copies never crowd out the live state), and cloud backups are
 **real JSON files on Google Drive**, one folder per device:
 `Honda's Day Backups/<device>/hondas-day-backup-YYYY-MM-DD-HHmm-<device>.json`
 (set each device's name in Settings → Dated backups, e.g. Phone / Laptop;
