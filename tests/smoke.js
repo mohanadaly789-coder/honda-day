@@ -55,6 +55,8 @@ function extract(startMarker, endMarker) {
   return html.slice(a, b);
 }
 const logic = [
+  extract('function isFridayStr', 'const SUPABASE_CONFIG'),
+  extract('const KAHF_HABIT_ID', 'const I18N'),
   extract('function timeToMin', 'function getCurrentHHMM'),
   extract('const HIJRI_MONTHS_EN', '// Offline Astronomical Fallback'),
   extract('function tsMs(v)', 'function getDayRecord'),
@@ -467,7 +469,7 @@ check('prune keeps newest, spares foreign files',
 // Checksum verification (client): match passes, tamper fails, legacy passes.
 
 console.log('Tasks (v6.12) + streak badge done-today');
-check('version v6.18 + SW cache v25', html.includes("APP_VERSION = '2026.12.31-v6.18'") && sw.includes('daily-tracker-v25'));
+check('version v6.19 + SW cache v26', html.includes("APP_VERSION = '2027.01.01-v6.19'") && sw.includes('daily-tracker-v26'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 check('tasks nav + view + dashboard card present',
   html.includes("id: 'tasks'") && html.includes('renderTasksView') &&
@@ -865,7 +867,7 @@ check('device name UI + folder hint present', html.includes('st-device-name') &&
 check('replace button + backup UI present',
   html.includes('replaceLocalWithCloud()') && html.includes('backupNow()') &&
   html.includes('loadCloudBackupList()') && html.includes('استبدال بيانات هذا الجهاز بنسخة السحابة'));
-check('version v6.18 + SW cache v25 (settings section)', html.includes("APP_VERSION = '2026.12.31-v6.18'") && sw.includes('daily-tracker-v25'));
+check('version v6.19 + SW cache v26 (settings section)', html.includes("APP_VERSION = '2027.01.01-v6.19'") && sw.includes('daily-tracker-v26'));
 check('task deadline UI present', html.includes('آخر معاد تخلص قبله') && html.includes('taskDeadlineLabel') && html.includes('أقرب آخر معاد'));
 
 console.log('Keep-place refresh navigation');
@@ -1322,6 +1324,9 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
   // Ordinary Friday: no iftar/suhoor even at those times.
   const ordinary = { ...today, hijriDay: 16 };
   check('worker: no iftar on ordinary day', worker.dueReminders(prefs, '2026-12-25', 16 * 60 + 45, ordinary, null).length === 0);
+  const friDhuhr = worker.dueReminders(prefs, '2026-12-25', 11 * 60 + 52, ordinary, null);
+  check('worker: Friday Dhuhr reminder says Jumuah',
+    friDhuhr.some(r => r.key === 'prayer_2026-12-25_dhuhr' && r.title.includes('الجمعة')));
   // Evening-before: Sunday 20:00, tomorrow Monday + 13 Rajab (White Day).
   const tomorrow = { timings: { Fajr: '05:16', Dhuhr: '11:52', Asr: '14:45', Maghrib: '17:01', Isha: '18:22' }, hijriDay: 13, hijriMonth: 7 };
   check('worker: evening-before fasting reminder', keys(worker.dueReminders(prefs, '2026-12-20', 20 * 60, today, tomorrow)).includes('fasting_eve_2026-12-21'));
@@ -1610,7 +1615,7 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
       const store = { myday_app_state_v3: '{corrupt json!!' };
       const ns = { console, state: { settings: { lang: 'en' }, saveError: '' },
         STORAGE_KEY: 'myday_app_state_v3', PRAYER_CACHE_KEY: 'prayer_cache',
-        prayerCache: {}, normalizeHabits: (h) => h, normalizeTask: (t) => t,
+        prayerCache: {}, normalizeHabits: (h) => h, normalizeTask: (t) => t, ensureKahfHabit: () => {},
         refreshDiffSnapshot: () => {}, updateSaveErrorBanner: () => {},
         localStorage: { getItem: (k) => store[k] ?? null,
           setItem: (k, v) => { store[k] = String(v); } } };
@@ -1737,10 +1742,10 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
 
   // --- v6.17 phone shape + speed phase 1, v6.18 dashboard reverted ---
   {
-    check('v6.18 version + SW cache bumped',
-      html.includes("const APP_VERSION = '2026.12.31-v6.18'") &&
-      html.includes("const SW_CACHE_NAME = 'daily-tracker-v25'") &&
-      sw.includes("const CACHE_NAME = 'daily-tracker-v25'"));
+    check('v6.19 version + SW cache bumped',
+      html.includes("const APP_VERSION = '2027.01.01-v6.19'") &&
+      html.includes("const SW_CACHE_NAME = 'daily-tracker-v26'") &&
+      sw.includes("const CACHE_NAME = 'daily-tracker-v26'"));
     const navOrder = (html.match(/const MOBILE_NAV_ORDER = \[([^\]]+)\]/) || [])[1] || '';
     check('phone bottom nav is 6 in agreed order',
       navOrder.replace(/['\s]/g, '') === 'dashboard,hourly,prayers,habits,tasks');
@@ -1768,7 +1773,8 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
       html.includes(`openPrayerEditModal('\${p.id}')`));
     check('habits back to v6.16 (current period phone, no collapsed rows)',
       !html.includes('data-habit-period=') &&
-      html.includes('habitsForCurrentPeriod(state.habits)') &&
+      html.includes('habitsForCurrentPeriod(dayHabits)') &&
+      html.includes('habitsVisibleOn(state.habits, state.selectedDate)') &&
       !html.includes('عادات دلوقتي'));
     check('metric cards back to v6.16 (2-col, productive/free/sleep/quran)',
       html.includes('data-section="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3"') &&
@@ -1796,6 +1802,168 @@ check('wrangler cron every minute', fs.readFileSync(path.join(root, 'push/wrangl
       html.includes('content-visibility: auto') && html.includes('button:active'));
     check('slim phone header (theme/lang moved to More)',
       !html.includes('id="mobile-lang-btn"') && html.includes('logHourShort'));
+  }
+
+
+  // --- v6.19 Friday Jumu'ah + Surah Al-Kahf + manual voluntary fast ---
+  {
+    check('2027-01-01 is Friday, 2027-01-02 is not',
+      sandbox.isFridayStr('2027-01-01') === true && sandbox.isFridayStr('2027-01-02') === false);
+    sandbox.state.settings.lang = 'ar';
+    check('Friday Dhuhr slot labelled Jumuah ar/en, other days Dhuhr',
+      sandbox.prayerDisplayName({ id: 'dhuhr', ar: 'الظهر', en: 'Dhuhr' }, '2027-01-01', true) === 'صلاة الجمعة' &&
+      sandbox.prayerDisplayName({ id: 'dhuhr', ar: 'الظهر', en: 'Dhuhr' }, '2027-01-01') === 'الجمعة' &&
+      sandbox.prayerDisplayName({ id: 'dhuhr', ar: 'الظهر', en: 'Dhuhr' }, '2026-12-31', true) === 'الظهر');
+    sandbox.state.settings.lang = 'en';
+    check('Friday Dhuhr slot labelled Jumuah en',
+      sandbox.prayerDisplayName({ id: 'dhuhr', ar: 'الظهر', en: 'Dhuhr' }, '2027-01-01', true) === "Jumu'ah Prayer");
+
+    const done = { prayers: { dhuhr: { status: 'on_time' } } };
+    sandbox.state.monthSummaries = {};
+    sandbox.state.days = {
+      '2026-12-11': done, '2026-12-18': done, '2026-12-25': done, '2027-01-01': { prayers: {} }
+    };
+    check('Jumuah streak counts 3 Fridays, incomplete today pending',
+      sandbox.prayerStreak('dhuhr', '2027-01-01') === 3);
+    sandbox.state.days['2026-12-18'] = { prayers: {} };
+    check('missed Friday breaks Jumuah streak',
+      sandbox.prayerStreak('dhuhr', '2027-01-01') === 1);
+    sandbox.state.days = {};
+    ['2026-12-24','2026-12-26','2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31']
+      .forEach(ds => { sandbox.state.days[ds] = done; });
+    sandbox.state.days['2026-12-25'] = done; // Friday: excluded, not a break
+    check('Dhuhr streak counts non-Fridays only (Friday skipped)',
+      sandbox.prayerStreak('dhuhr', '2026-12-31') === 7);
+
+    // Kahf seeding: once, no duplicate, no resurrection after delete.
+    sandbox.state.habits = [{ id: 'h1', en: 'Adhkar', ar: 'أذكار' }];
+    sandbox.state.settings.fridayKahfSeeded = false;
+    check('Kahf seeded for existing user once',
+      sandbox.ensureKahfHabit() === true &&
+      sandbox.state.habits.filter(h => h.id === 'h_surah_kahf').length === 1 &&
+      sandbox.ensureKahfHabit() === false &&
+      sandbox.state.habits.filter(h => h.id === 'h_surah_kahf').length === 1);
+    sandbox.state.habits = sandbox.state.habits.filter(h => h.id !== 'h_surah_kahf');
+    check('deleted Kahf not resurrected', sandbox.ensureKahfHabit() === false &&
+      !sandbox.state.habits.some(h => h.id === 'h_surah_kahf'));
+    sandbox.state.habits = [{ id: 'mine', en: 'My Kahf', ar: 'سورة الكهف' }];
+    sandbox.state.settings.fridayKahfSeeded = false;
+    check('existing own Kahf habit not duplicated',
+      sandbox.ensureKahfHabit() === false && sandbox.state.habits.length === 1 &&
+      sandbox.state.habits[0].fridayOnly === true);
+    const kahf = { id: 'h_surah_kahf', fridayOnly: true };
+    check('Kahf visible Friday only',
+      sandbox.habitVisibleOn(kahf, '2027-01-01') === true &&
+      sandbox.habitVisibleOn(kahf, '2027-01-02') === false &&
+      sandbox.habitsVisibleOn([kahf, { id: 'h1' }], '2027-01-02').length === 1);
+    check('Kahf in default habits + Friday-only UI wiring',
+      html.includes("id: 'h_surah_kahf'") && html.includes('سورة الكهف') &&
+      html.includes('habitsVisibleOn(state.habits, state.selectedDate)'));
+
+    // Monthly streak math for Friday trackers (real compute function).
+    const ms = { console, today: '2027-01-01' };
+    ms.getTodayStr = () => ms.today;
+    vm.createContext(ms);
+    vm.runInContext(extract('function computeMonthlyStreakFor', 'function renderMiniMonthGrid') +
+      '\nthis.computeMonthlyStreakFor=computeMonthlyStreakFor;', ms);
+    const isFri = ds => sandbox.isFridayStr(ds);
+    const kahfDone = new Set(['2027-01-01', '2027-01-08']);
+    ms.today = '2027-01-15';
+    const kahfStats = ms.computeMonthlyStreakFor('2027-01',
+      ds => kahfDone.has(ds) ? 'complete' : 'missed',
+      { eligibleFn: ds => isFri(ds) && ds >= '2027-01-01' });
+    check('Kahf streak: 2 Fridays, today pending, eligible Fridays only',
+      kahfStats.current === 2 && kahfStats.todayPending === true &&
+      kahfStats.eligible === 3 && kahfStats.completed === 2 && kahfStats.missed === 1);
+    const kahfBroken = ms.computeMonthlyStreakFor('2027-01',
+      ds => ds === '2027-01-01' ? 'complete' : 'missed',
+      { eligibleFn: ds => isFri(ds) && ds >= '2027-01-01' });
+    check('missed Friday breaks Kahf streak', kahfBroken.current === 0);
+    ms.today = '2027-01-01';
+    const jumuahDone = new Set(['2026-12-04','2026-12-11','2026-12-18','2026-12-25']);
+    const jumuahStats = ms.computeMonthlyStreakFor('2027-01',
+      ds => jumuahDone.has(ds) ? 'complete' : 'missed', { eligibleFn: isFri });
+    check('Jumuah current streak crosses month boundary (4 Fridays)',
+      jumuahStats.current === 4 && jumuahStats.todayPending === true && jumuahStats.eligible === 1);
+    const dhuhrStats = ms.computeMonthlyStreakFor('2026-12',
+      ds => isFri(ds) ? 'none' : 'complete', { eligibleFn: ds => !isFri(ds) });
+    check('Dhuhr month eligible excludes Fridays (27 of 31)',
+      dhuhrStats.eligible === 27 && dhuhrStats.completed === 27 && dhuhrStats.rate === 100);
+    check('streaks page has Dhuhr + Jumuah + Kahf Friday trackers',
+      html.includes("id: 'jumuah'") && html.includes('صلاة الجمعة') &&
+      html.includes("id: 'dhuhr'") && html.includes('KAHF_START_DATE'));
+
+    // Manual voluntary fast: mark / unmark / Eid + Ramadan guards.
+    sandbox.undoLabel = () => 'Undo';
+    sandbox.saveState = () => true;
+    const emptyFast = () => ({ fasting: { planned: false, completed: false, type: [], notes: '', completedAt: '' } });
+    sandbox.state.days = { '2027-01-03': emptyFast(), '2025-06-06': emptyFast(), '2026-02-18': emptyFast() };
+    sandbox.state.selectedDate = '2027-01-03';
+    vm.runInContext(extract('window.toggleFasting = function', 'window.toggleFastingPlanned'), sandbox);
+    sandbox.window.toggleManualFast('2027-01-03');
+    check('manual voluntary fast one-tap records completed',
+      sandbox.state.days['2027-01-03'].fasting.completed === true &&
+      sandbox.state.days['2027-01-03'].fasting.manual === true &&
+      !!sandbox.state.days['2027-01-03'].fasting.manualUpdatedAt &&
+      sandbox.isManualFastDay('2027-01-03') === true &&
+      sandbox.isEffectiveFastingDay('2027-01-03') === true);
+    sandbox.window.toggleManualFast('2027-01-03');
+    check('manual fast unmark leaves explicit tombstone',
+      sandbox.state.days['2027-01-03'].fasting.completed === false &&
+      sandbox.state.days['2027-01-03'].fasting.manual === false &&
+      !!sandbox.state.days['2027-01-03'].fasting.manualUpdatedAt &&
+      sandbox.isEffectiveFastingDay('2027-01-03') === false);
+    sandbox.window.toggleManualFast('2025-06-06');
+    check('manual fast blocked on Eid al-Adha',
+      sandbox.state.days['2025-06-06'].fasting.completed === false &&
+      !sandbox.state.days['2025-06-06'].fasting.manual);
+    sandbox.window.toggleManualFast('2026-02-18');
+    check('manual voluntary not applied in Ramadan (obligatory)',
+      sandbox.state.days['2026-02-18'].fasting.completed === false &&
+      !sandbox.state.days['2026-02-18'].fasting.manual);
+    check('manual fast UI in dashboard + fasting view',
+      html.includes('أنا صايم النهاردة تطوعًا') && html.includes('toggleManualFast'));
+
+    // Merge: newer unmark beats stale completed copy, and vice versa.
+    const T1 = '2027-01-03T10:00:00.000Z', T2 = '2027-01-03T12:00:00.000Z';
+    const unmarked = { updatedAt: T1, fasting: { planned: false, completed: false, manual: false, manualUpdatedAt: T2, type: ['other'], notes: '', completedAt: '' } };
+    const staleDone = { updatedAt: T2, fasting: { planned: true, completed: true, manual: true, manualUpdatedAt: T1, type: ['other'], notes: '', completedAt: '09:00' } };
+    const m1 = sandbox.mergeDayRecords(JSON.parse(JSON.stringify(unmarked)),
+      JSON.parse(JSON.stringify(staleDone)), false);
+    check('manual unmark not resurrected by merge',
+      m1.fasting.completed === false && m1.fasting.manual === false);
+    const m2 = sandbox.mergeDayRecords(JSON.parse(JSON.stringify(staleDone)),
+      JSON.parse(JSON.stringify(unmarked)), false);
+    check('manual unmark wins from cloud side too',
+      m2.fasting.completed === false && m2.fasting.manual === false);
+    const remark = { updatedAt: T1, fasting: { planned: true, completed: true, manual: true, manualUpdatedAt: T2, type: ['other'], notes: '', completedAt: '11:00' } };
+    const m3 = sandbox.mergeDayRecords(JSON.parse(JSON.stringify(remark)),
+      JSON.parse(JSON.stringify({ ...unmarked, fasting: { ...unmarked.fasting, manualUpdatedAt: T1 } })), false);
+    check('newer manual mark wins merge', m3.fasting.completed === true && m3.fasting.manual === true);
+
+    // Stats count manual fasts.
+    sandbox.state.days = {
+      '2026-12-21': { fasting: { completed: true, type: ['monday'] } },
+      '2026-12-20': { fasting: { completed: true, manual: true, type: ['other'] } },
+      '2026-12-18': { fasting: { completed: true, manual: true, type: ['other'] } }
+    };
+    const fstats = sandbox.computeFastingStats();
+    check('fasting stats count manual voluntary fasts',
+      fstats.manual === 2 && fstats.totalCompleted === 3 && fstats.streak >= 3);
+
+    // Archive flags support Jumuah/Kahf/manual after lighten.
+    const arch2 = sandbox.buildMonthlyArchive('2027-01', {
+      '2027-01-01': { prayers: { dhuhr: { status: 'on_time' } },
+        habits: { h_surah_kahf: { completed: true } },
+        fasting: { planned: true, completed: true, manual: true, type: ['other'] },
+        quran: { completedJuz: [], sessions: [] }, hourlyLogs: [], work: {}, sleep: {} }
+    }, [{ id: 'h_surah_kahf', en: 'Surah Al-Kahf' }]);
+    check('archive flags carry jumuah/kahf/manual fast',
+      arch2.summary.dailyFlags['2027-01-01'].jumuah === true &&
+      arch2.summary.dailyFlags['2027-01-01'].kahf === true &&
+      arch2.summary.dailyFlags['2027-01-01'].fastingManual === true &&
+      arch2.summary.jumuahCompleted === 1 && arch2.summary.kahfCompleted === 1 &&
+      arch2.summary.manualFasts === 1);
   }
 
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll smoke tests passed');

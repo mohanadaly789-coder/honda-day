@@ -142,7 +142,8 @@ function dueReminders(prefs, dateStr, nowMin, today, tomorrow) {
     for (const p of PRAYERS) {
       const t = today.timings[p.timing];
       if (due(timeToMin(t))) {
-        const name = isAr ? p.ar : p.en;
+        const name = p.id === 'dhuhr' && weekday === 5
+          ? (isAr ? 'الجمعة' : "Jumu'ah") : (isAr ? p.ar : p.en);
         out.push({
           key: `prayer_${dateStr}_${p.id}`,
           title: isAr ? `حان وقت صلاة ${name}` : `${name} Prayer Time`,

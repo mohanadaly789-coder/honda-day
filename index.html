@@ -240,8 +240,8 @@
     // 1. CONSTANTS, APP VERSION, CATEGORIES, PRAYERS & TRANSLATIONS
     // =========================================================================
     const APP_NAME = 'Daily Tracker';
-    const APP_VERSION = '2026.12.31-v6.18';
-    const SW_CACHE_NAME = 'daily-tracker-v25';
+    const APP_VERSION = '2027.01.01-v6.19';
+    const SW_CACHE_NAME = 'daily-tracker-v26';
 
     // Kept unchanged so ALL existing local & Google Drive data migrates seamlessly!
     const STORAGE_KEY = 'myday_app_state_v3';
@@ -282,6 +282,20 @@
       { id: 'congregation', en: 'Congregation', ar: 'جماعة' },
       { id: 'alone', en: 'Alone', ar: 'لوحدي' }
     ];
+    function isFridayStr(ds) {
+      const [y, m, d] = String(ds || '').split('-').map(Number);
+      return !!y && new Date(y, m - 1, d).getDay() === 5;
+    }
+    // On Fridays the Dhuhr slot IS Jumu'ah: same time, same stored
+    // record (prayers.dhuhr), only the name changes. Historical Friday
+    // Dhuhr completions therefore count toward the Jumu'ah streak.
+    function prayerDisplayName(prayer, ds, full) {
+      const isAr = state.settings.lang === 'ar';
+      if (prayer && prayer.id === 'dhuhr' && isFridayStr(ds)) {
+        return isAr ? (full ? 'صلاة الجمعة' : 'الجمعة') : (full ? "Jumu'ah Prayer" : "Jumu'ah");
+      }
+      return prayer ? (isAr ? (prayer.ar || prayer.en || prayer.id) : (prayer.en || prayer.ar || prayer.id)) : '';
+    }
     function prayerPlaceLabel(place) {
       const x = PRAYER_PLACES.find(v => v.id === place);
       return x ? (state.settings.lang === 'ar' ? x.ar : x.en) : '';
@@ -303,9 +317,24 @@
     }
     function prayerStreak(prayerId, fromDs) {
       let ds = fromDs || getTodayStr();
-      if (!prayerDoneOn(ds, prayerId)) ds = shiftDateStr(ds, -1);
-      let n = 0;
-      while (n < 3650 && prayerDoneOn(ds, prayerId)) { n++; ds = shiftDateStr(ds, -1); }
+      // Dhuhr and Jumu'ah are separate streaks sharing one slot: from a
+      // Friday count Fridays only, from any other day count non-Fridays
+      // only, so neither streak double-counts the other.
+      const fromFriday = isFridayStr(ds);
+      const eligible = prayerId === 'dhuhr'
+        ? (x => isFridayStr(x) === fromFriday)
+        : (() => true);
+      let n = 0, scanned = 0, first = true;
+      while (n < 3650 && scanned < 40000) {
+        scanned++;
+        if (eligible(ds)) {
+          if (prayerDoneOn(ds, prayerId)) n++;
+          else if (!first) break;
+          // Incomplete from-day never breaks the streak (pending).
+          first = false;
+        }
+        ds = shiftDateStr(ds, -1);
+      }
       return n;
     }
 
@@ -346,7 +375,8 @@
       { id: 'h_surah_mulk', en: 'Surah Al-Mulk', ar: 'سورة الملك', period: 'evening', category: 'religious' },
       { id: 'h_sleep_adhkar', en: 'Sleep Adhkar', ar: 'أذكار النوم', period: 'evening', category: 'religious' },
       { id: 'h_qiyam', en: 'Qiyam Al-Layl', ar: 'قيام الليل', period: 'night', category: 'religious' },
-      { id: 'h_witr', en: 'Witr Prayer', ar: 'صلاة الوتر', period: 'night', category: 'religious' }
+      { id: 'h_witr', en: 'Witr Prayer', ar: 'صلاة الوتر', period: 'night', category: 'religious' },
+      { id: 'h_surah_kahf', en: 'Surah Al-Kahf', ar: 'سورة الكهف', period: 'anytime', category: 'religious', fridayOnly: true }
     ];
 
     // Habit categories: existing habits are religious; other categories
@@ -407,6 +437,40 @@
         if (cur === 'day') return h.period === 'day' || h.period === 'afternoon';
         return h.period === cur;
       });
+    }
+
+    // Surah Al-Kahf: Friday-only habit, any time of day, own streak.
+    // Eligibility starts the first Friday of the feature (2027-01-01)
+    // so past Fridays never break a streak that did not exist yet;
+    // earlier recorded completions still count if present.
+    const KAHF_HABIT_ID = 'h_surah_kahf';
+    const KAHF_START_DATE = '2027-01-01';
+    const KAHF_HABIT = { id: KAHF_HABIT_ID, en: 'Surah Al-Kahf', ar: 'سورة الكهف', period: 'anytime', category: 'religious', fridayOnly: true };
+    function isKahfHabit(h) {
+      return !!h && (h.id === KAHF_HABIT_ID || h.fridayOnly === true ||
+        /الكهف|kahf/i.test(`${h.ar || ''} ${h.en || ''}`));
+    }
+    function habitVisibleOn(h, ds) {
+      return !isKahfHabit(h) || isFridayStr(ds);
+    }
+    function habitsVisibleOn(list, ds) {
+      return (list || []).filter(h => habitVisibleOn(h, ds));
+    }
+    // Seed Kahf for existing users exactly once (settings flag), never
+    // duplicating a habit they already made themselves, and never
+    // resurrecting it after they delete it (flag stays set).
+    function ensureKahfHabit() {
+      if (!Array.isArray(state.habits)) state.habits = [];
+      const existing = state.habits.find(isKahfHabit);
+      if (existing) {
+        existing.fridayOnly = true;
+        state.settings.fridayKahfSeeded = true;
+        return false;
+      }
+      if (state.settings.fridayKahfSeeded) return false;
+      state.habits.push({ ...KAHF_HABIT });
+      state.settings.fridayKahfSeeded = true;
+      return true;
     }
 
     const I18N = {
@@ -628,6 +692,7 @@
         fastingSuhoorReminder: false,
         fastingIftarReminder: true,
         fastingIftarReminderMinBefore: 15,
+        fridayKahfSeeded: false,
         userEmail: '',
         displayName: '', displayNameAr: '', displayNameEn: '', avatarUrl: '',
         // Device name labels this device's Drive backup folder
@@ -726,6 +791,7 @@
         const pRaw = localStorage.getItem(PRAYER_CACHE_KEY);
         if (pRaw) prayerCache = JSON.parse(pRaw);
       } catch (e) { prayerCache = {}; }
+      ensureKahfHabit();
       refreshDiffSnapshot();
       updateSaveErrorBanner();
     }
@@ -769,7 +835,7 @@
         snapshotLocalBackup('before-restore');
         const d = snap.payload || {};
         if (d.settings) state.settings = preserveDeviceSettings(d.settings);
-        if (Array.isArray(d.habits) && d.habits.length) state.habits = normalizeHabits(d.habits);
+        if (Array.isArray(d.habits) && d.habits.length) { state.habits = normalizeHabits(d.habits); ensureKahfHabit(); }
         if (d.days) state.days = d.days;
         if (d.library) state.library = { media: d.library.media || [], playlists: d.library.playlists || [], books: d.library.books || [] };
         if (Array.isArray(d.tasks)) state.tasks = d.tasks.map(normalizeTask).filter(Boolean);
@@ -808,7 +874,7 @@
         && (w.isWorkingDay === null || w.isWorkingDay === undefined) && !w.notes && !w.location
         && !sl.bedtime && !sl.wakeTime && !sl.notes
         && !r.accomplished && !r.better && !r.wasted && !r.tomorrow
-        && !f.planned && !f.completed && !f.notes
+        && !f.planned && !f.completed && !f.notes && !f.manualUpdatedAt
         && !Object.keys(day.deletedLogIds || {}).length;
     }
     function syncedSettingsJson() {
@@ -1574,6 +1640,18 @@
       };
     }
 
+    // Manual voluntary fast: the user marks any day as a fast he
+    // actually fasted. Stored additively on day.fasting as
+    // manual/manualUpdatedAt; the explicit false + timestamp is the
+    // tombstone that stops an unmark being resurrected by a merge.
+    function isManualFastDay(ds) {
+      const f = state.days[ds]?.fasting;
+      return !!(f && f.manual && (f.planned || f.completed));
+    }
+    function isEffectiveFastingDay(ds, info) {
+      const i = info || getFastingInfo(ds);
+      return !i.forbidden && (i.isFastingDay || isManualFastDay(ds));
+    }
     function fastingTypeLabel(type) {
       const isAr = state.settings.lang === 'ar';
       const labels = {
@@ -1600,7 +1678,7 @@
       for (let i = 0; i <= daysAhead; i++) {
         const ds = addDaysStr(start, i);
         const info = getFastingInfo(ds);
-        if (info.isFastingDay || info.forbidden) out.push(info);
+        if (info.isFastingDay || info.forbidden || isManualFastDay(ds)) out.push(info);
       }
       return out;
     }
@@ -1608,7 +1686,7 @@
     function computeFastingStats() {
       const today = getTodayStr();
       const ym = state.selectedDate.slice(0, 7);
-      let monthCompleted = 0, monThu = 0, white = 0, ramadan = 0, totalCompleted = 0;
+      let monthCompleted = 0, monThu = 0, white = 0, ramadan = 0, manual = 0, totalCompleted = 0;
       Object.keys(state.days).forEach(ds => {
         const f = state.days[ds]?.fasting;
         if (!f || !f.completed) return;
@@ -1618,6 +1696,7 @@
         if (types.includes('monday') || types.includes('thursday')) monThu++;
         if (types.includes('white')) white++;
         if (types.includes('ramadan')) ramadan++;
+        if (f.manual || types.includes('other')) manual++;
       });
       // Streak over consecutive *fasting* days (non-fasting days are skipped,
       // a not-yet-checked today does not break the streak).
@@ -1625,13 +1704,13 @@
       for (let i = 0; i < 370; i++) {
         const ds = addDaysStr(today, -i);
         const info = getFastingInfo(ds);
-        if (!info.isFastingDay) continue;
+        if (!isEffectiveFastingDay(ds, info)) continue;
         const done = !!state.days[ds]?.fasting?.completed;
         if (done) streak++;
         else if (i === 0) continue;
         else break;
       }
-      return { monthCompleted, monThu, white, ramadan, totalCompleted, streak };
+      return { monthCompleted, monThu, white, ramadan, manual, totalCompleted, streak };
     }
 
     // IANA timezone offset (hours) for a date — handles Egypt DST correctly
@@ -1852,8 +1931,9 @@
       });
 
       const fastingDone = !!day.fasting?.completed;
-      const habitsTotal = state.habits.length;
-      const habitsDone = state.habits.filter(h => day.habits?.[h.id]?.completed).length;
+      const visibleHabits = habitsVisibleOn(state.habits, dateStr);
+      const habitsTotal = visibleHabits.length;
+      const habitsDone = visibleHabits.filter(h => day.habits?.[h.id]?.completed).length;
       const quranRubsToday = (day.quran?.sessions || []).reduce((sum, s) => sum + (Number(s.rubs) || 0), 0);
       const quranJuzFromSessions = +(quranRubsToday / 8).toFixed(2);
       const quranJuzCount = quranRubsToday > 0
@@ -2664,7 +2744,7 @@
       const pTimes = calcPrayerTimes(ds, state.settings.location, state.settings.prayerMethod);
       const prev = day.prayers?.[prayerId] ? { ...day.prayers[prayerId] } : null;
       const p = PRAYERS.find(x => x.id === prayerId);
-      const pName = p ? (state.settings.lang === 'ar' ? p.ar : p.en) : prayerId;
+      const pName = p ? prayerDisplayName(p, ds, true) : prayerId;
       const undo = () => {
         const d2 = getDayRecord(ds);
         if (prev) d2.prayers[prayerId] = prev; else delete d2.prayers[prayerId];
@@ -2730,7 +2810,7 @@
             <div class="grid grid-cols-3 gap-2" id="pe-place-group">
               ${PRAYER_PLACES.map(pl => `<button type="button" data-place="${pl.id}" class="pe-place-btn px-2 py-2 rounded-xl border text-xs font-bold transition">${state.settings.lang === 'ar' ? pl.ar : pl.en}</button>`).join('')}
             </div>
-            <p class="text-[11px] text-slate-400 mt-1.5">🔥 ${state.settings.lang === 'ar' ? 'ستريك الصلاة دي' : 'Streak for this prayer'}: <strong>${prayerStreak(prayerId, state.selectedDate)}</strong> ${state.settings.lang === 'ar' ? 'يوم' : 'days'}</p>
+            <p class="text-[11px] text-slate-400 mt-1.5">🔥 ${state.settings.lang === 'ar' ? 'ستريك الصلاة دي' : 'Streak for this prayer'}: <strong>${prayerStreak(prayerId, state.selectedDate)}</strong> ${prayerId === 'dhuhr' && isFridayStr(state.selectedDate) ? (state.settings.lang === 'ar' ? 'جمعة' : 'Fridays') : (state.settings.lang === 'ar' ? 'يوم' : 'days')}</p>
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('cancel')}</button>
@@ -2738,7 +2818,7 @@
           </div>
         </form>
       `;
-      openModal(`${t('edit')} — ${state.settings.lang === 'ar' ? p.ar : p.en}`, html);
+      openModal(`${t('edit')} — ${prayerDisplayName(p, ds, true)}`, html);
       let selectedPlace = rec.place || '';
       const paintPlace = () => document.querySelectorAll('.pe-place-btn').forEach(b => {
         const on = b.dataset.place === selectedPlace;
@@ -3028,10 +3108,15 @@
       const day = getDayRecord(ds);
       const prev = { ...day.fasting, type: [...(day.fasting.type || [])] };
       const types = info.types.length ? info.types : ['other'];
+      // Manual voluntary fasts carry manual/manualUpdatedAt so an
+      // unmark is an explicit tombstone a merge cannot resurrect.
+      const manualPatch = !info.isFastingDay || prev.manual
+        ? { manual: !day.fasting.completed, manualUpdatedAt: new Date().toISOString() }
+        : {};
       if (day.fasting.completed) {
-        day.fasting = { ...day.fasting, completed: false, completedAt: '', type: types };
+        day.fasting = { ...day.fasting, completed: false, planned: manualPatch.manual === false ? false : day.fasting.planned, completedAt: '', type: types, ...manualPatch };
       } else {
-        day.fasting = { ...day.fasting, planned: true, completed: true, completedAt: getCurrentHHMM(), type: types };
+        day.fasting = { ...day.fasting, planned: true, completed: true, completedAt: getCurrentHHMM(), type: types, ...manualPatch };
       }
       const nowDone = day.fasting.completed;
       saveState();
@@ -3040,10 +3125,34 @@
         isAr ? (nowDone ? '✓ تم تسجيل الصيام، تقبل الله' : 'تم إلغاء تسجيل الصيام')
              : (nowDone ? '✓ Fast recorded — may Allah accept it' : 'Fast unmarked'),
         nowDone ? 'success' : 'info', undoLabel(), () => {
-          getDayRecord(ds).fasting = prev;
+          const cur = getDayRecord(ds).fasting;
+          getDayRecord(ds).fasting = { ...prev,
+            manualUpdatedAt: prev.manual !== cur.manual ? new Date().toISOString() : prev.manualUpdatedAt };
           saveState(); renderCurrentView();
         }
       );
+    };
+
+    // One tap: "أنا صايم النهاردة تطوعًا" — records a voluntary fast
+    // for the selected day (completed), tap again to unmark. Blocked
+    // on Eid/Tashreeq; in Ramadan the fast is obligatory, not voluntary.
+    window.toggleManualFast = function(dateStr = null) {
+      const ds = dateStr || state.selectedDate;
+      const info = getFastingInfo(ds);
+      const isAr = state.settings.lang === 'ar';
+      if (info.forbidden) {
+        showToast(isAr ? 'لا يُصام في هذا اليوم (عيد/تشريق) — الصيام فيه ممنوع'
+                       : 'Fasting is not allowed on this day (Eid/Tashreeq)', 'info');
+        return;
+      }
+      if (info.obligatory) {
+        showToast(isAr ? 'ده صيام رمضان (فرض) — سجّله من زرار تسجيل الصيام'
+                       : 'This is the obligatory Ramadan fast — use Mark fasted', 'info');
+        return;
+      }
+      // Scheduled day: plain toggle, no duplicate manual flag.
+      // Ordinary day: toggleFasting stamps the manual tombstone fields.
+      window.toggleFasting(ds);
     };
 
     window.toggleFastingPlanned = function(dateStr) {
@@ -3051,9 +3160,12 @@
       const info = getFastingInfo(ds);
       if (info.forbidden) return;
       const day = getDayRecord(ds);
+      const planned = !day.fasting.planned;
       day.fasting = {
         ...day.fasting,
-        planned: !day.fasting.planned,
+        planned,
+        ...(info.isFastingDay ? {} : { manual: planned || !!day.fasting.completed,
+          manualUpdatedAt: new Date().toISOString() }),
         type: info.types.length ? info.types : (day.fasting.type || ['other'])
       };
       saveState();
@@ -3176,7 +3288,7 @@
               <h2 class="text-xl sm:text-2xl font-extrabold mt-1">${formatDisplayDate(state.selectedDate)}</h2>
               <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-300">
                 <span class="inline-flex items-center gap-1"><i data-lucide="briefcase" class="w-3.5 h-3.5 text-violet-300"></i> ${day.work.isWorkingDay === true ? `${t('workingDay')} (${day.work.startTime}–${day.work.endTime})` : day.work.isWorkingDay === false ? t('dayOff') : (state.settings.lang === 'ar' ? 'لم يُحدد جدول العمل' : 'Work not set')}</span>
-                <span class="inline-flex items-center gap-1"><i data-lucide="bell" class="w-3.5 h-3.5 text-violet-300"></i> ${state.settings.lang === 'ar' ? 'الصلاة القادمة:' : 'Next Prayer:'} <strong>${state.settings.lang === 'ar' ? nextPrayer.ar : nextPrayer.en} (${npInfo.time})<span data-next-prayer-countdown>${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(npInfo.diffMin) + (npInfo.tomorrow ? (state.settings.lang === 'ar' ? ' (غداً)' : ' (tomorrow)') : '') : ''}</span></strong></span>
+                <span class="inline-flex items-center gap-1"><i data-lucide="bell" class="w-3.5 h-3.5 text-violet-300"></i> ${state.settings.lang === 'ar' ? 'الصلاة القادمة:' : 'Next Prayer:'} <strong>${prayerDisplayName(nextPrayer, npInfo.tomorrow ? addDaysStr(state.selectedDate, 1) : state.selectedDate, true)} (${npInfo.time})<span data-next-prayer-countdown>${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(npInfo.diffMin) + (npInfo.tomorrow ? (state.settings.lang === 'ar' ? ' (غداً)' : ' (tomorrow)') : '') : ''}</span></strong></span>
                 ${pTimes.sunrise ? `<span class="inline-flex items-center gap-1"><i data-lucide="sunrise" class="w-3.5 h-3.5 text-amber-500"></i> ${state.settings.lang === 'ar' ? 'الشروق' : 'Sunrise'} <strong>${pTimes.sunrise}</strong></span>` : ''}
               </div>
             </div>
@@ -3199,18 +3311,32 @@
 
           ${state.selectedDate === getTodayStr() ? dashboardTasksHtml() : ''}
 
-          <!-- Fasting card: shown ONLY on an actual fasting day, or as the
-               evening-before advance reminder. Never on ordinary days. -->
+          <!-- Fasting card on an actual (scheduled or manually marked)
+               fasting day, evening-before reminder, or a slim one-tap
+               manual voluntary-fast entry on ordinary days. -->
           ${(() => {
             const isAr = state.settings.lang === 'ar';
             const info = getFastingInfo(state.selectedDate);
             const isToday = state.selectedDate === getTodayStr();
             const tomorrowInfo = isToday ? getFastingInfo(addDaysStr(state.selectedDate, 1)) : null;
-            const reminderDue = isToday && tomorrowInfo && tomorrowInfo.isFastingDay &&
+            const manualToday = isManualFastDay(state.selectedDate);
+            const effectiveToday = isEffectiveFastingDay(state.selectedDate, info);
+            const reminderDue = isToday && tomorrowInfo &&
+              isEffectiveFastingDay(tomorrowInfo.date, tomorrowInfo) &&
               state.settings.fastingReminders !== false &&
               timeToMin(getCurrentHHMM()) >= timeToMin(state.settings.fastingReminderTime || '20:00');
-            if (!info.isFastingDay && !reminderDue) return '';
-            if (!info.isFastingDay && reminderDue) {
+            if (!effectiveToday && !reminderDue) {
+              if (info.forbidden || info.obligatory) return '';
+              return `
+              <div data-section="fasting" class="rounded-2xl px-4 py-2.5 border border-dashed border-violet-300 dark:border-violet-800 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs text-slate-500 flex items-center gap-1.5"><i data-lucide="moon" class="w-3.5 h-3.5 text-violet-500"></i> ${isAr ? 'صايم تطوعًا النهاردة؟' : 'Fasting voluntarily today?'}</span>
+                <span class="flex items-center gap-2">
+                  <button onclick="toggleManualFast('${state.selectedDate}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-violet-300 dark:border-violet-700">${isAr ? (isToday ? 'أنا صايم النهاردة تطوعًا' : 'سجّل صيام تطوع في اليوم ده') : (isToday ? "I'm fasting voluntarily today" : 'Mark a voluntary fast')}</button>
+                  <button onclick="openView('fasting')" class="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline">${t('more')} →</button>
+                </span>
+              </div>`;
+            }
+            if (!effectiveToday && reminderDue) {
               const tDay = getDayRecord(tomorrowInfo.date);
               const tTimes = calcPrayerTimes(tomorrowInfo.date, state.settings.location, state.settings.prayerMethod);
               return `
@@ -3229,11 +3355,11 @@
             return `
             <div data-section="fasting" class="bg-gradient-to-r from-violet-50 to-violet-50 dark:from-violet-950/30 dark:to-violet-950/30 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-800 flex flex-wrap items-center justify-between gap-3">
               <div class="space-y-1">
-                <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-violet-500"></i> ${isAr ? 'صيام اليوم' : "Today's Fast"} — ${fastingInfoLabel(info)}</h3>
+                <h3 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="moon" class="w-4 h-4 text-violet-500"></i> ${isAr ? 'صيام اليوم' : "Today's Fast"} — ${manualToday && !info.isFastingDay ? (isAr ? 'صيام تطوع' : 'Voluntary fast') : fastingInfoLabel(info)}</h3>
                 <p class="text-xs text-slate-600 dark:text-slate-300">${formatHijriDate(state.selectedDate)} (${hijriSourceLabel(state.selectedDate)}) • ${isAr ? 'السحور قبل الفجر' : 'Suhoor before Fajr'} <strong>${pTimes.fajr}</strong>${pTimes.imsak ? ` (${isAr ? 'الإمساك' : 'Imsak'} ${pTimes.imsak})` : ''} • ${isAr ? 'الإفطار عند المغرب' : 'Iftar at Maghrib'} <strong>${pTimes.maghrib}</strong>${f.completed && f.completedAt ? ` • ✓ ${f.completedAt}` : ''}</p>
               </div>
               <div class="flex items-center gap-2">
-                <button onclick="toggleFasting('${state.selectedDate}')" class="px-4 py-2 rounded-xl text-xs font-bold ${f.completed ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-violet-300 dark:border-violet-700'}">${f.completed ? (isAr ? '✓ صائم اليوم' : '✓ Fasting today') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
+                <button onclick="${manualToday ? `toggleManualFast('${state.selectedDate}')` : `toggleFasting('${state.selectedDate}')`}" class="px-4 py-2 rounded-xl text-xs font-bold ${f.completed ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-violet-300 dark:border-violet-700'}">${f.completed ? (isAr ? '✓ صائم اليوم' : '✓ Fasting today') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
                 <button onclick="openView('fasting')" class="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline">${t('more')} →</button>
               </div>
             </div>`;
@@ -3294,9 +3420,9 @@
                   : rec.status === 'missed' ? 'bg-rose-500 text-white border-rose-500'
                   : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-violet-400';
                 return `
-                  <div onclick="quickMarkPrayer('${p.id}')" role="button" aria-label="${state.settings.lang === 'ar' ? p.ar : p.en}" class="cursor-pointer p-3 rounded-xl border transition active:scale-[0.98] ${cardStyle}">
+                  <div onclick="quickMarkPrayer('${p.id}')" role="button" aria-label="${prayerDisplayName(p, state.selectedDate, true)}" class="cursor-pointer p-3 rounded-xl border transition active:scale-[0.98] ${cardStyle}">
                     <div class="flex items-center justify-between gap-1">
-                      <span class="font-bold text-sm">${state.settings.lang === 'ar' ? p.ar : p.en}</span>
+                      <span class="font-bold text-sm">${prayerDisplayName(p, state.selectedDate)}</span>
                       <div class="flex items-center gap-1">
                         <button type="button" onclick="event.stopPropagation(); openPrayerEditModal('${p.id}')" title="${t('editTime')}" aria-label="${t('editTime')}" class="p-1 rounded-lg ${isDone || rec.status === 'missed' ? 'hover:bg-white/20 text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'}">
                           <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -3429,10 +3555,11 @@
                     <p class="text-[11px] font-bold text-violet-600 dark:text-violet-300 mb-1.5">${escapeHtml(habitCategoryLabel(g.category))} - ${habitPeriodLabel(g.period)}</p>
                     <div class="space-y-2">${g.items.map(row).join('')}</div>
                   </div>`).join('');
-                const cur = habitsForCurrentPeriod(state.habits);
+                const dayHabits = habitsVisibleOn(state.habits, state.selectedDate);
+                const cur = habitsForCurrentPeriod(dayHabits);
                 return `
                   <div class="md:hidden space-y-3">${cur.length ? grouped(cur) : `<p class="text-xs text-slate-400 py-3 text-center">${isAr ? 'لا عادات لهذا الوقت.' : 'No habits for this time of day.'}</p>`}</div>
-                  <div class="hidden md:block space-y-3">${grouped(state.habits)}</div>`;
+                  <div class="hidden md:block space-y-3">${grouped(dayHabits)}</div>`;
               })()}
             </div>
 
@@ -3767,7 +3894,7 @@
 
           ${(() => { const np = nextPrayerInfo(state.selectedDate); const isAr = state.settings.lang === 'ar'; return `
           <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            <span class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">⏳ ${isAr ? 'الصلاة القادمة' : 'Next'}: ${isAr ? np.prayer.ar : np.prayer.en} ${np.time}<span data-next-prayer-countdown>${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(np.diffMin) : ''}</span></span>
+            <span class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">⏳ ${isAr ? 'الصلاة القادمة' : 'Next'}: ${prayerDisplayName(np.prayer, np.tomorrow ? addDaysStr(state.selectedDate, 1) : state.selectedDate, true)} ${np.time}<span data-next-prayer-countdown>${state.selectedDate === getTodayStr() ? ' • ' + formatCountdown(np.diffMin) : ''}</span></span>
             ${pTimes.imsak ? `<span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800">${isAr ? 'الإمساك' : 'Imsak'} ${pTimes.imsak}</span>` : ''}
             ${pTimes.sunrise ? `<span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800">🌅 ${isAr ? 'الشروق' : 'Sunrise'} ${pTimes.sunrise}</span>` : ''}
             ${pTimes.midnight ? `<span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800">${isAr ? 'منتصف الليل' : 'Midnight'} ${pTimes.midnight}</span>` : ''}
@@ -3784,7 +3911,7 @@
               return `
                 <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 class="font-bold text-base">${state.settings.lang === 'ar' ? p.ar : p.en}</h3>
+                    <h3 class="font-bold text-base">${prayerDisplayName(p, state.selectedDate, true)}</h3>
                     <p class="text-xs text-slate-500 tabular-nums">${t('adhanTime')}: <strong>${pTimes[p.id]}</strong> ${rec.completedAt ? ` • ${t('completedAt')}: <strong class="text-violet-600">${rec.completedAt}</strong>` : ''} • 🔥 ${prayerStreak(p.id, state.selectedDate)}${rec.place ? ` • ${prayerPlaceLabel(rec.place)}` : ''}</p>
                   </div>
                   <div class="flex items-center gap-2">
@@ -3900,10 +4027,11 @@
       const day = getDayRecord(state.selectedDate);
       const m = computeDayMetrics(state.selectedDate);
       normalizeHabits(state.habits);
-      const presentCats = [...new Set(state.habits.map(h => h.category))];
+      const dayHabits = habitsVisibleOn(state.habits, state.selectedDate);
+      const presentCats = [...new Set(dayHabits.map(h => h.category))];
       const chipCats = ['all', ...HABIT_CATEGORIES.map(c => c.id), ...presentCats.filter(c => !HABIT_CATEGORIES.some(x => x.id === c))];
       const filter = chipCats.includes(state.habitCategoryFilter) ? state.habitCategoryFilter : 'all';
-      const visible = filter === 'all' ? state.habits : state.habits.filter(h => h.category === filter);
+      const visible = filter === 'all' ? dayHabits : dayHabits.filter(h => h.category === filter);
       const groups = groupHabits(visible);
 
       el.innerHTML = `
@@ -3960,13 +4088,13 @@
           <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border ${f.completed ? 'bg-violet-50/70 dark:bg-violet-500/10 border-violet-200 dark:border-violet-800' : info.forbidden ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
             <div class="min-w-0">
               <p class="text-sm font-bold">${info.date === today ? (isAr ? 'اليوم' : 'Today') + ' • ' : ''}${formatDisplayDate(info.date)}</p>
-              <p class="text-[11px] text-slate-500">🌙 ${formatHijriDate(info.date)} • ${fastingInfoLabel(info)}${info.isFastingDay ? ` • ${isAr ? 'السحور قبل' : 'Suhoor before'} ${times.fajr} • ${isAr ? 'الإفطار' : 'Iftar'} ${times.maghrib}` : ''}</p>
+              <p class="text-[11px] text-slate-500">🌙 ${formatHijriDate(info.date)} • ${isManualFastDay(info.date) && !info.isFastingDay ? (isAr ? 'صيام تطوع' : 'Voluntary fast') : fastingInfoLabel(info)}${isEffectiveFastingDay(info.date, info) ? ` • ${isAr ? 'السحور قبل' : 'Suhoor before'} ${times.fajr} • ${isAr ? 'الإفطار' : 'Iftar'} ${times.maghrib}` : ''}</p>
             </div>
             ${info.forbidden
               ? `<span class="px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold">${isAr ? 'لا صيام' : 'No fasting'}</span>`
               : `<div class="flex items-center gap-1.5">
                    ${!isPast && !f.completed ? `<button onclick="toggleFastingPlanned('${info.date}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${f.planned ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600'}">${f.planned ? (isAr ? '✓ مخطط' : '✓ Planned') : (isAr ? 'أخطط للصيام' : 'Plan')}</button>` : ''}
-                   <button onclick="toggleFasting('${info.date}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${f.completed ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-violet-400'}">${f.completed ? (isAr ? '✓ صائم' : '✓ Fasted') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
+                   <button onclick="${isManualFastDay(info.date) ? `toggleManualFast('${info.date}')` : `toggleFasting('${info.date}')`}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${f.completed ? 'bg-violet-600 text-white' : 'bg-white dark:bg-slate-800 border border-violet-400'}">${f.completed ? (isAr ? '✓ صائم' : '✓ Fasted') : (isAr ? 'تسجيل الصيام' : 'Mark fasted')}</button>
                  </div>`}
           </div>`;
       };
@@ -3978,22 +4106,27 @@
             <p class="text-xs text-slate-500 mt-0.5">🌙 ${formatHijriDate(state.selectedDate)} (${hijriSourceLabel(state.selectedDate)}) • ${isAr ? 'الاثنين والخميس والأيام البيض 13–15' : 'Mondays, Thursdays & White Days 13–15'}</p>
           </div>
 
-          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="grid grid-cols-2 lg:grid-cols-6 gap-3">
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'سلسلة الصيام' : 'Fasting streak'}</p><p class="text-xl font-extrabold text-violet-500">🔥 ${stats.streak}</p></div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'هذا الشهر' : 'This month'}</p><p class="text-xl font-extrabold">${stats.monthCompleted}</p></div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'اثنين/خميس' : 'Mon/Thu total'}</p><p class="text-xl font-extrabold">${stats.monThu}</p></div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'الأيام البيض' : 'White Days total'}</p><p class="text-xl font-extrabold">${stats.white}</p></div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'صيام تطوع' : 'Voluntary fasts'}</p><p class="text-xl font-extrabold">${stats.manual}</p></div>
             <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"><p class="text-[11px] text-slate-500">${isAr ? 'إجمالي أيام الصيام' : 'All fasts'}</p><p class="text-xl font-extrabold text-violet-600">${stats.totalCompleted}</p></div>
           </div>
 
-          ${selInfo.isFastingDay || selInfo.forbidden ? `
+          ${selInfo.isFastingDay || selInfo.forbidden || isManualFastDay(state.selectedDate) ? `
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-3">
-            <h3 class="font-bold text-sm">${formatDisplayDate(state.selectedDate)} — ${fastingInfoLabel(selInfo)}</h3>
+            <h3 class="font-bold text-sm">${formatDisplayDate(state.selectedDate)} — ${isManualFastDay(state.selectedDate) && !selInfo.isFastingDay ? (isAr ? 'صيام تطوع' : 'Voluntary fast') : fastingInfoLabel(selInfo)}</h3>
             ${dayRow(selInfo)}
-            ${selInfo.isFastingDay ? `<input type="text" value="${escapeHtml(selDay.fasting.notes || '')}" onchange="saveFastingNotes('${state.selectedDate}', this.value)" placeholder="${isAr ? 'ملاحظة (اختياري)' : 'Note (optional)'}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />` : ''}
+            ${isEffectiveFastingDay(state.selectedDate, selInfo) ? `<input type="text" value="${escapeHtml(selDay.fasting.notes || '')}" onchange="saveFastingNotes('${state.selectedDate}', this.value)" placeholder="${isAr ? 'ملاحظة (اختياري)' : 'Note (optional)'}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />` : ''}
           </div>` : `
-          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-            ${isAr ? 'اليوم المحدد ليس يوم صيام مسنوناً. القائمة التالية تعرض أيام الصيام القادمة.' : 'The selected day is not a Sunnah fasting day. Upcoming fasting days are listed below.'}
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <h3 class="font-bold text-sm">${formatDisplayDate(state.selectedDate)}</h3>
+              <p class="text-xs text-slate-500">${isAr ? 'مش يوم صيام مسنون — لو صايم تطوعًا سجّله من هنا.' : 'Not a Sunnah fasting day — record a voluntary fast here.'}</p>
+            </div>
+            <button onclick="toggleManualFast('${state.selectedDate}')" class="px-4 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white">${isAr ? (state.selectedDate === today ? 'أنا صايم النهاردة تطوعًا' : 'أنا صمت اليوم ده تطوعًا') : (state.selectedDate === today ? "I'm fasting voluntarily today" : 'I fasted voluntarily this day')}</button>
           </div>`}
 
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 space-y-2.5">
@@ -4881,7 +5014,7 @@
               : st === 'missed' ? 'bg-rose-500 text-white'
               : 'bg-slate-100 dark:bg-slate-800 text-slate-500';
             const fInfo = getFastingInfo(ds);
-            const marker = state.days[ds]?.fasting?.completed ? ' ✓' : fInfo.isFastingDay ? ' 🌙' : '';
+            const marker = state.days[ds]?.fasting?.completed ? ' ✓' : isEffectiveFastingDay(ds, fInfo) ? ' 🌙' : '';
             return `<button onclick="setSelectedDate('${ds}')" title="${fInfo.types.length ? escapeHtml(fastingInfoLabel(fInfo)) : ''}" class="h-9 rounded-lg text-xs font-bold ${cls}">${d}${marker}</button>`;
           }).join('')}
         </div>
@@ -4939,21 +5072,40 @@
       const isCurrentMonth = ym === getTodayStr().slice(0, 7);
 
       const flagsOf = ds => state.monthSummaries?.[ds.slice(0, 7)]?.summary?.dailyFlags?.[ds];
-      const habitGroup = h => /adhkar|أذكار/i.test(`${h.id} ${h.ar || ''} ${h.en || ''}`) ? 'adhkar' : 'night';
+      const habitGroup = h => isKahfHabit(h) ? 'core'
+        : /adhkar|أذكار/i.test(`${h.id} ${h.ar || ''} ${h.en || ''}`) ? 'adhkar' : 'night';
+      const fridayUnit = { unitAr: 'جمعة', unitEn: 'Fridays' };
       const trackers = [
         { id: 'prayers', group: 'core', name: t('navPrayers'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f ? 'none' : f.prayersDone === 5 ? 'complete' : f.prayersDone > 0 ? 'partial' : 'missed'; } const dm = computeDayMetrics(ds); return (dm.prayersDone === 0 && dm.prayersMissed === 0) ? 'none' : dm.prayersDone === 5 ? 'complete' : dm.prayersDone > 0 ? 'partial' : 'missed'; } },
         { id: 'fasting', group: 'core', name: t('navFasting'),
-          eligibleFn: ds => getFastingInfo(ds).isFastingDay || !!state.days[ds]?.fasting?.completed || !!flagsOf(ds)?.fasting,
-          fn: ds => { const info = getFastingInfo(ds); if (state.days[ds]?.fasting?.completed || flagsOf(ds)?.fasting) return 'complete'; if (!info.isFastingDay) return 'none'; return ds < getTodayStr() ? 'missed' : 'partial'; } },
+          eligibleFn: ds => isEffectiveFastingDay(ds) || !!state.days[ds]?.fasting?.completed || !!flagsOf(ds)?.fasting || !!flagsOf(ds)?.fastingManual,
+          fn: ds => { const info = getFastingInfo(ds); if (state.days[ds]?.fasting?.completed || flagsOf(ds)?.fasting) return 'complete'; if (!isEffectiveFastingDay(ds, info) && !flagsOf(ds)?.fastingManual) return 'none'; return ds < getTodayStr() ? 'missed' : 'partial'; } },
+        { id: 'dhuhr', group: 'core', name: isAr ? 'الظهر' : 'Dhuhr',
+          eligibleFn: ds => !isFridayStr(ds),
+          fn: ds => !isFridayStr(ds) ? (prayerDoneOn(ds, 'dhuhr') ? 'complete' : 'missed') : 'none' },
+        { id: 'jumuah', group: 'core', name: isAr ? 'صلاة الجمعة' : "Jumu'ah Prayer", ...fridayUnit,
+          eligibleFn: ds => isFridayStr(ds),
+          fn: ds => isFridayStr(ds)
+            ? ((prayerDoneOn(ds, 'dhuhr') || flagsOf(ds)?.jumuah) ? 'complete' : 'missed') : 'none' },
         { id: 'quran', group: 'core', name: t('navQuran'), fn: ds => { if (!state.days[ds]) { const f = flagsOf(ds); return !f || !f.quranJuz ? 'none' : f.quranJuz >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } const dm = computeDayMetrics(ds); return dm.quranJuzCount === 0 ? 'none' : dm.quranJuzCount >= state.settings.quranDailyTarget ? 'complete' : 'partial'; } },
-        ...state.habits.map(h => ({
+        ...state.habits.map(h => isKahfHabit(h) ? {
+          id: h.id,
+          group: 'core',
+          name: isAr ? (h.ar || h.en) : h.en,
+          ...fridayUnit,
+          eligibleFn: ds => isFridayStr(ds) && (ds >= KAHF_START_DATE ||
+            !!state.days[ds]?.habits?.[h.id]?.completed || !!flagsOf(ds)?.kahf || !!flagsOf(ds)?.habits?.[h.id]),
+          fn: ds => !isFridayStr(ds) ? 'none'
+            : (state.days[ds]?.habits?.[h.id]?.completed || flagsOf(ds)?.kahf || flagsOf(ds)?.habits?.[h.id])
+              ? 'complete' : 'missed'
+        } : {
           id: h.id,
           group: habitGroup(h),
           name: isAr ? (h.ar || h.en) : h.en,
           fn: ds => state.days[ds]?.habits?.[h.id]
             ? (state.days[ds].habits[h.id].completed ? 'complete' : 'missed')
             : (flagsOf(ds) ? (flagsOf(ds).habits?.[h.id] ? 'complete' : 'missed') : 'none')
-        }))
+        })
       ];
       trackers.forEach(tr => {
         tr.stats = computeMonthlyStreakFor(ym, tr.fn, { eligibleFn: tr.eligibleFn });
@@ -4991,23 +5143,26 @@
         const active = s.current > 0;
         const badgeState = streakBadgeState(s.current, s.todayComplete, isCurrentMonth);
         const badgeColors = streakBadgeColors(badgeState);
-        const unit = tr.id === 'fasting'
+        const unit = tr.unitAr
+          ? (isAr ? (isCurrentMonth ? `${tr.unitAr} عدّت` : tr.unitAr) : (isCurrentMonth ? `${tr.unitEn} so far` : tr.unitEn))
+          : tr.id === 'fasting'
           ? (isAr ? (isCurrentMonth ? 'يوم صيام عدّى' : 'يوم صيام') : (isCurrentMonth ? 'fasting days so far' : 'fasting days'))
           : (isAr ? (isCurrentMonth ? 'يوم عدّى' : 'يوم') : (isCurrentMonth ? 'days so far' : 'days'));
+        const trDaysWord = n => tr.unitAr ? (isAr ? tr.unitAr : tr.unitEn) : daysWord(n);
         const monthLine = isAr
           ? `الشهر ده: ${s.completed} من ${s.eligible} ${unit} - ${s.rate} بالمئة`
           : `This month: ${s.completed} of ${s.eligible} ${unit} - ${s.rate}%`;
         const missedLine = isAr
-          ? `فاتك ${s.missed} ${tr.id === 'fasting' ? 'يوم صيام' : 'يوم'} الشهر ده - أطول سلسلة قبل دي: ${s.longestBefore} ${daysWord(s.longestBefore)}`
-          : `Missed ${s.missed} ${tr.id === 'fasting' ? 'fasting ' : ''}${daysWord(s.missed)} this month - longest streak before this: ${s.longestBefore} ${daysWord(s.longestBefore)}`;
+          ? `فاتك ${s.missed} ${tr.unitAr || (tr.id === 'fasting' ? 'يوم صيام' : 'يوم')} الشهر ده - أطول سلسلة قبل دي: ${s.longestBefore} ${trDaysWord(s.longestBefore)}`
+          : `Missed ${s.missed} ${tr.unitEn || ((tr.id === 'fasting' ? 'fasting ' : '') + daysWord(s.missed))} this month - longest streak before this: ${s.longestBefore} ${trDaysWord(s.longestBefore)}`;
         const foot = s.todayPending
           ? (tr.id === 'quran'
             ? (isAr ? 'لسه ورد النهاردة' : "Today's reading is still pending")
             : (isAr ? (active ? 'لسه النهاردة، كمّلها وترجع السلسلة' : 'لسه النهاردة، كمّلها وتبدأ السلسلة')
                     : (active ? 'Still today — complete it to keep the streak' : 'Still today — complete it to start a streak')))
           : (isAr
-            ? `الأفضل الشهر ده: ${s.longest} ${daysWord(s.longest)} - الشهر اللي فات: ${p.completed}`
-            : `Best this month: ${s.longest} ${daysWord(s.longest)} - last month: ${p.completed}`);
+            ? `الأفضل الشهر ده: ${s.longest} ${trDaysWord(s.longest)} - الشهر اللي فات: ${p.completed}`
+            : `Best this month: ${s.longest} ${trDaysWord(s.longest)} - last month: ${p.completed}`);
         return `
           <button type="button" data-tid="${escapeHtml(tr.id)}" onclick="selectStreakTracker(this.dataset.tid)"
             class="w-full text-start flex items-center gap-4 px-4 sm:px-5 py-4 rounded-2xl ${tr.id === selected.id ? 'ring-2 ring-violet-500/40 bg-violet-50/60 dark:bg-violet-500/10' : ''}">
@@ -5017,7 +5172,7 @@
                 ${streakFlameSvg(badgeState)}
                 <span class="text-2xl font-extrabold mt-0.5 ${badgeState === 'zero' ? 'text-slate-400' : ''}">${s.current}</span>
               </span>
-              <span class="text-[11px] text-slate-500 mt-1.5">${isAr ? (s.current === 1 ? 'يوم متتالي' : 'أيام متتالية') : 'day streak'}</span>
+              <span class="text-[11px] text-slate-500 mt-1.5">${tr.unitAr ? (isAr ? 'جمعة متتالية' : 'Friday streak') : (isAr ? (s.current === 1 ? 'يوم متتالي' : 'أيام متتالية') : 'day streak')}</span>
             </span>
             <span class="flex-1 min-w-0">
               <span class="block font-bold text-base">${escapeHtml(tr.name)}</span>
@@ -5559,7 +5714,7 @@
               <p>${t('navHabits')}: <strong>${m.habitsDone}/${m.habitsTotal}</strong></p>
               <p>${t('navQuran')}: <strong>${m.quranJuzCount} ${t('juz')}</strong></p>
               <p>${t('productiveHours')}: <strong>${minToHoursStr(m.productiveMin)}</strong></p>
-              ${(() => { const fi = getFastingInfo(state.selectedDate); return (fi.isFastingDay || fi.forbidden || m.fastingDone) ? `<p>🌙 ${t('navFasting')}: <strong>${fastingInfoLabel(fi)}${m.fastingDone ? ' ✓' : ''}</strong></p>` : ''; })()}
+              ${(() => { const fi = getFastingInfo(state.selectedDate); return (fi.isFastingDay || fi.forbidden || m.fastingDone) ? `<p>🌙 ${t('navFasting')}: <strong>${isManualFastDay(state.selectedDate) && !fi.isFastingDay ? (state.settings.lang === 'ar' ? 'صيام تطوع' : 'Voluntary fast') : fastingInfoLabel(fi)}${m.fastingDone ? ' ✓' : ''}</strong></p>` : ''; })()}
               <p class="text-[10px] text-slate-400">🌙 = ${state.settings.lang === 'ar' ? 'يوم صيام' : 'fasting day'} • ✓ = ${state.settings.lang === 'ar' ? 'تم الصيام' : 'fasted'}</p>
               <button onclick="openView('dashboard')" class="w-full mt-2 py-2 rounded-xl bg-violet-600 text-white font-bold">${state.settings.lang === 'ar' ? 'فتح وتعديل هذا اليوم' : 'Open & Edit This Day'}</button>
             </div>
@@ -7693,7 +7848,19 @@ function jsonOut(obj) {
         notes: pick(lq.notes, cq.notes) || ''
       };
       const lf = L.fasting || {}, cf = C.fasting || {};
-      if (lf.completed && !cf.completed && lTs >= cTs) merged.fasting = lf;
+      const lManualTs = tsMs(lf.manualUpdatedAt), cManualTs = tsMs(cf.manualUpdatedAt);
+      if ((lManualTs || cManualTs) && lManualTs !== cManualTs) {
+        // Manual voluntary fast: the newer manual mark/unmark wins as
+        // a whole, so an explicit unmark (manual:false + timestamp)
+        // is never resurrected by a stale completed copy.
+        const winner = lManualTs > cManualTs ? lf : cf;
+        const loser = winner === lf ? cf : lf;
+        merged.fasting = { ...loser, ...winner,
+          notes: pick(lf.notes, cf.notes) || '',
+          type: Array.from(new Set([...(lf.type || []), ...(cf.type || [])])) };
+        if (!winner.completed) merged.fasting.completedAt = '';
+      }
+      else if (lf.completed && !cf.completed && lTs >= cTs) merged.fasting = lf;
       else if (cf.completed && !lf.completed && cTs >= lTs) merged.fasting = cf;
       else if (lTs !== cTs) {
         merged.fasting = { ...(preferCloud ? cf : lf) };
@@ -7842,6 +8009,7 @@ function jsonOut(obj) {
         if ((lDay.quran?.sessions || []).some(x => x && x.id && !cloudSessionIds.has(x.id))) return true;
         if ((lDay.quran?.completedJuz || []).some(j => !(cDay.quran?.completedJuz || []).includes(j))) return true;
         if (lDay.fasting?.completed && !cDay.fasting?.completed) return true;
+        if (tsMs(lDay.fasting?.manualUpdatedAt) > tsMs(cDay.fasting?.manualUpdatedAt)) return true;
       }
       const itemNewer = (localItems, cloudItems) => {
         const cloudById = {};
@@ -7903,7 +8071,7 @@ function jsonOut(obj) {
       }
       state.settings = merged.settings;
       state.settingsUpdatedAt = merged.settingsUpdatedAt || state.settingsUpdatedAt || '';
-      if (Array.isArray(merged.habits)) state.habits = normalizeHabits(merged.habits);
+      if (Array.isArray(merged.habits)) { state.habits = normalizeHabits(merged.habits); ensureKahfHabit(); }
       state.days = merged.days;
       state.monthSummaries = merged.monthSummaries || state.monthSummaries || {};
       state.library = merged.library;
@@ -8214,7 +8382,7 @@ function jsonOut(obj) {
       createLocalDatedBackup('before-restore');
       const nowIso = new Date().toISOString();
       if (payload.settings) state.settings = preserveDeviceSettings(payload.settings);
-      if (Array.isArray(payload.habits) && payload.habits.length) state.habits = normalizeHabits(payload.habits);
+      if (Array.isArray(payload.habits) && payload.habits.length) { state.habits = normalizeHabits(payload.habits); ensureKahfHabit(); }
       if (payload.days && typeof payload.days === 'object') state.days = JSON.parse(JSON.stringify(payload.days));
       if (payload.library) state.library = { media: payload.library.media || [], playlists: payload.library.playlists || [], books: payload.library.books || [] };
       // Tasks merge on restore too: an old backup without tasks must not
@@ -8348,7 +8516,7 @@ function jsonOut(obj) {
       const prayerIds = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
       const prayers = { completed: 0, onTime: 0, delayed: 0, missed: 0, possible: present.length * 5, byPrayer: {} };
       prayerIds.forEach(id => { prayers.byPrayer[id] = { completed: 0, onTime: 0, delayed: 0, missed: 0 }; });
-      let fastingCompleted = 0, fastingPlanned = 0, quranJuz = 0, quranRubs = 0;
+      let fastingCompleted = 0, fastingPlanned = 0, manualFasts = 0, jumuahCompleted = 0, kahfCompleted = 0, quranJuz = 0, quranRubs = 0;
       let habitsCompleted = 0, hourlyLogs = 0, workDays = 0, sleepNights = 0;
       const dailyFlags = {};
       present.forEach(ds => {
@@ -8362,6 +8530,13 @@ function jsonOut(obj) {
         });
         if (day.fasting?.completed) fastingCompleted++;
         if (day.fasting?.planned) fastingPlanned++;
+        if (day.fasting?.completed && (day.fasting.manual || (day.fasting.type || []).includes('other'))) manualFasts++;
+        const [fy, fm, fd] = ds.split('-').map(Number);
+        const isFriday = new Date(fy, fm - 1, fd).getDay() === 5;
+        const jumuahDone = isFriday && ['on_time', 'delayed'].includes(day.prayers?.dhuhr?.status);
+        if (jumuahDone) jumuahCompleted++;
+        const kahfDone = !!day.habits?.[KAHF_HABIT_ID]?.completed;
+        if (kahfDone) kahfCompleted++;
         const rubs = (day.quran?.sessions || []).reduce((sum, x) => sum + (Number(x.rubs) || 0), 0);
         quranRubs += rubs;
         const juz = Math.max((day.quran?.completedJuz || []).length, rubs / 8);
@@ -8378,7 +8553,9 @@ function jsonOut(obj) {
           prayerPlaces: Object.fromEntries(prayerIds.map(id => [id, day.prayers?.[id]?.place || ''])),
           habits: Object.fromEntries(Object.entries(day.habits || {})
             .filter(([, h]) => h?.completed).map(([id]) => [id, true])),
-          fasting: !!day.fasting?.completed, quranJuz: +juz.toFixed(2)
+          fasting: !!day.fasting?.completed,
+          fastingManual: !!(day.fasting?.manual && (day.fasting.planned || day.fasting.completed)),
+          jumuah: jumuahDone, kahf: kahfDone, quranJuz: +juz.toFixed(2)
         };
       });
       return {
@@ -8388,7 +8565,7 @@ function jsonOut(obj) {
           daysMissing: missingDates.length, missingDates,
           prayers: { ...prayers, completionPct: prayers.possible
             ? Math.round((prayers.completed / prayers.possible) * 100) : 0 },
-          fastingDays: fastingCompleted, fastingPlanned,
+          fastingDays: fastingCompleted, fastingPlanned, manualFasts, jumuahCompleted, kahfCompleted,
           quranJuz: +quranJuz.toFixed(2), quranRubs,
           habitsCompleted, hourlyLogs, workDays, sleepNights,
           dailyFlags
@@ -9072,7 +9249,7 @@ function jsonOut(obj) {
           }
           snapshotLocalBackup('before-import');
           if (data.settings) state.settings = preserveDeviceSettings(data.settings);
-          if (Array.isArray(data.habits) && data.habits.length) state.habits = normalizeHabits(data.habits);
+          if (Array.isArray(data.habits) && data.habits.length) { state.habits = normalizeHabits(data.habits); ensureKahfHabit(); }
           if (data.days && typeof data.days === 'object') state.days = data.days;
           if (data.library && typeof data.library === 'object') {
             state.library = {
@@ -9540,7 +9717,7 @@ function jsonOut(obj) {
           PRAYERS.forEach(p => {
             const lateMin = reminderDue(nowMin, timeToMin(pTimes[p.id]));
             if (lateMin >= 0 && shouldFireOnce(`prayer_${todayStr}_${p.id}`)) {
-              const pName = isAr ? p.ar : p.en;
+              const pName = prayerDisplayName(p, todayStr, true);
               sendAppNotification(
                 isAr ? `حان وقت صلاة ${pName}` : `${pName} Prayer Time`,
                 lateMin === 0
@@ -9570,7 +9747,7 @@ function jsonOut(obj) {
           const tomorrow = addDaysStr(todayStr, 1);
           const tInfo = getFastingInfo(tomorrow);
           const tRec = state.days[tomorrow]?.fasting;
-          if (tInfo.isFastingDay && !tRec?.completed && shouldFireOnce(`fasting_eve_${tomorrow}`)) {
+          if (isEffectiveFastingDay(tomorrow, tInfo) && !tRec?.completed && shouldFireOnce(`fasting_eve_${tomorrow}`)) {
             const tTimes = calcPrayerTimes(tomorrow, s.location, s.prayerMethod);
             sendAppNotification(
               isAr ? '🌙 غداً يوم صيام' : '🌙 Tomorrow is a fasting day',
@@ -9586,7 +9763,7 @@ function jsonOut(obj) {
 
         // Fasting: suhoor / iftar on the day itself.
         const todayFast = getFastingInfo(todayStr);
-        if (todayFast.isFastingDay) {
+        if (isEffectiveFastingDay(todayStr, todayFast)) {
           const fTimes = calcPrayerTimes(todayStr, s.location, s.prayerMethod);
           if (s.fastingSuhoorReminder && reminderDue(nowMin, (timeToMin(fTimes.fajr) - 30 + 1440) % 1440) >= 0 &&
               shouldFireOnce(`fasting_suhoor_${todayStr}`)) {
@@ -9666,7 +9843,7 @@ function jsonOut(obj) {
       if (!nodes.length) return;
       const np = nextPrayerInfo(state.selectedDate);
       const isToday = state.selectedDate === getTodayStr();
-      const eve = isToday && getFastingInfo(addDaysStr(state.selectedDate, 1)).isFastingDay &&
+      const eve = isToday && isEffectiveFastingDay(addDaysStr(state.selectedDate, 1)) &&
         state.settings.fastingReminders !== false &&
         timeToMin(getCurrentHHMM()) >= timeToMin(state.settings.fastingReminderTime || '20:00');
       const key = [state.selectedDate, np.prayer.id, np.time, np.tomorrow ? 't' : '', eve ? 'eve' : ''].join('|');
